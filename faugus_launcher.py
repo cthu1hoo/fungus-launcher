@@ -3,7 +3,6 @@
 import json
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import threading
@@ -68,11 +67,7 @@ else:
     ]
     lsfgvk_path = next((p for p in lsfgvk_possible_paths if p.exists()), lsfgvk_possible_paths[-1])
 
-epic_icon = PathManager.get_icon('faugus-epic-games.png')
-battle_icon = PathManager.get_icon('faugus-battlenet.png')
-ubisoft_icon = PathManager.get_icon('faugus-ubisoft-connect.png')
-ea_icon = PathManager.get_icon('faugus-ea.png')
-rockstar_icon = PathManager.get_icon('faugus-rockstar.png')
+
 
 faugus_run = PathManager.find_binary('faugus-run')
 faugus_proton_manager = PathManager.find_binary('faugus-proton-manager')
@@ -83,7 +78,6 @@ gamemoderun = PathManager.find_binary('gamemoderun')
 games_json = PathManager.user_config('faugus-launcher/games.json')
 latest_games = PathManager.user_config('faugus-launcher/latest-games.txt')
 faugus_launcher_share_dir = PathManager.user_data('faugus-launcher')
-faugus_temp = str(Path.home() / 'faugus_temp')
 running_games = PathManager.user_data('faugus-launcher/running_games.json')
 
 faugus_backup = False
@@ -2346,17 +2340,6 @@ class Main(Gtk.ApplicationWindow):
             hidden = False
             favorite = False
 
-            if add_game_dialog.combobox_launcher.get_active() == 3:
-                path = f"{prefix}/drive_c/Program Files (x86)/Battle.net/Battle.net.exe"
-            if add_game_dialog.combobox_launcher.get_active() == 4:
-                path = f"{prefix}/drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop/EALauncher.exe"
-            if add_game_dialog.combobox_launcher.get_active() == 5:
-                path = f"{prefix}/drive_c/Program Files/Epic Games/Launcher/Portal/Binaries/Win64/EpicGamesLauncher.exe"
-            if add_game_dialog.combobox_launcher.get_active() == 6:
-                path = f"{prefix}/drive_c/Program Files (x86)/Ubisoft/Ubisoft Game Launcher/UbisoftConnect.exe"
-            if add_game_dialog.combobox_launcher.get_active() == 7:
-                path = f"{prefix}/drive_c/Program Files/Rockstar Games/Launcher/Launcher.exe"
-
             title_formatted = format_title(title)
 
             addapp_bat = f"{os.path.dirname(path)}/faugus-{title_formatted}.bat"
@@ -2429,38 +2412,6 @@ class Main(Gtk.ApplicationWindow):
 
             icon_temp = os.path.expanduser(add_game_dialog.icon_temp)
             icon_final = f'{add_game_dialog.icons_path}/{title_formatted}.ico'
-
-            def check_internet_connection():
-                try:
-                    socket.gethostbyname("github.com")
-                    return True
-                except socket.gaierror:
-                    return False
-
-            if add_game_dialog.combobox_launcher.get_active() != 0 and add_game_dialog.combobox_launcher.get_active() != 1:
-                if not check_internet_connection():
-                    self.show_warning_dialog(add_game_dialog, _("No internet connection."), "")
-                    return True
-                else:
-                    if add_game_dialog.combobox_launcher.get_active() == 3:
-                        add_game_dialog.destroy()
-                        self.launcher_screen(title, "3", title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-                    if add_game_dialog.combobox_launcher.get_active() == 4:
-                        add_game_dialog.destroy()
-                        self.launcher_screen(title, "4", title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-                    if add_game_dialog.combobox_launcher.get_active() == 5:
-                        add_game_dialog.destroy()
-                        self.launcher_screen(title, "5", title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-                    if add_game_dialog.combobox_launcher.get_active() == 6:
-                        add_game_dialog.destroy()
-                        self.launcher_screen(title, "6", title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-                    if add_game_dialog.combobox_launcher.get_active() == 7:
-                        add_game_dialog.destroy()
-                        self.launcher_screen(title, "7", title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
 
             game_info = {
                 "gameid": title_formatted,
@@ -2537,210 +2488,6 @@ class Main(Gtk.ApplicationWindow):
             os.remove(add_game_dialog.banner_path_temp)
         # Ensure the dialog is destroyed when canceled
         add_game_dialog.destroy()
-
-    def launcher_screen(self, title, launcher, title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final):
-        self.box_launcher = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.box_launcher.set_hexpand(True)
-        self.box_launcher.set_vexpand(True)
-
-        self.bar_download = Gtk.ProgressBar()
-        self.bar_download.set_margin_start(20)
-        self.bar_download.set_margin_end(20)
-        self.bar_download.set_margin_bottom(40)
-
-        grid_launcher = Gtk.Grid()
-        grid_launcher.set_halign(Gtk.Align.CENTER)
-        grid_launcher.set_valign(Gtk.Align.CENTER)
-
-        grid_labels = Gtk.Grid()
-        grid_labels.set_size_request(-1, 128)
-
-        self.box_launcher.pack_start(grid_launcher, True, True, 0)
-
-        self.label_download = Gtk.Label()
-        self.label_download.set_margin_start(20)
-        self.label_download.set_margin_end(20)
-        self.label_download.set_margin_bottom(20)
-        self.label_download.set_text(_("Installing %s...") % title)
-        self.label_download.set_size_request(256, -1)
-
-        self.label_download2 = Gtk.Label()
-        self.label_download2.set_margin_start(20)
-        self.label_download2.set_margin_end(20)
-        self.label_download2.set_margin_bottom(20)
-        self.label_download2.set_text("")
-        self.label_download2.set_visible(False)
-        self.label_download2.set_size_request(256, -1)
-
-        self.button_finish_install = Gtk.Button(label=_("Finish installation"))
-        self.button_finish_install.connect("clicked", self.on_button_finish_install_clicked)
-        self.button_finish_install.set_size_request(150, -1)
-        self.button_finish_install.set_halign(Gtk.Align.CENTER)
-
-        if launcher == "3":
-            image_path = battle_icon
-            self.label_download.set_text(_("Downloading Battle.net..."))
-            self.download_launcher("battle", title, title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-        elif launcher == "4":
-            image_path = ea_icon
-            self.label_download.set_text(_("Downloading EA App..."))
-            self.download_launcher("ea", title, title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-        elif launcher == "5":
-            image_path = epic_icon
-            self.label_download.set_text(_("Downloading Epic Games..."))
-            self.download_launcher("epic", title, title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-        elif launcher == "6":
-            image_path = ubisoft_icon
-            self.label_download.set_text(_("Downloading Ubisoft Connect..."))
-            self.download_launcher("ubisoft", title, title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-        elif launcher == "7":
-            image_path = rockstar_icon
-            self.label_download.set_text(_("Downloading Rockstar Launcher..."))
-            self.download_launcher("rockstar", title, title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final)
-
-        else:
-            image_path = faugus_png
-
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
-        pixbuf = pixbuf.scale_simple(128, 128, GdkPixbuf.InterpType.BILINEAR)
-
-        image = Gtk.Image.new_from_pixbuf(pixbuf)
-        image.set_margin_top(20)
-        image.set_margin_start(20)
-        image.set_margin_end(20)
-        image.set_margin_bottom(20)
-
-        grid_launcher.attach(image, 0, 0, 1, 1)
-        grid_launcher.attach(grid_labels, 0, 1, 1, 1)
-
-        grid_labels.attach(self.label_download, 0, 0, 1, 1)
-        grid_labels.attach(self.bar_download, 0, 1, 1, 1)
-        grid_labels.attach(self.label_download2, 0, 2, 1, 1)
-        #grid_labels.attach(self.button_finish_install, 0, 3, 1, 1)
-
-        self.box_main.add(self.box_launcher)
-        self.box_main.remove(self.box_top)
-        self.box_main.remove(self.box_bottom)
-        self.box_main.show_all()
-        #self.button_finish_install.set_visible(False)
-
-    def on_button_finish_install_clicked(self):
-        self.on_button_kill_clicked(widget)
-
-    def monitor_process(self, processo, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final, title):
-        retcode = processo.poll()
-
-        if retcode is not None:
-            if os.path.exists(faugus_temp):
-                shutil.rmtree(faugus_temp)
-            self.box_main.pack_start(self.box_top, True, True, 0)
-            self.box_main.pack_end(self.box_bottom, False, True, 0)
-            self.box_main.remove(self.box_launcher)
-            self.box_launcher.destroy()
-            self.box_main.show_all()
-
-            if os.path.exists(game.path):
-                print(f"{title} installed.")
-                self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
-                self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
-                self.add_steam_shortcut(game, steam_shortcut_state, icon_temp, icon_final)
-                self.add_item_list(game)
-                self.update_list()
-                self.select_game_by_title(title)
-            else:
-                if os.path.exists(game.prefix):
-                    shutil.rmtree(game.prefix)
-                self.remove_shortcut(game, "both")
-                self.remove_steam_shortcut(title)
-                self.remove_banner_icon(game)
-                self.games.remove(game)
-                self.save_games()
-                self.update_list()
-                self.remove_game_from_latest_games(title)
-                self.show_warning_dialog(self, _("%s was not installed!") % title, "")
-
-            if self.interface_mode != "List":
-                if self.fullscreen_activated:
-                    self.fullscreen_activated = True
-                    self.grid_corner.set_visible(True)
-                    self.grid_left.set_margin_start(70)
-                else:
-                    self.fullscreen_activated = False
-                    self.grid_corner.set_visible(False)
-                    self.grid_left.set_margin_start(0)
-            return False
-
-        return True
-
-    def download_launcher(self, launcher, title, title_formatted, runner, prefix, umu_run, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final):
-            urls = {"ea": "https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/EAappInstaller.exe",
-                "epic": "https://github.com/Faugus/components/releases/download/v1.0.0/epic.msi",
-                "battle": "https://downloader.battle.net/download/getInstaller?os=win&installer=Battle.net-Setup.exe",
-                "ubisoft": "https://static3.cdn.ubi.com/orbit/launcher_installer/UbisoftConnectInstaller.exe",
-                "rockstar": "https://gamedownloads.rockstargames.com/public/installer/Rockstar-Games-Launcher.exe"}
-
-            file_name = {"ea": "EAappInstaller.exe", "epic": "EpicGamesLauncherInstaller.msi",
-                "battle": "Battle.net-Setup.exe", "ubisoft": "UbisoftConnectInstaller.exe", "rockstar": "Rockstar-Games-Launcher.exe"}
-
-            if launcher not in urls:
-                return None
-
-            os.makedirs(faugus_temp, exist_ok=True)
-            file_path = os.path.join(faugus_temp, file_name[launcher])
-
-            def report_progress(block_num, block_size, total_size):
-                if total_size > 0:
-                    downloaded = block_num * block_size
-                    percent = min(downloaded / total_size, 1.0)
-                    GLib.idle_add(self.bar_download.set_fraction, percent)
-                    GLib.idle_add(self.bar_download.set_text, f"{int(percent * 100)}%")
-
-            def start_download():
-                try:
-                    urllib.request.urlretrieve(urls[launcher], file_path, reporthook=report_progress)
-                    GLib.idle_add(self.bar_download.set_fraction, 1.0)
-                    GLib.idle_add(self.bar_download.set_text, _("Download complete"))
-                    GLib.idle_add(on_download_complete)
-                except Exception as e:
-                    GLib.idle_add(self.show_warning_dialog, self, _("Error during download: %s") % e, "")
-
-            def on_download_complete():
-                self.label_download.set_text(_("Installing %s...") % title)
-                if launcher == "battle":
-                    self.label_download2.set_text(_("Please close the login window and wait..."))
-                    command = f"PROTON_ENABLE_WAYLAND=0 WINE_SIMULATE_WRITECOPY=1 WINEPREFIX='{prefix}' GAMEID={title_formatted} {umu_run} '{file_path}' --installpath='C:\\Program Files (x86)\\Battle.net' --lang=enUS"
-                elif launcher == "ea":
-                    self.label_download2.set_text(_("Please close the login window and wait..."))
-                    command = f"PROTON_ENABLE_WAYLAND=0 WINEPREFIX='{prefix}' GAMEID={title_formatted} {umu_run} '{file_path}' /S"
-                elif launcher == "epic":
-                    self.label_download2.set_text("")
-                    command = f"WINEPREFIX='{prefix}' GAMEID={title_formatted} {umu_run} msiexec /i '{file_path}' /passive"
-                elif launcher == "ubisoft":
-                    self.label_download2.set_text("")
-                    command = f"PROTON_ENABLE_WAYLAND=0 WINEPREFIX='{prefix}' GAMEID={title_formatted} {umu_run} '{file_path}' /S"
-                elif launcher == "rockstar":
-                    self.label_download.set_text(_("Please don't change the installation path."))
-                    self.label_download2.set_text(_("Please close the login window and wait..."))
-                    command = f"PROTON_ENABLE_WAYLAND=0 WINEPREFIX='{prefix}' GAMEID={title_formatted} {umu_run} '{file_path}'"
-
-                if runner:
-                    if runner == "Proton-CachyOS":
-                        command = f"PROTONPATH='{proton_cachyos}' {command}"
-                    else:
-                        command = f"PROTONPATH='{runner}' {command}"
-
-                self.bar_download.set_visible(False)
-                self.label_download2.set_visible(True)
-                processo = subprocess.Popen([sys.executable, faugus_run, command])
-                GLib.timeout_add(100, self.monitor_process, processo, game, desktop_shortcut_state, appmenu_shortcut_state, steam_shortcut_state, icon_temp, icon_final, title)
-
-            threading.Thread(target=start_download).start()
-
-            return file_path
 
     def select_game_by_title(self, title):
         # Selects an item from the FlowBox based on the title
@@ -6048,140 +5795,7 @@ class AddGame(Gtk.Dialog):
             self.grid_page2.set_visible(False)
             self.tab_box2.set_visible(False)
             self.notebook.set_show_tabs(False)
-        elif active_index == 3:
-            self.grid_title.set_visible(False)
-            self.grid_steam_title.set_visible(False)
-            self.grid_path.set_visible(False)
-            self.grid_runner.set_visible(True)
-            self.grid_prefix.set_visible(True)
-            self.button_winetricks.set_visible(True)
-            self.button_winecfg.set_visible(True)
-            self.button_run.set_visible(True)
-            self.grid_protonfix.set_visible(True)
-            self.grid_addapp.set_visible(False)
-            self.checkbox_disable_hidraw.set_visible(True)
-            self.checkbox_prevent_sleep.set_visible(True)
-            self.entry_launch_arguments.set_text("WINE_SIMULATE_WRITECOPY=1 PROTON_ENABLE_WAYLAND=0")
-            self.entry_title.set_text(self.combobox_launcher.get_active_text())
-            self.entry_path.set_text(
-                f"{self.entry_prefix.get_text()}/drive_c/Program Files (x86)/Battle.net/Battle.net.exe")
-            shutil.copyfile(battle_icon, os.path.expanduser(self.icon_temp))
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-            scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-            image = Gtk.Image.new_from_file(self.icon_temp)
-            image.set_from_pixbuf(scaled_pixbuf)
-            self.button_shortcut_icon.set_image(image)
-            self.checkbox_shortcut_steam.set_visible(True)
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
-        elif active_index == 4:
-            self.grid_title.set_visible(False)
-            self.grid_steam_title.set_visible(False)
-            self.grid_path.set_visible(False)
-            self.grid_runner.set_visible(True)
-            self.grid_prefix.set_visible(True)
-            self.button_winetricks.set_visible(True)
-            self.button_winecfg.set_visible(True)
-            self.button_run.set_visible(True)
-            self.grid_protonfix.set_visible(True)
-            self.grid_addapp.set_visible(False)
-            self.checkbox_disable_hidraw.set_visible(True)
-            self.checkbox_prevent_sleep.set_visible(True)
-            self.entry_launch_arguments.set_text("PROTON_ENABLE_WAYLAND=0")
-            self.entry_title.set_text(self.combobox_launcher.get_active_text())
-            self.entry_path.set_text(
-                f"{self.entry_prefix.get_text()}/drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop/EALauncher.exe")
-            shutil.copyfile(ea_icon, os.path.expanduser(self.icon_temp))
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-            scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-            image = Gtk.Image.new_from_file(self.icon_temp)
-            image.set_from_pixbuf(scaled_pixbuf)
-            self.button_shortcut_icon.set_image(image)
-            self.checkbox_shortcut_steam.set_visible(True)
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
-        elif active_index == 5:
-            self.grid_title.set_visible(False)
-            self.grid_steam_title.set_visible(False)
-            self.grid_path.set_visible(False)
-            self.grid_runner.set_visible(True)
-            self.grid_prefix.set_visible(True)
-            self.button_winetricks.set_visible(True)
-            self.button_winecfg.set_visible(True)
-            self.button_run.set_visible(True)
-            self.grid_protonfix.set_visible(True)
-            self.grid_addapp.set_visible(False)
-            self.checkbox_disable_hidraw.set_visible(True)
-            self.checkbox_prevent_sleep.set_visible(True)
-            self.entry_title.set_text(self.combobox_launcher.get_active_text())
-            self.entry_path.set_text(
-                f"{self.entry_prefix.get_text()}/drive_c/Program Files/Epic Games/Launcher/Portal/Binaries/Win64/EpicGamesLauncher.exe")
-            shutil.copyfile(epic_icon, os.path.expanduser(self.icon_temp))
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-            scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-            image = Gtk.Image.new_from_file(self.icon_temp)
-            image.set_from_pixbuf(scaled_pixbuf)
-            self.button_shortcut_icon.set_image(image)
-            self.checkbox_shortcut_steam.set_visible(True)
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
-        elif active_index == 6:
-            self.grid_title.set_visible(False)
-            self.grid_steam_title.set_visible(False)
-            self.grid_path.set_visible(False)
-            self.grid_runner.set_visible(True)
-            self.grid_prefix.set_visible(True)
-            self.button_winetricks.set_visible(True)
-            self.button_winecfg.set_visible(True)
-            self.button_run.set_visible(True)
-            self.grid_protonfix.set_visible(True)
-            self.grid_addapp.set_visible(False)
-            self.checkbox_disable_hidraw.set_visible(True)
-            self.checkbox_prevent_sleep.set_visible(True)
-            self.entry_launch_arguments.set_text("PROTON_ENABLE_WAYLAND=0")
-            self.entry_title.set_text(self.combobox_launcher.get_active_text())
-            self.entry_path.set_text(
-                f"{self.entry_prefix.get_text()}/drive_c/Program Files (x86)/Ubisoft/Ubisoft Game Launcher/UbisoftConnect.exe")
-            shutil.copyfile(ubisoft_icon, os.path.expanduser(self.icon_temp))
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-            scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-            image = Gtk.Image.new_from_file(self.icon_temp)
-            image.set_from_pixbuf(scaled_pixbuf)
-            self.button_shortcut_icon.set_image(image)
-            self.checkbox_shortcut_steam.set_visible(True)
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
-        elif active_index == 7:
-            self.grid_title.set_visible(False)
-            self.grid_steam_title.set_visible(False)
-            self.grid_path.set_visible(False)
-            self.grid_runner.set_visible(True)
-            self.grid_prefix.set_visible(True)
-            self.button_winetricks.set_visible(True)
-            self.button_winecfg.set_visible(True)
-            self.button_run.set_visible(True)
-            self.grid_protonfix.set_visible(True)
-            self.grid_addapp.set_visible(False)
-            self.checkbox_disable_hidraw.set_visible(True)
-            self.checkbox_prevent_sleep.set_visible(True)
-            self.entry_launch_arguments.set_text("PROTON_ENABLE_WAYLAND=0")
-            self.entry_title.set_text(self.combobox_launcher.get_active_text())
-            self.entry_path.set_text(
-                f"{self.entry_prefix.get_text()}/drive_c/Program Files/Rockstar Games/Launcher/Launcher.exe")
-            shutil.copyfile(rockstar_icon, os.path.expanduser(self.icon_temp))
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-            scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-            image = Gtk.Image.new_from_file(self.icon_temp)
-            image.set_from_pixbuf(scaled_pixbuf)
-            self.button_shortcut_icon.set_image(image)
-            self.checkbox_shortcut_steam.set_visible(True)
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
+
         if self.interface_mode == "Banners":
             if self.entry_title.get_text() != "":
                 self.get_banner()
@@ -6195,11 +5809,6 @@ class AddGame(Gtk.Dialog):
         self.combobox_launcher.append_text(_("Windows Game"))
         self.combobox_launcher.append_text(_("Linux Game"))
         self.combobox_launcher.append_text(_("Steam Game"))
-        self.combobox_launcher.append_text("Battle.net")
-        self.combobox_launcher.append_text("EA App")
-        self.combobox_launcher.append_text("Epic Games")
-        self.combobox_launcher.append_text("Ubisoft Connect")  # self.combobox_launcher.append_text("HoYoPlay")
-        self.combobox_launcher.append_text("Rockstar Launcher")
 
     def populate_combobox_with_runners(self):
         # List of default entries
