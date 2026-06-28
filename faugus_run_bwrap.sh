@@ -21,7 +21,7 @@ if [ -n "$GAME_DIRS" ]; then
 	for dir in "${dirs[@]}"; do
 		dir=$(echo "$dir" | sed 's/^\s*//;s/\s*$//')
 		if [ -n "$dir" ]; then
-			bwrap_args+=(--ro-bind "$dir" "$dir")
+			bwrap_args+=(--bind "$dir" "$dir")
 		fi
 	done
 fi
