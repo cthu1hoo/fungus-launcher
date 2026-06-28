@@ -16,6 +16,9 @@ include:
   - project: 'ci/ci-templates'
     file: '.ci-lint-common.yml'
     ref: master
+  - project: 'ci/ci-templates'
+    file: '.ci-mr-review.yml'
+    ref: master
 
 lint:
   extends: .ruff
