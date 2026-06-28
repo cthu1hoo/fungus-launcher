@@ -1,12 +1,11 @@
 Name:           faugus-launcher
-Version:        %{VERSION}
-Release:        1%{?dist}
+version:        %{pkg_version}
+release:        %{ci_pipeline_iid}.%{ci_commit_short_sha}%{?dist}
 Summary:        A simple and lightweight app for running Windows games using UMU-Launcher
 
 License:        MIT
 URL:            https://gitlab.fakecake.org/git/faugus-launcher.git
 Source0:        https://gitlab.fakecake.org/git/faugus-launcher/-/archive/master/%{name}-%{version}.tar.gz
-# Source0:        https://github.com/Faugus/faugus-launcher/archive/refs/tags/%{version}.tar.gz#/%{name}-%{version}.tar.gz
 
 BuildArch:      noarch
 BuildRequires:  meson gtk-update-icon-cache python3-devel
