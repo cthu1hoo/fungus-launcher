@@ -11,7 +11,6 @@ import webbrowser
 import gi
 import psutil
 import requests
-import vdf
 import signal
 import gettext
 import unicodedata
@@ -24,7 +23,6 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, AyatanaAppIndicator3, Gio, 
 from PIL import Image
 from faugus.config_manager import *
 from faugus.dark_theme import *
-from faugus.steam_setup import *
 
 VERSION = "%{VERSION}"
 IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
@@ -179,7 +177,6 @@ class Main(Gtk.ApplicationWindow):
         self.current_prefix = None
         self.games = []
         self.flowbox_child = None
-        self.updated_steam_id = None
         self.game_running = False
 
         self.last_click_time = 0
@@ -2002,12 +1999,6 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog = AddGame(self, self.game_running, file_path, self.interface_mode)
             edit_game_dialog.connect("response", self.on_edit_dialog_response, edit_game_dialog, game)
 
-            model_steam_title = edit_game_dialog.combobox_steam_title.get_model()
-            for i, row in enumerate(model_steam_title):
-                if row[0] == title:
-                    edit_game_dialog.combobox_steam_title.set_active(i)
-                    break
-
             model_runner = edit_game_dialog.combobox_runner.get_model()
             index_runner = 0
             game_runner = game.runner
@@ -2079,24 +2070,8 @@ class Main(Gtk.ApplicationWindow):
             else:
                 edit_game_dialog.checkbox_addapp.set_active(False)
 
-            self.updated_steam_id = detect_steam_id()
-            if self.updated_steam_id is not None:
-                if self.check_steam_shortcut(title):
-                    edit_game_dialog.checkbox_shortcut_steam.set_active(True)
-                else:
-                    edit_game_dialog.checkbox_shortcut_steam.set_active(False)
-            else:
-                edit_game_dialog.checkbox_shortcut_steam.set_active(False)
-                edit_game_dialog.checkbox_shortcut_steam.set_sensitive(False)
-                edit_game_dialog.checkbox_shortcut_steam.set_tooltip_text(
-                    _("Add or remove a shortcut from Steam. Steam needs to be restarted. NO STEAM USERS FOUND."))
-
-            edit_game_dialog.check_existing_shortcut()
-
             image = self.set_image_shortcut_icon(game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp)
             edit_game_dialog.button_shortcut_icon.set_image(image)
-            edit_game_dialog.entry_title.set_sensitive(False)
-            edit_game_dialog.combobox_steam_title.set_sensitive(False)
 
             if self.game_running:
                 edit_game_dialog.button_winecfg.set_sensitive(False)
@@ -2107,19 +2082,6 @@ class Main(Gtk.ApplicationWindow):
                 edit_game_dialog.button_run.set_tooltip_text(_("%s is running. Please close it first.") % game.title)
 
             edit_game_dialog.show()
-
-    def check_steam_shortcut(self, title):
-        if os.path.exists(steam_shortcuts_path):
-            try:
-                with open(steam_shortcuts_path, 'rb') as f:
-                    shortcuts = vdf.binary_load(f)
-                for game in shortcuts["shortcuts"].values():
-                    if isinstance(game, dict) and "AppName" in game and game["AppName"] == title:
-                        return True
-                return False
-            except SyntaxError:
-                return False
-        return False
 
     def set_image_shortcut_icon(self, title, icons_path, icon_temp):
         title_formatted = format_title(title)
@@ -2187,7 +2149,6 @@ class Main(Gtk.ApplicationWindow):
 
                 # Remove the shortcut
                 self.remove_shortcut(game, "both")
-                self.remove_steam_shortcut(title)
                 self.remove_banner_icon(game)
 
                 self._deleted_gameid = game.gameid
@@ -2214,22 +2175,6 @@ class Main(Gtk.ApplicationWindow):
         for game in self.games:
             if game.gameid in playtime_map:
                 game.playtime = playtime_map[game.gameid]
-
-    def remove_steam_shortcut(self, title):
-        if os.path.exists(steam_shortcuts_path):
-            try:
-                with open(steam_shortcuts_path, 'rb') as f:
-                    shortcuts = vdf.binary_load(f)
-
-                to_remove = [app_id for app_id, game in shortcuts["shortcuts"].items() if
-                             isinstance(game, dict) and "AppName" in game and game["AppName"] == title]
-                for app_id in to_remove:
-                    del shortcuts["shortcuts"][app_id]
-
-                with open(steam_shortcuts_path, 'wb') as f:
-                    vdf.binary_dump(shortcuts, f)
-            except SyntaxError:
-                pass
 
     def remove_game_from_latest_games(self, title):
         try:
@@ -2408,7 +2353,6 @@ class Main(Gtk.ApplicationWindow):
             # Determine the state of the shortcut checkbox
             desktop_shortcut_state = add_game_dialog.checkbox_shortcut_desktop.get_active()
             appmenu_shortcut_state = add_game_dialog.checkbox_shortcut_appmenu.get_active()
-            steam_shortcut_state = add_game_dialog.checkbox_shortcut_steam.get_active()
 
             icon_temp = os.path.expanduser(add_game_dialog.icon_temp)
             icon_final = f'{add_game_dialog.icons_path}/{title_formatted}.ico'
@@ -2462,7 +2406,6 @@ class Main(Gtk.ApplicationWindow):
                 # Call add_remove_shortcut method
                 self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
                 self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
-                self.add_steam_shortcut(game, steam_shortcut_state, icon_temp, icon_final)
 
                 if addapp_checkbox == "addapp_enabled":
                     with open(addapp_bat, "w") as bat_file:
@@ -2557,12 +2500,10 @@ class Main(Gtk.ApplicationWindow):
             # Determine the state of the shortcut checkbox
             desktop_shortcut_state = edit_game_dialog.checkbox_shortcut_desktop.get_active()
             appmenu_shortcut_state = edit_game_dialog.checkbox_shortcut_appmenu.get_active()
-            steam_shortcut_state = edit_game_dialog.checkbox_shortcut_steam.get_active()
 
             # Call add_remove_shortcut method
             self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
             self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
-            self.add_steam_shortcut(game, steam_shortcut_state, icon_temp, icon_final)
 
             if game.addapp_checkbox == True:
                 with open(game.addapp_bat, "w") as bat_file:
@@ -2654,149 +2595,6 @@ class Main(Gtk.ApplicationWindow):
             with open(desktop_shortcut_path, 'w') as desktop_file:
                 desktop_file.write(desktop_file_content)
             os.chmod(desktop_shortcut_path, 0o755)
-
-    def add_steam_shortcut(self, game, steam_shortcut_state, icon_temp, icon_final):
-        def add_game_to_steam(title, game_directory, icon):
-            # Load existing shortcuts
-            shortcuts = load_shortcuts(title)
-
-            # Check if the game already exists
-            existing_app_id = None
-            for app_id, game_info in shortcuts["shortcuts"].items():
-                if isinstance(game_info, dict) and "AppName" in game_info and game_info["AppName"] == title:
-                    existing_app_id = app_id
-                    break
-
-            if existing_app_id:
-                # Update only the necessary fields without replacing the entire entry
-                game_info = shortcuts["shortcuts"][existing_app_id]
-                if IS_FLATPAK:
-                    if IS_STEAM_FLATPAK:
-                        game_info["Exe"] = f'"flatpak-spawn"'
-                        game_info["LaunchOptions"] = f'--host flatpak run --command=/app/bin/faugus-run io.github.Faugus.faugus-launcher --game {game.gameid}'
-                    else:
-                        game_info["Exe"] = f'"flatpak"'
-                        game_info["LaunchOptions"] = f'run --command=/app/bin/faugus-run io.github.Faugus.faugus-launcher --game {game.gameid}'
-                else:
-                    game_info["Exe"] = f'"{faugus_run}"'
-                    game_info["LaunchOptions"] = f'--game {game.gameid}'
-                game_info["StartDir"] = game_directory
-                game_info["icon"] = icon
-            else:
-                # Generate a new ID for the game
-                new_app_id = max([int(k) for k in shortcuts["shortcuts"].keys() if k.isdigit()] or [0]) + 1
-
-                # Add the new game
-                if IS_FLATPAK:
-                    if IS_STEAM_FLATPAK:
-                        shortcuts["shortcuts"][str(new_app_id)] = {
-                            "appid": new_app_id,
-                            "AppName": title,
-                            "Exe": f'"flatpak-spawn"',
-                            "StartDir": game_directory,
-                            "icon": icon,
-                            "ShortcutPath": "",
-                            "LaunchOptions": f'--host flatpak run --command=/app/bin/faugus-run io.github.Faugus.faugus-launcher --game {game.gameid}',
-                            "IsHidden": 0,
-                            "AllowDesktopConfig": 1,
-                            "AllowOverlay": 1,
-                            "OpenVR": 0,
-                            "Devkit": 0,
-                            "DevkitGameID": "",
-                            "LastPlayTime": 0,
-                            "FlatpakAppID": "",
-                        }
-                    else:
-                        shortcuts["shortcuts"][str(new_app_id)] = {
-                            "appid": new_app_id,
-                            "AppName": title,
-                            "Exe": f'"flatpak"',
-                            "StartDir": game_directory,
-                            "icon": icon,
-                            "ShortcutPath": "",
-                            "LaunchOptions": f'run --command=/app/bin/faugus-run io.github.Faugus.faugus-launcher --game {game.gameid}',
-                            "IsHidden": 0,
-                            "AllowDesktopConfig": 1,
-                            "AllowOverlay": 1,
-                            "OpenVR": 0,
-                            "Devkit": 0,
-                            "DevkitGameID": "",
-                            "LastPlayTime": 0,
-                            "FlatpakAppID": "",
-                        }
-                else:
-                    shortcuts["shortcuts"][str(new_app_id)] = {
-                        "appid": new_app_id,
-                        "AppName": title,
-                        "Exe": f'"{faugus_run}"',
-                        "StartDir": game_directory,
-                        "icon": icon,
-                        "ShortcutPath": "",
-                        "LaunchOptions": f'--game {game.gameid}',
-                        "IsHidden": 0,
-                        "AllowDesktopConfig": 1,
-                        "AllowOverlay": 1,
-                        "OpenVR": 0,
-                        "Devkit": 0,
-                        "DevkitGameID": "",
-                        "LastPlayTime": 0,
-                        "FlatpakAppID": "",
-                    }
-
-            # Save shortcuts back to the file
-            save_shortcuts(shortcuts)
-
-        def remove_shortcuts(shortcuts, title):
-            # Find and remove existing shortcuts with the same title
-            if os.path.exists(steam_shortcuts_path):
-                to_remove = [app_id for app_id, game in shortcuts["shortcuts"].items() if
-                             isinstance(game, dict) and "AppName" in game and game["AppName"] == title]
-                for app_id in to_remove:
-                    del shortcuts["shortcuts"][app_id]
-                save_shortcuts(shortcuts)
-
-        def load_shortcuts(title):
-            # Check if the file exists
-            if os.path.exists(steam_shortcuts_path):
-                try:
-                    # Attempt to load existing shortcuts
-                    with open(steam_shortcuts_path, 'rb') as f:
-                        return vdf.binary_load(f)
-                except SyntaxError:
-                    # If the file is corrupted, create a new one
-                    return {"shortcuts": {}}
-            else:
-                # If the file does not exist, create a new one
-                return {"shortcuts": {}}
-
-        def save_shortcuts(shortcuts):
-            if not os.path.exists(steam_shortcuts_path):
-                open(steam_shortcuts_path, 'wb').close()
-
-            with open(steam_shortcuts_path, 'wb') as f:
-                vdf.binary_dump(shortcuts, f)
-
-        # Check if the shortcut checkbox is checked
-        if not steam_shortcut_state:
-            # Remove existing shortcut if it exists
-            shortcuts = load_shortcuts(game.title)
-            remove_shortcuts(shortcuts, game.title)
-            if os.path.isfile(os.path.expanduser(icon_temp)):
-                os.rename(os.path.expanduser(icon_temp), icon_final)
-            return
-
-        if os.path.isfile(os.path.expanduser(icon_temp)):
-            os.rename(os.path.expanduser(icon_temp), icon_final)
-
-        # Check if the icon file exists
-        new_icon_path = f"{icons_dir}/{game.gameid}.ico"
-        if not os.path.exists(new_icon_path):
-            new_icon_path = faugus_png
-
-        # Get the directory containing the executable
-        game_directory = os.path.dirname(game.path)
-
-        add_game_to_steam(game.title, game_directory, new_icon_path)
 
     def update_preview(self, dialog):
         if file_path := dialog.get_preview_filename():
@@ -4678,7 +4476,6 @@ class AddGame(Gtk.Dialog):
         self.parent_window = parent
         self.set_icon_from_file(faugus_png)
         self.interface_mode = interface_mode
-        self.updated_steam_id = None
 
         self.lossless_enabled = False
         self.lossless_multiplier = 1
@@ -4736,13 +4533,6 @@ class AddGame(Gtk.Dialog):
         self.grid_title.set_margin_start(10)
         self.grid_title.set_margin_end(10)
         self.grid_title.set_margin_top(10)
-
-        self.grid_steam_title = Gtk.Grid()
-        self.grid_steam_title.set_row_spacing(10)
-        self.grid_steam_title.set_column_spacing(10)
-        self.grid_steam_title.set_margin_start(10)
-        self.grid_steam_title.set_margin_end(10)
-        self.grid_steam_title.set_margin_top(10)
 
         self.grid_path = Gtk.Grid()
         self.grid_path.set_row_spacing(10)
@@ -4838,23 +4628,6 @@ class AddGame(Gtk.Dialog):
                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER)
 
         self.combobox_launcher = Gtk.ComboBoxText()
-
-        self.label_steam_title = Gtk.Label(label=_("Title"))
-        self.label_steam_title.set_halign(Gtk.Align.START)
-        self.combobox_steam_title = Gtk.ComboBoxText()
-
-        FILTER_KEYWORDS = [
-            "Proton",
-            "Steam Linux Runtime",
-            "Steamworks Common Redistributables",
-        ]
-
-        for appid, name in read_installed_games():
-            lname = name.lower()
-            if any(keyword.lower() in lname for keyword in FILTER_KEYWORDS):
-                continue
-
-            self.combobox_steam_title.append(appid, name)
 
         # Widgets for title
         self.label_title = Gtk.Label(label=_("Title"))
@@ -4989,9 +4762,6 @@ class AddGame(Gtk.Dialog):
         self.checkbox_shortcut_appmenu = Gtk.CheckButton(label=_("App Menu"))
         self.checkbox_shortcut_appmenu.set_tooltip_text(
             _("Add or remove a shortcut from the Application Menu."))
-        self.checkbox_shortcut_steam = Gtk.CheckButton(label=_("Steam"))
-        self.checkbox_shortcut_steam.set_tooltip_text(
-            _("Add or remove a shortcut from Steam. Steam needs to be restarted."))
 
         # Button for selection shortcut icon
         self.button_shortcut_icon = Gtk.Button()
@@ -5098,10 +4868,6 @@ class AddGame(Gtk.Dialog):
         self.combobox_launcher.set_hexpand(True)
         self.combobox_launcher.set_valign(Gtk.Align.CENTER)
 
-        self.grid_steam_title.attach(self.label_steam_title, 0, 0, 4, 1)
-        self.grid_steam_title.attach(self.combobox_steam_title, 0, 1, 4, 1)
-        self.combobox_steam_title.set_hexpand(True)
-
         self.grid_title.attach(self.label_title, 0, 0, 4, 1)
         self.grid_title.attach(self.entry_title, 0, 1, 4, 1)
         self.entry_title.set_hexpand(True)
@@ -5123,7 +4889,6 @@ class AddGame(Gtk.Dialog):
         self.label_shortcut.set_hexpand(True)
         self.grid_shortcut.add(self.checkbox_shortcut_desktop)
         self.grid_shortcut.add(self.checkbox_shortcut_appmenu)
-        self.grid_shortcut.add(self.checkbox_shortcut_steam)
         self.grid_shortcut_icon.add(self.button_shortcut_icon)
         self.grid_shortcut_icon.set_valign(Gtk.Align.CENTER)
 
@@ -5132,7 +4897,6 @@ class AddGame(Gtk.Dialog):
         self.box_shortcut.pack_end(self.grid_shortcut_icon, False, False, 0)
 
         page1.add(self.grid_launcher)
-        page1.add(self.grid_steam_title)
         page1.add(self.grid_title)
         page1.add(self.grid_path)
         page1.add(self.grid_prefix)
@@ -5198,8 +4962,6 @@ class AddGame(Gtk.Dialog):
         self.combobox_launcher.set_active(0)
         self.combobox_launcher.connect("changed", self.on_combobox_changed)
 
-        self.combobox_steam_title.connect("changed", self.on_combobox_steam_changed)
-
         self.populate_combobox_with_runners()
 
         model = self.combobox_runner.get_model()
@@ -5232,12 +4994,6 @@ class AddGame(Gtk.Dialog):
             self.checkbox_gamemode.set_active(False)
             self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance. NOT INSTALLED."))
 
-        self.updated_steam_id = detect_steam_id()
-        if not self.updated_steam_id:
-            self.checkbox_shortcut_steam.set_sensitive(False)
-            self.checkbox_shortcut_steam.set_tooltip_text(
-                _("Add or remove a shortcut from Steam. Steam needs to be restarted. NO STEAM USERS FOUND."))
-
         self.lossless_location = ConfigManager().config.get('lossless-location', '')
         if os.path.exists(lsfgvk_path):
             if lossless_dll or os.path.exists(self.lossless_location):
@@ -5254,39 +5010,12 @@ class AddGame(Gtk.Dialog):
         self.tab_box1.show_all()
         self.tab_box2.show_all()
         self.show_all()
-        self.grid_steam_title.set_visible(False)
         if interface_mode != "Banners":
             self.image_banner.set_visible(False)
             self.image_banner2.set_visible(False)
         pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(self.banner_path_temp, 260, 390, True)
         self.image_banner.set_from_pixbuf(pixbuf)
         self.image_banner2.set_from_pixbuf(pixbuf)
-
-    def on_combobox_steam_changed(self, combobox):
-        self.combobox_steam_title.get_style_context().remove_class("combobox")
-
-        title = self.combobox_steam_title.get_active_text()
-        steamid = self.combobox_steam_title.get_active_id()
-
-        if not title or not steamid:
-            return
-
-        self.entry_title.set_text(title)
-        self.entry_path.set_text(steamid)
-
-        icon_path = get_steam_icon_path(steamid)
-        if not icon_path:
-            icon_path = faugus_png
-
-        self.on_entry_focus_out(self.entry_title, None)
-
-        shutil.copyfile(icon_path, os.path.expanduser(self.icon_temp))
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-        scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-        image = Gtk.Image.new_from_file(self.icon_temp)
-        image.set_from_pixbuf(scaled_pixbuf)
-        self.button_shortcut_icon.set_image(image)
-
 
     def on_button_lossless_clicked(self, widget):
         dialog = Gtk.Dialog(title=_("Lossless Scaling Frame Generation"), parent=self, flags=0)
@@ -5435,19 +5164,6 @@ class AddGame(Gtk.Dialog):
 
         dialog.destroy()
         return response
-
-    def check_steam_shortcut(self, title):
-        if os.path.exists(steam_shortcuts_path):
-            try:
-                with open(steam_shortcuts_path, 'rb') as f:
-                    shortcuts = vdf.binary_load(f)
-                for game in shortcuts["shortcuts"].values():
-                    if isinstance(game, dict) and "AppName" in game and game["AppName"] == title:
-                        return True
-                return False
-            except SyntaxError:
-                return False
-        return False
 
     def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         current_text = widget.get_text()
@@ -5716,7 +5432,6 @@ class AddGame(Gtk.Dialog):
             self.entry_prefix.set_text("")
             self.checkbox_shortcut_desktop.set_active(False)
             self.checkbox_shortcut_appmenu.set_active(False)
-            self.checkbox_shortcut_steam.set_active(False)
             self.entry_protonfix.set_text("")
             self.entry_launch_arguments.set_text("")
             self.entry_game_arguments.set_text("")
@@ -5732,7 +5447,6 @@ class AddGame(Gtk.Dialog):
             self.lossless_performance = False
             self.lossless_hdr = False
             self.lossless_present = "VSync/FIFO"
-            self.combobox_steam_title.get_style_context().remove_class("combobox")
             self.entry_title.get_style_context().remove_class("entry")
             self.entry_prefix.get_style_context().remove_class("entry")
             self.entry_path.get_style_context().remove_class("entry")
@@ -5741,7 +5455,6 @@ class AddGame(Gtk.Dialog):
 
         if active_index == 0:
             self.grid_title.set_visible(True)
-            self.grid_steam_title.set_visible(False)
             self.grid_path.set_visible(True)
             self.grid_runner.set_visible(True)
             self.grid_prefix.set_visible(True)
@@ -5753,13 +5466,11 @@ class AddGame(Gtk.Dialog):
             self.checkbox_disable_hidraw.set_visible(True)
             self.checkbox_prevent_sleep.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-            self.checkbox_shortcut_steam.set_visible(True)
             self.grid_page2.set_visible(True)
             self.tab_box2.set_visible(True)
             self.notebook.set_show_tabs(True)
         if active_index == 1:
             self.grid_title.set_visible(True)
-            self.grid_steam_title.set_visible(False)
             self.grid_path.set_visible(True)
             self.grid_runner.set_visible(False)
             self.grid_prefix.set_visible(False)
@@ -5772,29 +5483,10 @@ class AddGame(Gtk.Dialog):
             self.checkbox_disable_hidraw.set_active(False)
             self.checkbox_prevent_sleep.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-            self.checkbox_shortcut_steam.set_visible(True)
             self.grid_page2.set_visible(True)
             self.tab_box2.set_visible(True)
             self.notebook.set_show_tabs(True)
-        if active_index == 2:
-            self.grid_title.set_visible(False)
-            self.grid_steam_title.set_visible(True)
-            self.grid_path.set_visible(False)
-            self.grid_runner.set_visible(False)
-            self.grid_prefix.set_visible(False)
-            self.button_winetricks.set_visible(False)
-            self.button_winecfg.set_visible(False)
-            self.button_run.set_visible(False)
-            self.grid_protonfix.set_visible(False)
-            self.grid_addapp.set_visible(False)
-            self.checkbox_disable_hidraw.set_visible(False)
-            self.checkbox_disable_hidraw.set_active(False)
-            self.checkbox_prevent_sleep.set_visible(True)
-            self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-            self.checkbox_shortcut_steam.set_visible(False)
-            self.grid_page2.set_visible(False)
-            self.tab_box2.set_visible(False)
-            self.notebook.set_show_tabs(False)
+
 
         if self.interface_mode == "Banners":
             if self.entry_title.get_text() != "":
@@ -5808,7 +5500,6 @@ class AddGame(Gtk.Dialog):
     def populate_combobox_with_launchers(self):
         self.combobox_launcher.append_text(_("Windows Game"))
         self.combobox_launcher.append_text(_("Linux Game"))
-        self.combobox_launcher.append_text(_("Steam Game"))
 
     def populate_combobox_with_runners(self):
         # List of default entries
@@ -6397,17 +6088,10 @@ class AddGame(Gtk.Dialog):
         title = self.entry_title.get_text()
         prefix = self.entry_prefix.get_text()
         path = self.entry_path.get_text()
-        combobox_steam = self.combobox_steam_title.get_active_text()
 
-        self.combobox_steam_title.get_style_context().remove_class("combobox")
         self.entry_title.get_style_context().remove_class("entry")
         self.entry_prefix.get_style_context().remove_class("entry")
         self.entry_path.get_style_context().remove_class("entry")
-
-        if self.grid_steam_title.get_visible():
-            if not combobox_steam:
-                self.combobox_steam_title.get_style_context().add_class("combobox")
-                self.notebook.set_current_page(0)
 
         if entry == "prefix":
             if not title or not prefix:

@@ -20,7 +20,7 @@ from faugus.config_manager import *
 from faugus.dark_theme import *
 
 IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
-from faugus.steam_setup import IS_STEAM_FLATPAK
+IS_STEAM_FLATPAK = False
 
 if IS_FLATPAK:
     share_dir = os.path.expanduser('~/.local/share')
