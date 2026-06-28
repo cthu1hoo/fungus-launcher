@@ -1,5 +1,5 @@
 Name:           faugus-launcher
-version:        %{version}
+version:        %{pkg_version}
 release:        %{ci_pipeline_iid}.%{ci_commit_short_sha}%{?dist}
 Summary:        A simple and lightweight app for running Windows games using UMU-Launcher
 
