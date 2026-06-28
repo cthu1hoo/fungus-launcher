@@ -21,20 +21,34 @@ This also removes a very minor donation nagware dialog added by upstream, versio
 - It may not use the system theme in some DEs
 
 ## Build from source
-```
-meson setup builddir --prefix=/opt/faugus-launcher
+
+```sh
+meson setup builddir --prefix=`pwd`/build
 cd builddir
 ninja
-sudo ninja install
+ninja install
+cd ..
+
+./build/bin/faugus-launcher
 ```
 
 ### Build RPM locally
 
+```sh
+export VERSION=1.2.3
+export DIST=.fc43 # note dot before 43
+
+sudo dnf install rpm-build rpmdevtools redhat-rpm-config git
+sudo dnf builddep faugus-launcher.spec
+
+mkdir -p ~/rpmbuild/SOURCES
+
+git archive --format=tar.gz --prefix=faugus-launcher-${VERSION}/ -o ~/rpmbuild/SOURCES/faugus-launcher-${VERSION}.tar.gz HEAD
+
+rpmbuild -bb faugus-launcher.spec --define "dist $DIST" --define "pkg_version $VERSION" --define "ci_pipeline_iid 1" --define "ci_commit_short_sha abcdef"
 ```
-VERSION=1.x.y tar --transform="s/^./faugus-launcher-${VERSION}/" -cvz --exclude .git -f ../faugus-launcher-${VERSION}.tar.gz .
-dnf builddep -y faugus-launcher.spec
-rpmbuild -bb faugus-launcher.spec --define "dist .fc43" --define "_sourcedir $(dirname $(pwd))"
-```
+
+Resulting RPM will be written into `~/rpmbuild/RPMS/noarch`.
 
 ### Dependencies:
 ```
