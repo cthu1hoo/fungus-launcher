@@ -25,7 +25,7 @@ from faugus.config_manager import *
 from faugus.dark_theme import *
 
 VERSION = "%{VERSION}"
-IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
+
 
 faugus_banner = PathManager.system_data('faugus-launcher/faugus-banner.png')
 faugus_notification = PathManager.system_data('faugus-launcher/faugus-notification.ogg')
@@ -40,20 +40,9 @@ share_dir = PathManager.user_data()
 backup_dir = PathManager.user_config("faugus-launcher/games-backup")
 faugus_mono_icon = PathManager.get_icon('faugus-mono.svg')
 
-if IS_FLATPAK:
-    app_dir = str(Path.home() / '.local/share/applications')
-    faugus_png = PathManager.get_icon('io.github.Faugus.faugus-launcher.png')
-    tray_icon = 'io.github.Faugus.faugus-launcher'
-
-    mono_dest = Path(os.path.expanduser('~/.local/share/faugus-launcher/faugus-mono.svg'))
-    mono_dest.parent.mkdir(parents=True, exist_ok=True)
-    if not mono_dest.exists():
-        shutil.copy(faugus_mono_icon, mono_dest)
-    faugus_mono_icon = os.path.expanduser('~/.local/share/faugus-launcher/faugus-mono.svg')
-else:
-    app_dir = PathManager.user_data('applications')
-    faugus_png = PathManager.get_icon('faugus-launcher.png')
-    tray_icon = PathManager.get_icon('faugus-launcher.png')
+app_dir = PathManager.user_data('applications')
+faugus_png = PathManager.get_icon('faugus-launcher.png')
+tray_icon = PathManager.get_icon('faugus-launcher.png')
 
 
 
@@ -267,10 +256,7 @@ class Main(Gtk.ApplicationWindow):
 
         self.load_tray_icon()
 
-        if IS_FLATPAK:
-            signal.signal(signal.SIGCHLD, self.on_child_process_closed)
-        else:
-            GLib.timeout_add_seconds(1, self.check_running_processes)
+        GLib.timeout_add_seconds(1, self.check_running_processes)
 
     def load_tray_icon(self):
         if not self.system_tray:
@@ -1196,17 +1182,11 @@ class Main(Gtk.ApplicationWindow):
 
         current_focus = self.get_focus()
 
-        if IS_FLATPAK:
-            if title not in self.processos:
-                self.on_button_play_clicked(item)
-            else:
-                self.running_dialog(title)
+        processos = self.load_processes_from_file()
+        if title not in processos:
+            self.on_button_play_clicked(selected_child)
         else:
-            processos = self.load_processes_from_file()
-            if title not in processos:
-                self.on_button_play_clicked(selected_child)
-            else:
-                self.running_dialog(title)
+            self.running_dialog(title)
 
     def on_key_press_event(self, widget, event):
         if event.keyval == Gdk.KEY_h and event.state & Gdk.ModifierType.CONTROL_MASK:
@@ -1274,22 +1254,13 @@ class Main(Gtk.ApplicationWindow):
             if current_focus not in self.flowbox.get_children():
                 selected_child.grab_focus()
 
-        if IS_FLATPAK:
-            if event.keyval == Gdk.KEY_Return:
-                if title not in self.processos:
-                    self.on_button_play_clicked(selected_child)
-                else:
-                    self.running_dialog(title)
-            elif event.keyval == Gdk.KEY_Delete:
-                self.on_button_delete_clicked(selected_child)
-        else:
-            if event.keyval == Gdk.KEY_Return:
-                processos = self.load_processes_from_file()
-                if title not in processos:
-                    self.on_button_play_clicked(selected_child)
-                else:
-                    self.running_dialog(title)
-            elif event.keyval == Gdk.KEY_Delete:
+        if event.keyval == Gdk.KEY_Return:
+            processos = self.load_processes_from_file()
+            if title not in processos:
+                self.on_button_play_clicked(selected_child)
+            else:
+                self.running_dialog(title)
+        elif event.keyval == Gdk.KEY_Delete:
                 self.on_button_delete_clicked(selected_child)
 
         if event.string:
@@ -1579,32 +1550,20 @@ class Main(Gtk.ApplicationWindow):
             self.menu_item_edit.set_sensitive(True)
             self.menu_item_delete.set_sensitive(True)
 
-            if IS_FLATPAK:
-                if title in self.processos:
-                    self.menu_item_play.set_sensitive(False)
-                    self.button_play.set_sensitive(False)
-                    self.button_play.set_image(
-                        Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-                else:
-                    self.menu_item_play.set_sensitive(True)
-                    self.button_play.set_sensitive(True)
-                    self.button_play.set_image(
-                        Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
+            processos = self.load_processes_from_file()
+            if title in self.button_locked:
+                self.menu_item_play.set_sensitive(False)
+                self.button_play.set_sensitive(False)
+                self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
+            elif title in processos:
+                self.menu_item_play.set_sensitive(True)
+                self.button_play.set_sensitive(True)
+                self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
             else:
-                processos = self.load_processes_from_file()
-                if title in self.button_locked:
-                    self.menu_item_play.set_sensitive(False)
-                    self.button_play.set_sensitive(False)
-                    self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-                elif title in processos:
-                    self.menu_item_play.set_sensitive(True)
-                    self.button_play.set_sensitive(True)
-                    self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-                else:
-                    self.menu_item_play.set_sensitive(True)
-                    self.button_play.set_sensitive(True)
-                    self.button_play.set_image(
-                        Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
+                self.menu_item_play.set_sensitive(True)
+                self.button_play.set_sensitive(True)
+                self.button_play.set_image(
+                    Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
 
         else:
             self.menu_item_edit.set_sensitive(False)
@@ -1705,26 +1664,15 @@ class Main(Gtk.ApplicationWindow):
             # Create the autostart file if it does not exist
             if not os.path.exists(autostart_path):
                 with open(autostart_path, "w") as f:
-                    if IS_FLATPAK:
-                        f.write(
-                            "[Desktop Entry]\n"
-                            "Categories=Utility;\n"
-                            "Exec=flatpak run io.github.Faugus.faugus-launcher --hide\n"
-                            "Icon=io.github.Faugus.faugus-launcher\n"
-                            "MimeType=application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;text/x-ms-regedit\n"
-                            "Name=Faugus Launcher\n"
-                            "Type=Application\n"
-                        )
-                    else:
-                        f.write(
-                            "[Desktop Entry]\n"
-                            "Categories=Utility;\n"
-                            "Exec=faugus-launcher --hide\n"
-                            "Icon=faugus-launcher\n"
-                            "MimeType=application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;text/x-ms-regedit\n"
-                            "Name=Faugus Launcher\n"
-                            "Type=Application\n"
-                        )
+                    f.write(
+                        "[Desktop Entry]\n"
+                        "Categories=Utility;\n"
+                        "Exec=faugus-launcher --hide\n"
+                        "Icon=faugus-launcher\n"
+                        "MimeType=application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;text/x-ms-regedit\n"
+                        "Name=Faugus Launcher\n"
+                        "Type=Application\n"
+                    )
         else:
             # Delete the autostart file if it exists
             if os.path.exists(autostart_path):
@@ -1841,42 +1789,24 @@ class Main(Gtk.ApplicationWindow):
             self.update_latest_games_file(title)
 
             if self.close_on_launch:
-                if IS_FLATPAK:
-                    subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, cwd=cwd)
-                    sys.exit()
-                else:
-                    self.processo = subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
+                self.processo = subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], stdout=subprocess.DEVNULL,
+                                                stderr=subprocess.DEVNULL, cwd=cwd)
+                sys.exit()
 
-                    self.menu_item_play.set_sensitive(False)
-                    self.button_play.set_sensitive(False)
-                    self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
+            self.processo = subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
 
-                    def check_pid_timeout():
-                        if self.find_pid(game):
-                            sys.exit()
-                        return True
+            self.menu_item_play.set_sensitive(False)
+            self.button_play.set_sensitive(False)
+            self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
 
-                    GLib.timeout_add(1000, check_pid_timeout)
+            GLib.child_watch_add(self.processo.pid, self.on_process_exit)
 
-            else:
-                self.processo = subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
+            def check_pid_periodically():
+                if self.find_pid(game):
+                    return False
+                return True
 
-                self.menu_item_play.set_sensitive(False)
-                self.button_play.set_sensitive(False)
-                self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-
-                GLib.child_watch_add(self.processo.pid, self.on_process_exit)
-
-                if IS_FLATPAK:
-                    self.processos[title] = self.processo
-                else:
-                    def check_pid_periodically():
-                        if self.find_pid(game):
-                            return False
-                        return True
-
-                    GLib.timeout_add(1000, check_pid_periodically)
+            GLib.timeout_add(1000, check_pid_periodically)
 
     def on_process_exit(self, pid, status):
         if self.processo and self.processo.pid == pid:
@@ -2507,22 +2437,11 @@ class Main(Gtk.ApplicationWindow):
         game_directory = os.path.dirname(game.path)
 
         # Create a .desktop file
-        if IS_FLATPAK:
-            desktop_file_content = (
-                f'[Desktop Entry]\n'
-                f'Name={game.title}\n'
-                f'Exec=flatpak run --command={faugus_run} io.github.Faugus.faugus-launcher --game {game.gameid}\n'
-                f'Icon={new_icon_path}\n'
-                f'Type=Application\n'
-                f'Categories=Game;\n'
-                f'Path={game_directory}\n'
-            )
-        else:
-            desktop_file_content = (
-                f'[Desktop Entry]\n'
-                f'Name={game.title}\n'
-                f'Exec={faugus_run} --game {game.gameid}\n'
-                f'Icon={new_icon_path}\n'
+        desktop_file_content = (
+            f'[Desktop Entry]\n'
+            f'Name={game.title}\n'
+            f'Exec={faugus_run} --game {game.gameid}\n'
+            f'Icon={new_icon_path}\n'
                 f'Type=Application\n'
                 f'Categories=Game;\n'
                 f'Path={game_directory}\n'
@@ -3482,10 +3401,7 @@ class Settings(Gtk.Dialog):
         self.combobox_runner.append_text("Proton-EM Latest")
 
         # Path to the directory containing the folders
-        if IS_FLATPAK:
-            runner_path = Path(os.path.expanduser("~/.local/share/Steam/compatibilitytools.d"))
-        else:
-            runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
+        runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
 
         try:
             # Check if the directory exists
@@ -5178,10 +5094,7 @@ class AddGame(Gtk.Dialog):
         self.combobox_runner.append_text("Proton-EM Latest")
 
         # Path to the directory containing the folders
-        if IS_FLATPAK:
-            runner_path = Path(os.path.expanduser("~/.local/share/Steam/compatibilitytools.d"))
-        else:
-            runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
+        runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
 
         try:
             # Check if the directory exists

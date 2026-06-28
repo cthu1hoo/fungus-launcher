@@ -12,13 +12,8 @@ from gi.repository import Gtk, Gio, GLib
 from faugus.language_config import *
 from faugus.dark_theme import *
 
-IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
-if IS_FLATPAK:
-    faugus_png = PathManager.get_icon('io.github.Faugus.faugus-launcher.png')
-    STEAM_COMPATIBILITY_PATH = Path(os.path.expanduser("~/.local/share/Steam/compatibilitytools.d"))
-else:
-    faugus_png = PathManager.get_icon('faugus-launcher.png')
-    STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data("Steam/compatibilitytools.d"))
+faugus_png = PathManager.get_icon('faugus-launcher.png')
+STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data("Steam/compatibilitytools.d"))
 
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')

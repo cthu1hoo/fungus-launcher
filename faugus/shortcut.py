@@ -19,13 +19,8 @@ from PIL import Image
 from faugus.dark_theme import *
 from faugus.config_manager import *
 
-IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
-if IS_FLATPAK:
-    app_dir = str(Path.home() / '.local/share/applications')
-    faugus_png = PathManager.get_icon('io.github.Faugus.faugus-launcher.png')
-else:
-    app_dir = PathManager.user_data('applications')
-    faugus_png = PathManager.get_icon('faugus-launcher.png')
+app_dir = PathManager.user_data('applications')
+faugus_png = PathManager.get_icon('faugus-launcher.png')
 icons_dir = PathManager.user_config('faugus-launcher/icons')
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 prefixes_dir = str(Path.home() / 'Faugus')
@@ -531,26 +526,15 @@ class CreateShortcut(Gtk.Window):
         command = ' '.join(command_parts)
 
         # Create a .desktop file
-        if IS_FLATPAK:
-            desktop_file_content = (
-                f'[Desktop Entry]\n'
-                f'Name={title}\n'
-                f'Exec=flatpak run --command={faugus_run} io.github.Faugus.faugus-launcher "{command}"\n'
-                f'Icon={new_icon_path}\n'
-                f'Type=Application\n'
-                f'Categories=Game;\n'
-                f'Path={game_directory}\n'
-            )
-        else:
-            desktop_file_content = (
-                f'[Desktop Entry]\n'
-                f'Name={title}\n'
-                f'Exec={faugus_run} "{command}"\n'
-                f'Icon={new_icon_path}\n'
-                f'Type=Application\n'
-                f'Categories=Game;\n'
-                f'Path={game_directory}\n'
-            )
+        desktop_file_content = (
+            f'[Desktop Entry]\n'
+            f'Name={title}\n'
+            f'Exec={faugus_run} "{command}"\n'
+            f'Icon={new_icon_path}\n'
+            f'Type=Application\n'
+            f'Categories=Game;\n'
+            f'Path={game_directory}\n'
+        )
 
         # Check if the destination directory exists and create if it doesn't
         applications_directory = app_dir

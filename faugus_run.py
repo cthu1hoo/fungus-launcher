@@ -19,15 +19,8 @@ from threading import Thread
 from faugus.config_manager import *
 from faugus.dark_theme import *
 
-IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
-IS_STEAM_FLATPAK = False
-
-if IS_FLATPAK:
-    share_dir = os.path.expanduser('~/.local/share')
-    faugus_png = PathManager.get_icon('io.github.Faugus.faugus-launcher.png')
-else:
-    share_dir = PathManager.user_data()
-    faugus_png = PathManager.get_icon('faugus-launcher.png')
+share_dir = PathManager.user_data()
+faugus_png = PathManager.get_icon('faugus-launcher.png')
 
 umu_run = PathManager.user_data('faugus-launcher/umu-run')
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
@@ -197,7 +190,7 @@ class FaugusRun:
             except Exception:
                 pass
 
-            if not inhibit_ok and not IS_FLATPAK:
+            if not inhibit_ok:
                 systemd_inhibit = PathManager.find_binary("systemd-inhibit")
 
                 if use_inhibit and systemd_inhibit:
@@ -716,13 +709,7 @@ def build_launch_command(game):
         if runner != "Steam":
             command_parts.append(shlex.quote(path))
         else:
-            if IS_FLATPAK:
-                command_parts.append(f"flatpak-spawn --host flatpak run com.valvesoftware.Steam -silent -applaunch {path}")
-            else:
-                if IS_STEAM_FLATPAK:
-                    command_parts.append(f"flatpak run com.valvesoftware.Steam -silent -applaunch {path}")
-                else:
-                    command_parts.append(f"steam -nobigpicture -nochatui -nofriendsui -silent -applaunch {path}")
+            command_parts.append(f"steam -nobigpicture -nochatui -nofriendsui -silent -applaunch {path}")
 
     if game_arguments:
         command_parts.append(game_arguments)
