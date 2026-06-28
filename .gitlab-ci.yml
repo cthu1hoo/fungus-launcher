@@ -1,4 +1,5 @@
 stages:
+  - lint
   - build
   - deploy
 
@@ -12,6 +13,18 @@ include:
   - project: 'ci/ci-templates'
     file: '.ci-build-fedora-rpm.yml'
     ref: master
+  - project: 'ci/ci-templates'
+    file: '.ci-lint-common.yml'
+    ref: master
+  - project: 'ci/ci-templates'
+    file: '.ci-mr-review.yml'
+    ref: master
+
+lint:
+  extends: .ruff
+  script:
+    - ruff check .
+    - python scripts/check_handlers.py
 
 build-43:
   extends: .build
