@@ -65,20 +65,11 @@ def update_umu():
 
 config_dir = os.getenv('XDG_CONFIG_HOME', os.path.expanduser('~/.config'))
 
-BE_URL = "https://github.com/Faugus/components/releases/download/{}/be.tar.gz"
-EAC_URL = "https://github.com/Faugus/components/releases/download/{}/eac.tar.gz"
 DOWNLOAD_DIR = f"{config_dir}/faugus-launcher/components"
-REPO_URL = "https://api.github.com/repos/Faugus/components/releases/latest"
 VERSION_FILE = f"{DOWNLOAD_DIR}/version.txt"
 
 def get_latest_version():
-    try:
-        response = requests.get(REPO_URL, timeout=5)
-        if response.status_code == 200:
-            release_info = response.json()
-            return release_info['tag_name']
-    except Exception:
-        return None
+    return None
 
 def get_installed_version():
     if os.path.exists(VERSION_FILE):
@@ -106,27 +97,7 @@ def download_and_extract(url, download_dir):
         return
 
 def check_for_updates():
-    latest_version = get_latest_version()
-    installed_version = get_installed_version()
-
-    if latest_version:
-        if latest_version != installed_version:
-            be_url = BE_URL.format(latest_version)
-            eac_url = EAC_URL.format(latest_version)
-
-            if os.path.exists(DOWNLOAD_DIR):
-                shutil.rmtree(DOWNLOAD_DIR)
-            os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-
-            print("Updating BattlEye...", flush=True)
-            download_and_extract(be_url, DOWNLOAD_DIR)
-            print("Updating Easy Anti-Cheat...", flush=True)
-            download_and_extract(eac_url, DOWNLOAD_DIR)
-
-            with open(VERSION_FILE, "w") as f:
-                f.write(latest_version)
-        else:
-            print("Components are up to date.", flush=True)
+    return None
 
 
 def main():

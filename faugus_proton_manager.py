@@ -66,7 +66,7 @@ class ConfigManager:
 
 class ProtonDownloader(Gtk.Dialog):
     def __init__(self):
-        super().__init__(title=_("Faugus Proton Manager"))
+        super().__init__(title=_("Faugus Proton Manager (fork)"))
         self.set_resizable(False)
         self.set_modal(True)
         self.set_icon_from_file(faugus_png)

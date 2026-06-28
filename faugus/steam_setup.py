@@ -42,11 +42,12 @@ def detect_steam_version():
 def detect_steam_folder():
     steam_version = detect_steam_version()
     if steam_version == "flatpak":
-        return (Path.home() / ".var" / "app" / "com.valvesoftware.Steam" / ".steam" / "steam", True)
+        IS_STEAM_FLATPAK = True
+        return Path.home() / ".var" / "app" / "com.valvesoftware.Steam" / ".steam" / "steam"
     if steam_version == "native":
-        return (Path.home() / ".steam" / "steam", False)
+        return Path.home() / ".steam" / "steam"
 
-steam_folder, IS_STEAM_FLATPAK = detect_steam_folder()
+steam_folder = detect_steam_folder()
 userdata = steam_folder / "userdata" if steam_folder else None
 library = steam_folder / "config/libraryfolders.vdf" if steam_folder else None
 steamapps = steam_folder / "steamapps" if steam_folder else None
@@ -101,13 +102,16 @@ def read_installed_games():
         for manifest in steamapps_dir.glob("appmanifest_*.acf"):
             appid = manifest.stem.split("_")[-1]
             name = None
+            state = None
 
             with open(manifest, "r", errors="ignore") as f:
                 for line in f:
                     if '"name"' in line:
                         name = line.split('"')[-2]
+                    elif '"StateFlags"' in line:
+                        state = line.split('"')[-2]
 
-            if name:
+            if name and state == "4":
                 games.append((appid, name))
 
     return sorted(games, key=lambda x: x[1].lower())

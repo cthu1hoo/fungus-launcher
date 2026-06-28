@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Faugus GE-Proton Manager
+Name=Faugus GE-Proton Manager (fork)
 Exec=faugus-proton-manager
 Icon=@ICON@
 NoDisplay=true

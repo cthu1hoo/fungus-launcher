@@ -11,11 +11,10 @@ import shlex
 import gettext
 import signal
 import shutil
-import webbrowser
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk, Gdk, GLib, GdkPixbuf, Gio
+from gi.repository import Gtk, GLib, GdkPixbuf, Gio
 from threading import Thread
 from faugus.config_manager import *
 from faugus.dark_theme import *
@@ -81,14 +80,6 @@ class FaugusRun:
         signal.signal(signal.SIGUSR1, self.on_process_exit)
 
     def start_process(self, command):
-        if self.show_donate:
-            if self.playtime >= 1800:
-                current_month = GLib.DateTime.new_now_local().format("%Y-%m")
-
-                if self.cfg.config.get("donate-last", "") != current_month:
-                    self.show_donate_dialog()
-                    self.cfg.set_value("donate-last", current_month)
-
         set_env("PROTON_EAC_RUNTIME", eac_dir)
         set_env("PROTON_BATTLEYE_RUNTIME", be_dir)
 
@@ -112,11 +103,9 @@ class FaugusRun:
 
         self.start_time = time.time()
 
-        # LSFG_LEGACY env is deprecated in LSFG-VK 2.0
-        if os.environ.get("LSFG_LEGACY") or os.environ.get("LSFGVK-ENV"):
+        if os.environ.get("LSFG_LEGACY"):
             if self.lossless_location:
-                set_env("LSFG_DLL_PATH", self.lossless_location) # Deprecated in LSFG-VK v2.0
-                set_env("LSFGVK_DLL_PATH", self.lossless_location)
+                set_env("LSFG_DLL_PATH", self.lossless_location)
 
         if self.enable_logging:
             if os.environ.get("LOG_DIR"):
@@ -228,24 +217,37 @@ class FaugusRun:
                         "--what=sleep",
                         "--why=Game is running",
                         "--mode=block",
-                        PathManager.find_binary("bash"),
+                        PathManager.find_binary("faugus-run-bwrap"),
                         "-c",
                         cmd
                     ]
 
         if popen_cmd is None:
             popen_cmd = [
-                PathManager.find_binary("bash"),
+                PathManager.find_binary("faugus-run-bwrap"),
                 "-c",
                 cmd
             ]
+
+        run_env = os.environ.copy()
+
+        if self.game_directories:
+            valid_dirs = [
+                d.strip() for d in self.game_directories.split(",")
+                if os.path.isdir(d.strip())
+            ]
+
+            # join by NULL characters for sh
+            if valid_dirs:
+                run_env['GAME_DIRS'] = "\x00".join(valid_dirs)
 
         self.process = subprocess.Popen(
             popen_cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             bufsize=8192,
-            text=True
+            text=True,
+            env=run_env
         )
 
         self.stdout_watch_id = GLib.io_add_watch(
@@ -266,107 +268,6 @@ class FaugusRun:
             self.process.pid,
             self.on_process_exit
         )
-
-    def show_donate_dialog(self):
-        dialog = Gtk.Dialog(title="Faugus Launcher")
-        dialog.set_decorated(False)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        css_provider = Gtk.CssProvider()
-        css = """
-        .paypal {
-            color: white;
-            background: #001C64;
-        }
-        .kofi {
-            color: white;
-            background: #1AC0FF;
-        }
-        """
-        css_provider.load_from_data(css.encode('utf-8'))
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css_provider,
-                                                Gtk.STYLE_PROVIDER_PRIORITY_USER)
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        image_path = faugus_png
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
-        pixbuf = pixbuf.scale_simple(75, 75, GdkPixbuf.InterpType.BILINEAR)
-        image = Gtk.Image.new_from_pixbuf(pixbuf)
-
-        label = Gtk.Label(label=_("Are you enjoying Faugus Launcher?"))
-        label.set_halign(Gtk.Align.CENTER)
-
-        label2 = Gtk.Label(
-            label = _("Please consider donating") + " ❤️"
-        )
-        label2.set_halign(Gtk.Align.CENTER)
-
-        button_kofi = Gtk.Button(label="Ko-fi")
-        button_kofi.connect("clicked", self.on_button_kofi_clicked)
-        button_kofi.get_style_context().add_class("kofi")
-
-        button_paypal = Gtk.Button(label="PayPal")
-        button_paypal.connect("clicked", self.on_button_paypal_clicked)
-        button_paypal.get_style_context().add_class("paypal")
-
-        checkbox = Gtk.CheckButton(label=_("Never show this message again"))
-        checkbox.set_halign(Gtk.Align.CENTER)
-
-        box_top.pack_start(image, True, True, 0)
-        box_top.pack_start(label, True, True, 0)
-        box_top.pack_start(label2, True, True, 0)
-        box_top.pack_start(button_kofi, True, True, 0)
-        box_top.pack_start(button_paypal, True, True, 0)
-        box_top.pack_start(checkbox, True, True, 0)
-
-        button_continue = Gtk.Button(label=_("Continue"))
-        button_continue.set_size_request(150, -1)
-        button_continue.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_continue, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        checkbox_state = False
-
-        def on_dialog_response(dialog, response_id):
-            nonlocal checkbox_state
-            if response_id == Gtk.ResponseType.OK:
-                checkbox_state = checkbox.get_active()
-            dialog.destroy()
-
-        dialog.connect("response", on_dialog_response)
-
-        dialog.show_all()
-        dialog.run()
-
-        if checkbox_state:
-            self.cfg.set_value("show-donate", False)
-
-    def on_button_kofi_clicked(self, widget):
-        webbrowser.open("https://ko-fi.com/K3K210EMDU")
-
-    def on_button_paypal_clicked(self, widget):
-        webbrowser.open("https://www.paypal.com/donate/?business=57PP9DVD3VWAN&no_recurring=0&currency_code=USD")
 
     def show_error_dialog(self, protonpath=None, network_error=False):
         dialog = Gtk.Dialog(title="Faugus Launcher")
@@ -460,20 +361,19 @@ class FaugusRun:
         return env_from_file
 
     def load_config(self):
-        self.cfg = ConfigManager()
+        cfg = ConfigManager()
 
-        self.discrete_gpu = self.cfg.config.get('discrete-gpu', 'False') == 'True'
-        self.splash_disable = self.cfg.config.get('splash-disable', 'False') == 'True'
-        self.default_runner = self.cfg.config.get('default-runner', '')
-        self.lossless_location = self.cfg.config.get('lossless-location', '')
-        self.default_prefix = self.cfg.config.get('default-prefix', '')
-        self.enable_logging = self.cfg.config.get('enable-logging', 'False') == 'True'
-        self.wayland_driver = self.cfg.config.get('wayland-driver', 'False') == 'True'
-        self.enable_hdr = self.cfg.config.get('enable-hdr', 'False') == 'True'
-        self.enable_wow64 = self.cfg.config.get('enable-wow64', 'False') == 'True'
-        self.language = self.cfg.config.get('language', '')
-        self.show_donate = self.cfg.config.get('show-donate', 'False') == 'True'
-        self.playtime = int(self.cfg.config.get("playtime", 0))
+        self.discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
+        self.splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
+        self.default_runner = cfg.config.get('default-runner', '')
+        self.lossless_location = cfg.config.get('lossless-location', '')
+        self.default_prefix = cfg.config.get('default-prefix', '')
+        self.enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
+        self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
+        self.enable_hdr = cfg.config.get('enable-hdr', 'False') == 'True'
+        self.enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
+        self.language = cfg.config.get('language', '')
+        self.game_directories = cfg.config.get('game-directories', '').strip()
 
     def show_warning_dialog(self):
         self.warning_dialog = Gtk.Window(title="Faugus Launcher")
@@ -730,9 +630,6 @@ class FaugusRun:
         end_time = time.time()
         runtime = int(end_time - getattr(self, "start_time", end_time))
 
-        self.playtime = int(self.cfg.config.get("playtime", 0))
-        self.cfg.set_value("playtime", self.playtime + runtime)
-
         game_id = os.environ.get("GAMEID")
 
         if game_id and os.path.exists(games_dir):
@@ -834,25 +731,20 @@ def build_launch_command(game):
     else:
         command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
     if lossless_enabled:
-        command_parts.append("LSFG_LEGACY=1") # Deprecated in LSFG-VK v2.0
-        command_parts.append("LSFGVK_ENV=1")
+        command_parts.append("LSFG_LEGACY=1")
         if lossless_multiplier:
-            command_parts.append(f"LSFG_MULTIPLIER={lossless_multiplier}") # Deprecated in LSFG-VK v2.0
-            command_parts.append(f"LSFGVK_MULTIPLIER={lossless_multiplier}")
+            command_parts.append(f"LSFG_MULTIPLIER={lossless_multiplier}")
         if lossless_flow:
-            command_parts.append(f"LSFG_FLOW_SCALE={lossless_flow/100}") # Deprecated in LSFG-VK v2.0
-            command_parts.append(f"LSFGVK_FLOW_SCALE={lossless_flow/100}")
+            command_parts.append(f"LSFG_FLOW_SCALE={lossless_flow/100}")
         if lossless_performance:
-            command_parts.append("LSFG_PERFORMANCE_MODE=1") # Deprecated in LSFG-VK v2.0
-            command_parts.append("LSFGVK_PERFORMANCE_MODE=1")
+            command_parts.append("LSFG_PERFORMANCE_MODE=1")
         else:
-            command_parts.append("LSFG_PERFORMANCE_MODE=0") # Deprecated in LSFG-VK v2.0
-            command_parts.append("LSFGVK_PERFORMANCE_MODE=0")
-        if lossless_hdr: # HDR mode env is deprecated in LSFG-VK v2.0
+            command_parts.append("LSFG_PERFORMANCE_MODE=0")
+        if lossless_hdr:
             command_parts.append("LSFG_HDR_MODE=1")
         else:
             command_parts.append("LSFG_HDR_MODE=0")
-        if lossless_present: # Experimental present mode env is deprecated in LSFG-VK v2.0
+        if lossless_present:
             command_parts.append(f"LSFG_EXPERIMENTAL_PRESENT_MODE={lossless_present}")
     if launch_arguments:
         command_parts.append(launch_arguments)

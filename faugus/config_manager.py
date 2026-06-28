@@ -12,7 +12,7 @@ class ConfigManager:
             'gamemode': 'False',
             'disable-hidraw': 'False',
             'prevent-sleep': 'False',
-            'default-runner': 'Proton-GE Latest',
+            'default-runner': 'GE-Proton',
             'lossless-location': '',
             'discrete-gpu': 'False',
             'splash-disable': 'False',
@@ -31,9 +31,7 @@ class ConfigManager:
             'language': lang,
             'logging-warning': 'False',
             'show-hidden': 'False',
-            'show-donate': 'True',
-            'donate-last': '',
-            'playtime': 0,
+            'game-directories': '',
         }
 
         self.config = {}
@@ -73,11 +71,4 @@ class ConfigManager:
         keys = list(self.default_config.keys())
         for key, value in zip(keys, args):
             self.config[key] = str(value)
-        self.save_config()
-
-    def set_value(self, key, value):
-        if key not in self.default_config:
-            return
-
-        self.config[key] = str(value)
         self.save_config()

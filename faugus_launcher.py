@@ -27,7 +27,7 @@ from faugus.config_manager import *
 from faugus.dark_theme import *
 from faugus.steam_setup import *
 
-VERSION = "1.15.7"
+VERSION = "%{VERSION}"
 IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
 
 faugus_banner = PathManager.system_data('faugus-launcher/faugus-banner.png')
@@ -54,24 +54,17 @@ if IS_FLATPAK:
     if not mono_dest.exists():
         shutil.copy(faugus_mono_icon, mono_dest)
     faugus_mono_icon = os.path.expanduser('~/.local/share/faugus-launcher/faugus-mono.svg')
-    lsfgvk_possible_paths = [
-        Path("/usr/lib/extensions/vulkan/lsfgvk/lib/liblsfg-vk.so"), # Deprecated in LSFG-VK v2.0
-        Path(os.path.expanduser('~/.local/lib/liblsfg-vk.so')), # Deprecated in LSFG-VK v2.0
-        Path("/usr/lib/extensions/vulkan/lsfgvk/lib/liblsfg-vk-layer.so"),
-        Path(os.path.expanduser('~/.local/lib/liblsfg-vk-layer.so')),
-    ]
-    lsfgvk_path = next((p for p in lsfgvk_possible_paths if p.exists()), lsfgvk_possible_paths[-1])
+
+    lsfgvk_path = Path("/usr/lib/extensions/vulkan/lsfgvk/lib/liblsfg-vk.so")
+    lsfgvk_path = lsfgvk_path if lsfgvk_path.exists() else Path(os.path.expanduser('~/.local/lib/liblsfg-vk.so'))
 else:
     app_dir = PathManager.user_data('applications')
     faugus_png = PathManager.get_icon('faugus-launcher.png')
     tray_icon = PathManager.get_icon('faugus-launcher.png')
     lsfgvk_possible_paths = [
-        Path("/usr/lib/liblsfg-vk.so"), # Deprecated in LSFG-VK v2.0
-        Path("/usr/lib64/liblsfg-vk.so"), # Deprecated in LSFG-VK v2.0
-        Path(os.path.expanduser('~/.local/lib/liblsfg-vk.so')), # Deprecated in LSFG-VK v2.0
-        Path("/usr/lib/liblsfg-vk-layer.so"),
-        Path("/usr/lib64/liblsfg-vk-layer.so"),
-        Path(os.path.expanduser('~/.local/lib/liblsfg-vk-layer.so'))
+        Path("/usr/lib/liblsfg-vk.so"),
+        Path("/usr/lib64/liblsfg-vk.so"),
+        Path(os.path.expanduser('~/.local/lib/liblsfg-vk.so'))
     ]
     lsfgvk_path = next((p for p in lsfgvk_possible_paths if p.exists()), lsfgvk_possible_paths[-1])
 
@@ -153,7 +146,8 @@ def _validate_text(entry):
 class FaugusApp(Gtk.Application):
     def __init__(self):
         super().__init__(
-            application_id="io.github.Faugus.faugus-launcher"
+            application_id="io.github.Faugus.faugus-launcher",
+            flags=Gio.ApplicationFlags.HANDLES_OPEN
         )
         self.window = None
 
@@ -167,12 +161,17 @@ class FaugusApp(Gtk.Application):
             self.window = Main(self)
         self.window.present()
 
+    def do_open(self, files, n_files, hint):
+        self.do_activate()
+        for file in files:
+            run_file(file.get_path())
+
 class Main(Gtk.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="Faugus Launcher")
+        super().__init__(application=app, title="Faugus Launcher (fork)")
         self.set_icon_from_file(faugus_png)
         self.connect("delete-event", self.on_close)
-        print(f"Faugus Launcher {VERSION}")
+        print(f"Faugus Launcher (fork) {VERSION}")
 
         self.start_maximized = False
         self.start_fullscreen = False
@@ -1394,6 +1393,7 @@ class Main(Gtk.ApplicationWindow):
         self.enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
         self.language = cfg.config.get('language', '')
         self.show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
+        self.game_directories = cfg.config.get('game-directories', '').strip()
 
     def on_game_selected(self, widget, game_name):
         # Find the game in the FlowBox by name and select it
@@ -1770,6 +1770,83 @@ class Main(Gtk.ApplicationWindow):
         title = game.title
         game_directory = os.path.dirname(game.path)
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
+
+        # Validate that game-directories is configured before allowing launch
+        if not self.game_directories:
+            dialog = Gtk.Dialog(
+                title=_("Game Directories Not Configured"),
+                parent=self,
+                modal=True
+            )
+            dialog.set_resizable(False)
+            dialog.set_icon_from_file(faugus_png)
+
+            content_area = dialog.get_content_area()
+            content_area.set_border_width(0)
+
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+            box.set_margin_start(20)
+            box.set_margin_end(20)
+            box.set_margin_top(20)
+            box.set_margin_bottom(20)
+
+            label_title = Gtk.Label()
+            label_title.set_markup(
+                _("<b>Game Directories Not Configured</b>")
+            )
+            label_title.set_halign(Gtk.Align.CENTER)
+
+            label_desc = Gtk.Label()
+            label_desc.set_line_wrap(True)
+            label_desc.set_max_width_chars(50)
+            label_desc.set_halign(Gtk.Align.CENTER)
+            label_desc.set_markup(
+                _(
+                    "The game-directories setting is currently empty. "
+                    "Without at least one directory configured, the sandboxed "
+                    "game environment will have no access to your game files.\n\n"
+                    "Please add at least one game directory in Settings before launching."
+                )
+            )
+
+            button_open_settings = Gtk.Button(label=_("Open Settings"))
+            button_open_settings.set_size_request(180, -1)
+            button_cancel = Gtk.Button(label=_("Cancel"))
+            button_cancel.set_size_request(120, -1)
+
+            def on_open_settings(_btn):
+                dialog.response(Gtk.ResponseType.YES)
+
+            def on_cancel(_btn):
+                dialog.response(Gtk.ResponseType.CANCEL)
+
+            button_open_settings.connect("clicked", on_open_settings)
+            button_cancel.connect("clicked", on_cancel)
+
+            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+            btn_box.set_halign(Gtk.Align.CENTER)
+            btn_box.pack_start(button_open_settings, False, False, 0)
+            btn_box.pack_start(button_cancel, False, False, 0)
+
+            box.pack_start(label_title, False, False, 0)
+            box.pack_start(label_desc, False, False, 0)
+            box.pack_end(btn_box, False, False, 0)
+
+            content_area.add(box)
+            dialog.show_all()
+
+            response = dialog.run()
+            dialog.destroy()
+
+            if response == Gtk.ResponseType.YES:
+                settings_dialog = Settings(self)
+                settings_dialog.connect(
+                    "response",
+                    self.on_settings_dialog_response,
+                    settings_dialog
+                )
+                settings_dialog.show()
+            return
 
         if game.runner == "Steam":
             subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid],cwd=cwd)
@@ -3302,6 +3379,51 @@ class Settings(Gtk.Dialog):
         self.button_search_prefix.connect("clicked", self.on_button_search_prefix_clicked)
         self.button_search_prefix.set_size_request(50, -1)
 
+        # Widgets for Game Directories list
+        self.liststore_game_dirs = Gtk.ListStore(str)
+
+        self.treeview_game_dirs = Gtk.TreeView(model=self.liststore_game_dirs)
+        self.treeview_game_dirs.set_has_tooltip(True)
+        self.treeview_game_dirs.connect("query-tooltip", self.on_query_tooltip)
+        self.treeview_game_dirs.connect("button-press-event", self.on_gamedirs_button_press)
+
+        renderer_game_dirs = Gtk.CellRendererText()
+        renderer_game_dirs.set_property("ellipsize", 3)
+
+        column_game_dirs = Gtk.TreeViewColumn("", renderer_game_dirs, text=0)
+        self.treeview_game_dirs.set_headers_visible(False)
+        self.treeview_game_dirs.append_column(column_game_dirs)
+
+        scrolled_window_game_dirs = Gtk.ScrolledWindow()
+        scrolled_window_game_dirs.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled_window_game_dirs.set_min_content_height(130)
+        scrolled_window_game_dirs.add(self.treeview_game_dirs)
+
+        self.button_add_gamedir = Gtk.Button(label=_("Add Directory"))
+        self.button_add_gamedir.connect("clicked", self.on_button_add_gamedir_clicked)
+
+        self.box_gamedirs_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        self.box_gamedirs_buttons.pack_start(self.button_add_gamedir, False, False, 0)
+
+        # Popup menu for game directories list
+        self.gamedirs_context_menu = Gtk.Menu()
+        self.menu_item_remove_gamedir = Gtk.MenuItem(label=_("Remove"))
+        self.menu_item_remove_gamedir.connect("activate", self.on_context_menu_remove_gamedir)
+        self.gamedirs_context_menu.append(self.menu_item_remove_gamedir)
+        self.gamedirs_context_menu.show_all()
+
+        self.grid_game_dirs = Gtk.Grid()
+        self.grid_game_dirs.set_row_spacing(10)
+        self.grid_game_dirs.set_column_spacing(10)
+        self.grid_game_dirs.set_margin_start(10)
+        self.grid_game_dirs.set_margin_end(10)
+        self.grid_game_dirs.set_margin_top(10)
+        self.grid_game_dirs.set_margin_bottom(10)
+
+        self.label_game_dirs = Gtk.Label(label=_("Game Directories (bubblewrap)"))
+        self.label_game_dirs.set_halign(Gtk.Align.START)
+        self.label_game_dirs.set_tooltip_text(_("Directories passed into the sandboxed environment"))
+
         self.label_lossless = Gtk.Label(label=_("Lossless Scaling Location"))
         self.label_lossless.set_halign(Gtk.Align.START)
 
@@ -3409,20 +3531,6 @@ class Settings(Gtk.Dialog):
         self.checkbox_disable_hidraw.set_tooltip_text(
             _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
         self.checkbox_prevent_sleep = Gtk.CheckButton(label=_("Prevent Sleep"))
-
-        self.label_support = Gtk.Label(label=_("Support the Project"))
-        self.label_support.set_halign(Gtk.Align.START)
-        self.label_support.set_margin_start(10)
-        self.label_support.set_margin_end(10)
-        self.label_support.set_margin_top(10)
-
-        button_kofi = Gtk.Button(label="Ko-fi")
-        button_kofi.connect("clicked", self.on_button_kofi_clicked)
-        button_kofi.get_style_context().add_class("kofi")
-
-        button_paypal = Gtk.Button(label="PayPal")
-        button_paypal.connect("clicked", self.on_button_paypal_clicked)
-        button_paypal.get_style_context().add_class("paypal")
 
         # Button Cancel
         self.button_cancel = Gtk.Button(label=_("Cancel"))
@@ -3615,6 +3723,11 @@ class Settings(Gtk.Dialog):
         self.entry_default_prefix.set_hexpand(True)
         grid_prefix.attach(self.button_search_prefix, 3, 1, 1, 1)
 
+        self.grid_game_dirs.attach(self.label_game_dirs, 0, 0, 1, 1)
+        self.grid_game_dirs.attach(scrolled_window_game_dirs, 0, 1, 1, 1)
+        scrolled_window_game_dirs.set_hexpand(True)
+        self.grid_game_dirs.attach(self.box_gamedirs_buttons, 0, 2, 1, 1)
+
         grid_runner.attach(self.label_runner, 0, 6, 1, 1)
         grid_runner.attach(self.combobox_runner, 0, 7, 1, 1)
         grid_runner.attach(self.button_proton_manager, 0, 8, 1, 1)
@@ -3670,10 +3783,8 @@ class Settings(Gtk.Dialog):
         self.grid_big_interface.attach(self.checkbox_show_labels, 0, 2, 1, 1)
         self.grid_big_interface.attach(self.checkbox_smaller_banners, 0, 3, 1, 1)
 
-        grid_support.attach(button_kofi, 0, 1, 1, 1)
-        grid_support.attach(button_paypal, 1, 1, 1, 1)
-
         box_left.pack_start(grid_prefix, False, False, 0)
+        box_left.pack_start(self.grid_game_dirs, False, False, 0)
         box_left.pack_start(grid_runner, False, False, 0)
         box_left.pack_start(self.label_default_prefix_tools, False, False, 0)
         box_left.pack_start(grid_tools, False, False, 0)
@@ -3683,8 +3794,6 @@ class Settings(Gtk.Dialog):
         box_mid.pack_start(self.label_miscellaneous, False, False, 0)
         box_mid.pack_start(grid_miscellaneous, False, False, 0)
         box_mid.pack_start(grid_logs, False, False, 0)
-        box_mid.pack_end(grid_support, False, False, 0)
-        box_mid.pack_end(self.label_support, False, False, 0)
 
         box_right.pack_start(grid_envar, False, False, 0)
         box_right.pack_start(grid_interface_mode, False, False, 0)
@@ -3753,6 +3862,21 @@ class Settings(Gtk.Dialog):
 
         return False
 
+    def on_gamedirs_button_press(self, widget, event):
+        if event.button == 3:  # right-click
+            selection = widget.get_selection()
+            model, treeiter = selection.get_selected()
+            if treeiter:
+                self.gamedirs_context_menu.popup_at_pointer(event)
+                return True
+        return False
+
+    def on_context_menu_remove_gamedir(self, widget):
+        selection = self.treeview_game_dirs.get_selection()
+        model, treeiter = selection.get_selected()
+        if treeiter:
+            model.remove(treeiter)
+
     def get_dir_size(self, path):
         total = 0
         for dirpath, _, filenames in os.walk(path):
@@ -3784,8 +3908,16 @@ class Settings(Gtk.Dialog):
         result = widget.get_path_at_pos(x, y)
         if result is not None:
             path, column, cell_x, cell_y = result
-            tree_iter = self.liststore.get_iter(path)
-            value = self.liststore.get_value(tree_iter, 0)
+            liststore = self.liststore
+            try:
+                tree_iter = liststore.get_iter(path)
+            except ValueError:
+                liststore = self.liststore_game_dirs
+                try:
+                    tree_iter = liststore.get_iter(path)
+                except ValueError:
+                    return False
+            value = liststore.get_value(tree_iter, 0)
             if value.strip():
                 tooltip.set_text(value)
                 return True
@@ -3803,6 +3935,24 @@ class Settings(Gtk.Dialog):
             self.liststore.append([value])
 
         self.liststore.append([""])
+
+    def on_button_add_gamedir_clicked(self, widget):
+        filechooser = Gtk.FileChooserNative(
+            title=_("Select a game directory"),
+            transient_for=self,
+            action=Gtk.FileChooserAction.SELECT_FOLDER,
+            accept_label=_("Open"),
+            cancel_label=_("Cancel"),
+        )
+
+        response = filechooser.run()
+
+        if response == Gtk.ResponseType.ACCEPT:
+            folder = filechooser.get_filename()
+            if folder and not any(row[0] == folder for row in self.liststore_game_dirs):
+                self.liststore_game_dirs.append([folder])
+
+        filechooser.destroy()
 
     def populate_languages(self):
         self.combobox_language.remove_all()
@@ -3980,6 +4130,11 @@ class Settings(Gtk.Dialog):
             logging_warning,
             checkbox_show_hidden
         )
+
+        # Save game directories liststore to config
+        gamedirs = [row[0].strip() for row in self.liststore_game_dirs if row[0].strip() != ""]
+        config.config['game-directories'] = ','.join(gamedirs)
+        config.save_config()
 
         self.set_sensitive(False)
 
@@ -4400,12 +4555,6 @@ class Settings(Gtk.Dialog):
 
         return response == Gtk.ResponseType.OK
 
-    def on_button_kofi_clicked(self, widget):
-        webbrowser.open("https://ko-fi.com/K3K210EMDU")
-
-    def on_button_paypal_clicked(self, widget):
-        webbrowser.open("https://www.paypal.com/donate/?business=57PP9DVD3VWAN&no_recurring=0&currency_code=USD")
-
     def on_button_search_prefix_clicked(self, widget):
         filechooser = Gtk.FileChooserNative(
             title=_("Select a prefix location"),
@@ -4481,6 +4630,7 @@ class Settings(Gtk.Dialog):
         enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
         self.language = cfg.config.get('language', '')
         self.logging_warning = cfg.config.get('logging-warning', 'False') == 'True'
+        game_dirs_str = cfg.config.get('game-directories', '').strip()
 
         self.checkbox_close_after_launch.set_active(close_on_launch)
         self.entry_default_prefix.set_text(self.default_prefix)
@@ -4543,6 +4693,14 @@ class Settings(Gtk.Dialog):
                     break
 
             self.combobox_language.set_active(index_language)
+
+        # Populate game directories liststore
+        if game_dirs_str:
+            paths = [p.strip() for p in game_dirs_str.split(',') if p.strip()]
+            self.liststore_game_dirs.clear()
+            for path in paths:
+                self.liststore_game_dirs.append([path])
+
         self.load_liststore_from_file(envar_dir)
 
     def load_liststore_from_file(self, filename=envar_dir):
@@ -5409,7 +5567,7 @@ class AddGame(Gtk.Dialog):
         hdr = val if (val := getattr(self, "lossless_hdr", False)) != "" else False
         present = val if (val := getattr(self, "lossless_present", False)) != "" else "VSync/FIFO (default)"
 
-        checkbox_enable = Gtk.CheckButton(label=_("Enable"))
+        checkbox_enable = Gtk.CheckButton(label="Enable")
         checkbox_enable.set_active(enabled)
         checkbox_enable.set_halign(Gtk.Align.START)
 
@@ -6796,11 +6954,26 @@ def update_games_and_config():
     if changed:
         config_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 
-def main():
-    if len(sys.argv) == 2 and sys.argv[1] != "--hide":
-        run_file(sys.argv[1])
-        return
+def faugus_launcher():
+    os.environ["GTK_USE_PORTAL"] = "1"
+    apply_dark_theme()
 
+    if len(sys.argv) == 1:
+        app = Main()
+        app.connect("destroy", app.on_destroy)
+        Gtk.main()
+
+    elif len(sys.argv) == 2:
+        if sys.argv[1] == "--hide":
+            app = Main()
+            app.hide()
+            app.connect("destroy", app.on_destroy)
+            Gtk.main()
+
+    else:
+        print("Invalid arguments")
+
+def main():
     app = FaugusApp()
     app.run(sys.argv)
 

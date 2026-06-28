@@ -1,6 +1,6 @@
 project(
   'faugus-launcher',
-  version: '1.15.7',
+  version: '1.15.5',
   meson_version: '>=1.2.0',
   license: 'MIT',
   license_files: 'LICENSE',
@@ -19,10 +19,12 @@ install_data(
   'faugus_launcher.py',
   'faugus_run.py',
   'faugus_proton_manager.py',
+  'faugus_run_bwrap.sh',
   rename: [
     'faugus-launcher',
     'faugus-run',
     'faugus-proton-manager',
+    'faugus-run-bwrap'
   ],
   install_mode: 'rwxr-xr-x',
   install_dir: get_option('bindir'),

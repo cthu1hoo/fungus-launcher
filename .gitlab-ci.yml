@@ -1,0 +1,105 @@
+stages:
+  - build
+  - deploy
+
+variables:
+  SPEC_FILE: faugus-launcher.spec
+  VERSION: 1.15.10
+  NEXUS_REPO: faugus-launcher
+  DIST: .fc${FEDORA_VERSION}
+
+.build:
+  stage: build
+  image: registry.fakecake.org/docker.io/fedora:${FEDORA_VERSION}
+  before_script:
+    - |
+      tee /etc/dnf/dnf.conf <<EOF
+      [main]
+      proxy=http://proxy.kake:8442
+      gpgcheck=True
+      installonly_limit=2
+      clean_requirements_on_remove=True
+      best=False
+      skip_if_unavailable=True
+      EOF
+    - |
+      tee /etc/yum.repos.d/fedora.repo <<EOF
+      [fedora]
+      name=Fedora \$releasever - \$basearch
+      #baseurl=http://download.example/pub/fedora/linux/releases/\$releasever/Everything/\$basearch/os/
+      baseurl=https://mirror.yandex.ru/fedora/linux/releases/\$releasever/Everything/\$basearch/os/
+      #baseurl=https://nexus.fakecake.org/repository/fedora/linux/releases/\$releasever/Everything/\$basearch/os/
+      #metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-\$releasever&arch=\$basearch
+      enabled=1
+      countme=1
+      metadata_expire=7d
+      repo_gpgcheck=0
+      type=rpm
+      gpgcheck=1
+      gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-\$releasever-\$basearch
+      skip_if_unavailable=False
+      EOF
+    - |
+      tee /etc/yum.repos.d/fedora-updates.repo <<EOF
+      [updates]
+      name=Fedora \$releasever - \$basearch - Updates
+      #baseurl=http://download.example/pub/fedora/linux/updates/\$releasever/Everything/\$basearch/
+      baseurl=https://mirror.yandex.ru/fedora/linux/updates/\$releasever/Everything/\$basearch/
+      #baseurl=https://nexus.fakecake.org/repository/fedora/linux/updates/\$releasever/Everything/\$basearch/
+      #metalink=https://mirrors.fedoraproject.org/metalink?repo=updates-released-f\$releasever&arch=\$basearch
+      enabled=1
+      countme=1
+      repo_gpgcheck=0
+      type=rpm
+      gpgcheck=1
+      metadata_expire=6h
+      gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-\$releasever-\$basearch
+      skip_if_unavailable=False
+      EOF
+  script:
+    - sed -i.bak "s/%{VERSION}/${VERSION}/" faugus_launcher.py faugus-launcher.spec
+    - tar --transform="s/^./faugus-launcher-${VERSION}/" -cvz --exclude .git -f ../faugus-launcher-${VERSION}.tar.gz .
+    - yum install -y rpm-build rpmdevtools redhat-rpm-config
+    - dnf builddep -y faugus-launcher.spec
+    - rpmbuild -bb $SPEC_FILE --define "dist $DIST" --define "_topdir $(pwd)/rpmbuild" --define "_sourcedir $(dirname $(pwd))"
+  when: manual
+  artifacts:
+    paths:
+      - rpmbuild/RPMS/noarch/*
+
+.deploy:
+  stage: deploy
+  image: ${INFRA_IMAGE}
+  script:
+    - |
+      find rpmbuild/RPMS/ -name '*.rpm' | while read pkg; do
+        echo uploading $pkg to ${NEXUS_HOST} repo ${NEXUS_REPO}...
+
+        curl --user "${NEXUS_USER}:${NEXUS_PASSWORD}" \
+          --upload-file $pkg \
+          "${NEXUS_HOST}/repository/${NEXUS_REPO}/fedora-${FEDORA_VERSION}/"
+      done
+
+build-43:
+  extends: .build
+  variables:
+    FEDORA_VERSION: 43
+
+deploy-43:
+  extends: .deploy
+  variables:
+    FEDORA_VERSION: 43
+  needs:
+    - job: build-43
+
+build-44:
+  extends: .build
+  variables:
+    FEDORA_VERSION: 44
+
+deploy-44:
+  extends: .deploy
+  variables:
+    FEDORA_VERSION: 44
+  needs:
+    - job: build-44
