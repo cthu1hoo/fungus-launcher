@@ -13,7 +13,6 @@ class ConfigManager:
             'disable-hidraw': 'False',
             'prevent-sleep': 'False',
             'default-runner': 'GE-Proton',
-            'lossless-location': '',
             'discrete-gpu': 'False',
             'splash-disable': 'False',
             'system-tray': 'False',

@@ -39,7 +39,6 @@ logs_dir = PathManager.user_config('faugus-launcher/logs')
 faugus_notification = PathManager.system_data('faugus-launcher/faugus-notification.ogg')
 eac_dir = PathManager.user_config("faugus-launcher/components/eac")
 be_dir = PathManager.user_config("faugus-launcher/components/be")
-proton_cachyos = PathManager.system_data('steam/compatibilitytools.d/proton-cachyos-slr/')
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
 os.makedirs(compatibility_dir, exist_ok=True)
@@ -103,10 +102,6 @@ class FaugusRun:
 
         self.start_time = time.time()
 
-        if os.environ.get("LSFG_LEGACY"):
-            if self.lossless_location:
-                set_env("LSFG_DLL_PATH", self.lossless_location)
-
         if self.enable_logging:
             if os.environ.get("LOG_DIR"):
                 self.log_dir = os.environ.get("LOG_DIR")
@@ -122,10 +117,7 @@ class FaugusRun:
         if not os.environ.get("WINEPREFIX"):
             if not os.environ.get("UMU_NO_PROTON"):
                 set_env("WINEPREFIX", f"{self.default_prefix}/default")
-                if self.default_runner == "Proton-CachyOS":
-                    set_env("PROTONPATH", f"{proton_cachyos}")
-                else:
-                    set_env("PROTONPATH", f"{self.default_runner}")
+                set_env("PROTONPATH", f"{self.default_runner}")
 
         if os.environ.get("GAMEID") != "winetricks-gui":
             if "umu" not in os.environ.get("GAMEID", "") and not (os.environ.get("GAMEID", "").isnumeric()):
@@ -133,9 +125,6 @@ class FaugusRun:
 
         protonpath = os.environ.get("PROTONPATH")
         if protonpath and protonpath != "Proton-GE Latest" and protonpath != "Proton-EM Latest":
-            if protonpath == "Proton-CachyOS" and not os.path.exists(proton_cachyos):
-                self.close_warning_dialog()
-                self.show_error_dialog(protonpath)
             if protonpath == "Linux-Native":
                 pass
             if protonpath == "Steam":
@@ -366,7 +355,6 @@ class FaugusRun:
         self.discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         self.splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '')
-        self.lossless_location = cfg.config.get('lossless-location', '')
         self.default_prefix = cfg.config.get('default-prefix', '')
         self.enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
         self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
@@ -691,21 +679,6 @@ def build_launch_command(game):
     disable_hidraw = game.get("disable_hidraw", "")
     prevent_sleep = game.get("prevent_sleep", "")
     addapp_checkbox = game.get("addapp_checkbox", "")
-    lossless_enabled = game.get("lossless_enabled", "")
-    lossless_multiplier = game.get("lossless_multiplier", "")
-    lossless_flow = game.get("lossless_flow", "")
-    lossless_performance = game.get("lossless_performance", "")
-    lossless_hdr = game.get("lossless_hdr", "")
-    lossless_present = game.get("lossless_present", "")
-
-    if lossless_performance:
-        lossless_performance = 1
-    else:
-        lossless_performance = 0
-    if lossless_hdr:
-        lossless_hdr = 1
-    else:
-        lossless_hdr = 0
 
     command_parts = []
 
@@ -722,30 +695,11 @@ def build_launch_command(game):
     if runner:
         if runner == "Linux-Native":
             command_parts.append('UMU_NO_PROTON=1')
-        elif runner == "Proton-CachyOS":
-            command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
-            command_parts.append(f"PROTONPATH={proton_cachyos}")
         else:
             command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
             command_parts.append(f"PROTONPATH='{runner}'")
     else:
         command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
-    if lossless_enabled:
-        command_parts.append("LSFG_LEGACY=1")
-        if lossless_multiplier:
-            command_parts.append(f"LSFG_MULTIPLIER={lossless_multiplier}")
-        if lossless_flow:
-            command_parts.append(f"LSFG_FLOW_SCALE={lossless_flow/100}")
-        if lossless_performance:
-            command_parts.append("LSFG_PERFORMANCE_MODE=1")
-        else:
-            command_parts.append("LSFG_PERFORMANCE_MODE=0")
-        if lossless_hdr:
-            command_parts.append("LSFG_HDR_MODE=1")
-        else:
-            command_parts.append("LSFG_HDR_MODE=0")
-        if lossless_present:
-            command_parts.append(f"LSFG_EXPERIMENTAL_PRESENT_MODE={lossless_present}")
     if launch_arguments:
         command_parts.append(launch_arguments)
     if gamemode:

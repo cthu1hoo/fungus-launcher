@@ -23,17 +23,9 @@ IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
 if IS_FLATPAK:
     app_dir = str(Path.home() / '.local/share/applications')
     faugus_png = PathManager.get_icon('io.github.Faugus.faugus-launcher.png')
-    lsfgvk_path = Path("/usr/lib/extensions/vulkan/lsfgvk/lib/liblsfg-vk.so")
-    lsfgvk_path = lsfgvk_path if lsfgvk_path.exists() else Path(os.path.expanduser('~/.local/lib/liblsfg-vk.so'))
 else:
     app_dir = PathManager.user_data('applications')
     faugus_png = PathManager.get_icon('faugus-launcher.png')
-    lsfgvk_possible_paths = [
-        Path("/usr/lib/liblsfg-vk.so"),
-        Path("/usr/lib64/liblsfg-vk.so"),
-        Path(os.path.expanduser('~/.local/lib/liblsfg-vk.so'))
-    ]
-    lsfgvk_path = next((p for p in lsfgvk_possible_paths if p.exists()), lsfgvk_possible_paths[-1])
 icons_dir = PathManager.user_config('faugus-launcher/icons')
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 prefixes_dir = str(Path.home() / 'Faugus')
@@ -54,21 +46,6 @@ def get_desktop_dir():
 
 desktop_dir = get_desktop_dir()
 
-def find_lossless_dll():
-    possible_common_locations = [
-        Path.home() / '.local' / 'share' / 'Steam' / 'steamapps' / 'common',
-        Path.home() / '.steam' / 'steam' / 'steamapps' / 'common',
-        Path.home() / '.steam' / 'root' / 'steamapps' / 'common',
-        Path.home() / 'SteamLibrary' / 'steamapps' / 'common',
-        Path(os.path.expanduser('~/.var/app/com.valvesoftware.Steam/.steam/steamapps/common/'))
-    ]
-
-    for location in possible_common_locations:
-        dll_candidate = location / 'Lossless Scaling' / 'Lossless.dll'
-        if dll_candidate.exists():
-            return str(dll_candidate)
-
-    return ""
 
 def get_system_locale():
     lang = os.environ.get('LANG') or os.environ.get('LC_MESSAGES')
@@ -154,13 +131,6 @@ class CreateShortcut(Gtk.Window):
 
         self.default_prefix = ""
 
-        self.lossless_enabled = False
-        self.lossless_multiplier = 1
-        self.lossless_flow = 100
-        self.lossless_performance = False
-        self.lossless_hdr = False
-        self.lossless_present = False
-
         self.label_title = Gtk.Label(label=_("Title"))
         self.label_title.set_halign(Gtk.Align.START)
         self.entry_title = Gtk.Entry()
@@ -187,9 +157,6 @@ class CreateShortcut(Gtk.Window):
         self.label_game_arguments.set_halign(Gtk.Align.START)
         self.entry_game_arguments = Gtk.Entry()
         self.entry_game_arguments.set_tooltip_text(_("e.g.: -d3d11 -fullscreen"))
-
-        self.button_lossless = Gtk.Button(label=_("Lossless Scaling Frame Generation"))
-        self.button_lossless.connect("clicked", self.on_button_lossless_clicked)
 
         self.label_addapp = Gtk.Label(label=_("Additional Application"))
         self.label_addapp.set_halign(Gtk.Align.START)
@@ -275,13 +242,6 @@ class CreateShortcut(Gtk.Window):
         self.grid_game_arguments.set_margin_end(10)
         self.grid_game_arguments.set_margin_top(10)
 
-        self.grid_lossless = Gtk.Grid()
-        self.grid_lossless.set_row_spacing(10)
-        self.grid_lossless.set_column_spacing(10)
-        self.grid_lossless.set_margin_start(10)
-        self.grid_lossless.set_margin_end(10)
-        self.grid_lossless.set_margin_top(10)
-
         self.grid_addapp = Gtk.Grid()
         self.grid_addapp.set_row_spacing(10)
         self.grid_addapp.set_column_spacing(10)
@@ -310,9 +270,6 @@ class CreateShortcut(Gtk.Window):
         self.grid_addapp.attach(self.entry_addapp, 0, 1, 3, 1)
         self.entry_addapp.set_hexpand(True)
         self.grid_addapp.attach(self.button_search_addapp, 3, 1, 1, 1)
-
-        self.grid_lossless.attach(self.button_lossless, 0, 0, 1, 1)
-        self.button_lossless.set_hexpand(True)
 
         self.grid_tools = Gtk.Grid(orientation=Gtk.Orientation.VERTICAL)
         self.grid_tools.set_row_spacing(10)
@@ -360,7 +317,6 @@ class CreateShortcut(Gtk.Window):
         self.main_grid.add(self.grid_launch_arguments)
         self.main_grid.add(self.grid_game_arguments)
         self.main_grid.add(self.grid_addapp)
-        self.main_grid.add(self.grid_lossless)
         self.main_grid.add(self.box_tools)
 
         self.load_config()
@@ -377,17 +333,6 @@ class CreateShortcut(Gtk.Window):
             self.checkbox_gamemode.set_sensitive(False)
             self.checkbox_gamemode.set_active(False)
             self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance. NOT INSTALLED."))
-
-        lossless_dll_path = find_lossless_dll()
-        if os.path.exists(lsfgvk_path):
-            if lossless_dll_path or os.path.exists(self.lossless_location):
-                self.button_lossless.set_sensitive(True)
-            else:
-                self.button_lossless.set_sensitive(False)
-                self.button_lossless.set_tooltip_text(_("Lossless.dll NOT FOUND. If it's installed, go to Faugus Launcher's settings and set the location."))
-        else:
-            self.button_lossless.set_sensitive(False)
-            self.button_lossless.set_tooltip_text(_("Lossless Scaling Vulkan Layer NOT INSTALLED."))
 
         frame.add(self.main_grid)
         self.box.add(frame)
@@ -433,154 +378,6 @@ class CreateShortcut(Gtk.Window):
 
         # Connect the destroy signal to Gtk.main_quit
         self.connect("destroy", Gtk.main_quit)
-
-    def on_button_lossless_clicked(self, widget):
-        dialog = Gtk.Dialog(title=_("Lossless Scaling Frame Generation"), parent=self, flags=0)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-
-        frame = Gtk.Frame()
-        frame.set_margin_start(10)
-        frame.set_margin_end(10)
-        frame.set_margin_top(10)
-        frame.set_margin_bottom(10)
-
-        grid = Gtk.Grid()
-        grid.set_row_spacing(10)
-        grid.set_column_spacing(10)
-        grid.set_margin_top(10)
-        grid.set_margin_bottom(10)
-        grid.set_margin_start(10)
-        grid.set_margin_end(10)
-
-        enabled = val if (val := getattr(self, "lossless_enabled", False)) != "" else False
-        multiplier = val if (val := getattr(self, "lossless_multiplier", 1)) != "" else 1
-        flow = val if (val := getattr(self, "lossless_flow", 100)) != "" else 100
-        performance = val if (val := getattr(self, "lossless_performance", False)) != "" else False
-        hdr = val if (val := getattr(self, "lossless_hdr", False)) != "" else False
-        present = val if (val := getattr(self, "lossless_present", False)) != "" else "VSync/FIFO (default)"
-
-        checkbox_enable = Gtk.CheckButton(label="Enable")
-        checkbox_enable.set_active(enabled)
-        checkbox_enable.set_halign(Gtk.Align.START)
-
-        label_multiplier = Gtk.Label(label=_("Multiplier"))
-        label_multiplier.set_halign(Gtk.Align.START)
-        spin_multiplier = Gtk.SpinButton()
-        spin_multiplier.set_adjustment(Gtk.Adjustment(value=multiplier, lower=1, upper=20, step_increment=1))
-        spin_multiplier.set_numeric(True)
-        spin_multiplier.set_tooltip_text(_("Multiply the FPS."))
-
-        label_flow = Gtk.Label(label=_("Flow Scale"))
-        label_flow.set_halign(Gtk.Align.START)
-        adjustment = Gtk.Adjustment(value=flow, lower=25, upper=100, step_increment=1)
-        scale_flow = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=adjustment)
-        scale_flow.set_digits(0)
-        scale_flow.set_hexpand(True)
-        scale_flow.set_value_pos(Gtk.PositionType.RIGHT)
-        scale_flow.set_tooltip_text(_("Lower the internal motion estimation resolution."))
-
-        checkbox_performance = Gtk.CheckButton(label=_("Performance Mode"))
-        checkbox_performance.set_tooltip_text(_("Massively improve performance at the cost of quality."))
-        checkbox_performance.set_active(performance)
-
-        checkbox_hdr = Gtk.CheckButton(label=_("HDR Mode"))
-        checkbox_hdr.set_tooltip_text(_("Enable special HDR-only behavior."))
-        checkbox_hdr.set_active(hdr)
-
-        label_present = Gtk.Label(label=_("Present Mode (Experimental)"))
-        label_present.set_halign(Gtk.Align.START)
-
-        combobox_present = Gtk.ComboBoxText()
-        combobox_present.set_tooltip_text(_("Override the present mode."))
-
-        options = [
-            "VSync/FIFO (default)",
-            "Mailbox",
-            "Immediate",
-        ]
-
-        for opt in options:
-            combobox_present.append_text(opt)
-
-        mapping = {
-            "fifo": "VSync/FIFO (default)",
-            "mailbox": "Mailbox",
-            "immediate": "Immediate",
-        }
-
-        ui_value = mapping.get(present, "VSync/FIFO (default)")
-        combobox_present.set_active(options.index(ui_value))
-
-        def on_enable_toggled(cb):
-            active = cb.get_active()
-            label_multiplier.set_sensitive(active)
-            spin_multiplier.set_sensitive(active)
-            label_flow.set_sensitive(active)
-            scale_flow.set_sensitive(active)
-            checkbox_performance.set_sensitive(active)
-            checkbox_hdr.set_sensitive(active)
-            label_present.set_sensitive(active)
-            combobox_present.set_sensitive(active)
-
-        checkbox_enable.connect("toggled", on_enable_toggled)
-        on_enable_toggled(checkbox_enable)
-
-        grid.attach(checkbox_enable,        0, 0, 1, 1)
-        grid.attach(label_multiplier,       0, 1, 1, 1)
-        grid.attach(spin_multiplier,        0, 2, 1, 1)
-        grid.attach(label_flow,             0, 3, 1, 1)
-        grid.attach(scale_flow,             0, 4, 1, 1)
-        grid.attach(checkbox_performance,   0, 5, 1, 1)
-        grid.attach(checkbox_hdr,           0, 6, 1, 1)
-        grid.attach(label_present,          0, 7, 1, 1)
-        grid.attach(combobox_present,       0, 8, 1, 1)
-
-        frame.add(grid)
-
-        button_cancel = Gtk.Button(label=_("Cancel"))
-        button_cancel.set_size_request(150, -1)
-        button_cancel.set_hexpand(True)
-        button_cancel.connect("clicked", lambda b: dialog.response(Gtk.ResponseType.CANCEL))
-
-        button_ok = Gtk.Button(label=_("Ok"))
-        button_ok.set_size_request(150, -1)
-        button_ok.set_hexpand(True)
-        button_ok.connect("clicked", lambda b: dialog.response(Gtk.ResponseType.OK))
-
-        bottom_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        bottom_box.set_margin_start(10)
-        bottom_box.set_margin_end(10)
-        bottom_box.set_margin_bottom(10)
-        bottom_box.pack_start(button_cancel, True, True, 0)
-        bottom_box.pack_start(button_ok, True, True, 0)
-
-        content_area = dialog.get_content_area()
-        content_area.pack_start(frame, True, True, 0)
-        content_area.pack_start(bottom_box, False, False, 0)
-
-        dialog.show_all()
-        response = dialog.run()
-
-        if response == Gtk.ResponseType.OK:
-            self.lossless_enabled = checkbox_enable.get_active()
-            self.lossless_multiplier = spin_multiplier.get_value_as_int()
-            self.lossless_flow = scale_flow.get_value()
-            self.lossless_performance = checkbox_performance.get_active()
-            self.lossless_hdr = checkbox_hdr.get_active()
-
-            present = combobox_present.get_active_text()
-
-            mapping = {
-                "VSync/FIFO (default)": "fifo",
-                "Mailbox": "mailbox",
-                "Immediate": "immediate",
-            }
-
-            self.lossless_present = mapping.get(present, "fifo")
-
-        dialog.destroy()
-        return response
 
     def on_button_search_addapp_clicked(self, widget):
         filechooser = Gtk.FileChooserNative(
@@ -651,7 +448,6 @@ class CreateShortcut(Gtk.Window):
         disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
         prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
-        self.lossless_location = cfg.config.get('lossless-location', '')
 
         self.checkbox_mangohud.set_active(mangohud)
         self.checkbox_gamemode.set_active(gamemode)
@@ -694,12 +490,6 @@ class CreateShortcut(Gtk.Window):
         protonfix = self.entry_protonfix.get_text()
         launch_arguments = self.entry_launch_arguments.get_text()
         game_arguments = self.entry_game_arguments.get_text()
-        lossless_enabled = self.lossless_enabled
-        lossless_multiplier = self.lossless_multiplier
-        lossless_flow = self.lossless_flow
-        lossless_performance = self.lossless_performance
-        lossless_hdr = self.lossless_hdr
-        lossless_present = self.lossless_present
 
         mangohud = True if self.checkbox_mangohud.get_active() else ""
         gamemode = True if self.checkbox_gamemode.get_active() else ""
@@ -722,22 +512,6 @@ class CreateShortcut(Gtk.Window):
             command_parts.append(f'GAMEID={title_formatted}')
         if launch_arguments:
             command_parts.append(launch_arguments)
-        if lossless_enabled:
-            command_parts.append("LSFG_LEGACY=1")
-            if lossless_multiplier:
-                command_parts.append(f"LSFG_MULTIPLIER={lossless_multiplier}")
-            if lossless_flow:
-                command_parts.append(f"LSFG_FLOW_SCALE={lossless_flow/100}")
-            if lossless_performance:
-                command_parts.append("LSFG_PERFORMANCE_MODE=1")
-            else:
-                command_parts.append("LSFG_PERFORMANCE_MODE=0")
-            if lossless_hdr:
-                command_parts.append("LSFG_HDR_MODE=1")
-            else:
-                command_parts.append("LSFG_HDR_MODE=0")
-            if lossless_present:
-                command_parts.append(f"LSFG_EXPERIMENTAL_PRESENT_MODE={lossless_present}")
         if gamemode:
             command_parts.append("gamemoderun")
         if mangohud:

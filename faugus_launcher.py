@@ -39,7 +39,6 @@ envar_dir = PathManager.user_config('faugus-launcher/envar.txt')
 share_dir = PathManager.user_data()
 backup_dir = PathManager.user_config("faugus-launcher/games-backup")
 faugus_mono_icon = PathManager.get_icon('faugus-mono.svg')
-proton_cachyos = PathManager.system_data('steam/compatibilitytools.d/proton-cachyos-slr/')
 
 if IS_FLATPAK:
     app_dir = str(Path.home() / '.local/share/applications')
@@ -51,19 +50,10 @@ if IS_FLATPAK:
     if not mono_dest.exists():
         shutil.copy(faugus_mono_icon, mono_dest)
     faugus_mono_icon = os.path.expanduser('~/.local/share/faugus-launcher/faugus-mono.svg')
-
-    lsfgvk_path = Path("/usr/lib/extensions/vulkan/lsfgvk/lib/liblsfg-vk.so")
-    lsfgvk_path = lsfgvk_path if lsfgvk_path.exists() else Path(os.path.expanduser('~/.local/lib/liblsfg-vk.so'))
 else:
     app_dir = PathManager.user_data('applications')
     faugus_png = PathManager.get_icon('faugus-launcher.png')
     tray_icon = PathManager.get_icon('faugus-launcher.png')
-    lsfgvk_possible_paths = [
-        Path("/usr/lib/liblsfg-vk.so"),
-        Path("/usr/lib64/liblsfg-vk.so"),
-        Path(os.path.expanduser('~/.local/lib/liblsfg-vk.so'))
-    ]
-    lsfgvk_path = next((p for p in lsfgvk_possible_paths if p.exists()), lsfgvk_possible_paths[-1])
 
 
 
@@ -1148,11 +1138,6 @@ class Main(Gtk.ApplicationWindow):
                 "addapp": game.addapp,
                 "addapp_bat": game.addapp_bat,
                 "banner": game.banner,
-                "lossless_enabled": game.lossless_enabled,
-                "lossless_multiplier": game.lossless_multiplier,
-                "lossless_flow": game.lossless_flow,
-                "lossless_performance": game.lossless_performance,
-                "lossless_hdr": game.lossless_hdr,
                 "playtime": game.playtime,
                 "hidden": game.hidden,
                 "prevent_sleep": game.prevent_sleep,
@@ -1428,12 +1413,6 @@ class Main(Gtk.ApplicationWindow):
                         game_data.get("addapp", ""),
                         game_data.get("addapp_bat", ""),
                         game_data.get("banner", ""),
-                        game_data.get("lossless_enabled", ""),
-                        game_data.get("lossless_multiplier", ""),
-                        game_data.get("lossless_flow", ""),
-                        game_data.get("lossless_performance", ""),
-                        game_data.get("lossless_hdr", ""),
-                        game_data.get("lossless_present", ""),
                         game_data.get("playtime", 0),
                         game_data.get("hidden", False),
                         game_data.get("prevent_sleep", False),
@@ -2027,12 +2006,6 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.entry_addapp.set_text(game.addapp)
             edit_game_dialog.grid_launcher.set_visible(False)
 
-            edit_game_dialog.lossless_enabled = game.lossless_enabled
-            edit_game_dialog.lossless_multiplier = game.lossless_multiplier
-            edit_game_dialog.lossless_flow = game.lossless_flow
-            edit_game_dialog.lossless_performance = game.lossless_performance
-            edit_game_dialog.lossless_hdr = game.lossless_hdr
-            edit_game_dialog.lossless_present = game.lossless_present
 
             if not os.path.isfile(game.banner):
                 game.banner = faugus_banner
@@ -2275,12 +2248,6 @@ class Main(Gtk.ApplicationWindow):
             protonfix = add_game_dialog.entry_protonfix.get_text()
             runner = add_game_dialog.combobox_runner.get_active_text()
             addapp = add_game_dialog.entry_addapp.get_text()
-            lossless_enabled = add_game_dialog.lossless_enabled
-            lossless_multiplier = add_game_dialog.lossless_multiplier
-            lossless_flow = add_game_dialog.lossless_flow
-            lossless_performance = add_game_dialog.lossless_performance
-            lossless_hdr = add_game_dialog.lossless_hdr
-            lossless_present = add_game_dialog.lossless_present
             playtime = 0
             hidden = False
             favorite = False
@@ -2338,12 +2305,6 @@ class Main(Gtk.ApplicationWindow):
                 addapp,
                 addapp_bat,
                 banner,
-                lossless_enabled,
-                lossless_multiplier,
-                lossless_flow,
-                lossless_performance,
-                lossless_hdr,
-                lossless_present,
                 playtime,
                 hidden,
                 prevent_sleep,
@@ -2373,12 +2334,6 @@ class Main(Gtk.ApplicationWindow):
                 "addapp": addapp,
                 "addapp_bat": addapp_bat,
                 "banner": banner,
-                "lossless_enabled": lossless_enabled,
-                "lossless_multiplier": lossless_multiplier,
-                "lossless_flow": lossless_flow,
-                "lossless_performance": lossless_performance,
-                "lossless_hdr": lossless_hdr,
-                "lossless_present": lossless_present,
                 "playtime": playtime,
                 "hidden": hidden,
                 "prevent_sleep": prevent_sleep,
@@ -2464,12 +2419,6 @@ class Main(Gtk.ApplicationWindow):
             game.runner = edit_game_dialog.combobox_runner.get_active_text()
             game.addapp_checkbox = edit_game_dialog.checkbox_addapp.get_active()
             game.addapp = edit_game_dialog.entry_addapp.get_text()
-            game.lossless_enabled = edit_game_dialog.lossless_enabled
-            game.lossless_multiplier = edit_game_dialog.lossless_multiplier
-            game.lossless_flow = edit_game_dialog.lossless_flow
-            game.lossless_performance = edit_game_dialog.lossless_performance
-            game.lossless_hdr = edit_game_dialog.lossless_hdr
-            game.lossless_present = edit_game_dialog.lossless_present
             game.prevent_sleep = edit_game_dialog.checkbox_prevent_sleep.get_active()
 
             title_formatted = format_title(game.title)
@@ -2706,12 +2655,6 @@ class Main(Gtk.ApplicationWindow):
                     "addapp": game.addapp,
                     "addapp_bat": game.addapp_bat,
                     "banner": game.banner,
-                    "lossless_enabled": game.lossless_enabled,
-                    "lossless_multiplier": game.lossless_multiplier,
-                    "lossless_flow": game.lossless_flow,
-                    "lossless_performance": game.lossless_performance,
-                    "lossless_hdr": game.lossless_hdr,
-                    "lossless_present": game.lossless_present,
                     "playtime": game.playtime,
                     "hidden": hidden,
                     "prevent_sleep": game.prevent_sleep,
@@ -2969,19 +2912,6 @@ class Settings(Gtk.Dialog):
         self.label_game_dirs.set_halign(Gtk.Align.START)
         self.label_game_dirs.set_tooltip_text(_("Directories passed into the sandboxed environment"))
 
-        self.label_lossless = Gtk.Label(label=_("Lossless Scaling Location"))
-        self.label_lossless.set_halign(Gtk.Align.START)
-
-        self.entry_lossless = Gtk.Entry()
-        self.entry_lossless.set_tooltip_text(_("/path/to/Lossless.dll"))
-        self.entry_lossless.set_has_tooltip(True)
-        self.entry_lossless.connect("query-tooltip", self.on_entry_query_tooltip)
-
-        self.button_search_lossless = Gtk.Button()
-        self.button_search_lossless.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
-        self.button_search_lossless.connect("clicked", self.on_button_search_lossless_clicked)
-        self.button_search_lossless.set_size_request(50, -1)
-
         self.label_default_prefix_tools = Gtk.Label(label=_("Default Prefix Tools"))
         self.label_default_prefix_tools.set_halign(Gtk.Align.START)
         self.label_default_prefix_tools.set_margin_start(10)
@@ -3186,14 +3116,6 @@ class Settings(Gtk.Dialog):
         grid_runner.set_margin_top(10)
         grid_runner.set_margin_bottom(10)
 
-        grid_lossless = Gtk.Grid()
-        grid_lossless.set_row_spacing(10)
-        grid_lossless.set_column_spacing(10)
-        grid_lossless.set_margin_start(10)
-        grid_lossless.set_margin_end(10)
-        grid_lossless.set_margin_top(10)
-        grid_lossless.set_margin_bottom(10)
-
         grid_tools = Gtk.Grid()
         grid_tools.set_row_spacing(10)
         grid_tools.set_column_spacing(10)
@@ -3277,14 +3199,8 @@ class Settings(Gtk.Dialog):
         grid_runner.attach(self.combobox_runner, 0, 7, 1, 1)
         grid_runner.attach(self.button_proton_manager, 0, 8, 1, 1)
 
-        grid_lossless.attach(self.label_lossless, 0, 0, 1, 1)
-        grid_lossless.attach(self.entry_lossless, 0, 1, 3, 1)
-        self.entry_default_prefix.set_hexpand(True)
-        grid_lossless.attach(self.button_search_lossless, 3, 1, 1, 1)
-
         self.combobox_runner.set_hexpand(True)
         self.button_proton_manager.set_hexpand(True)
-        self.entry_lossless.set_hexpand(True)
 
         box_buttons.pack_start(self.button_winetricks_default, True, True, 0)
         box_buttons.pack_start(self.button_winecfg_default, True, True, 0)
@@ -3333,7 +3249,6 @@ class Settings(Gtk.Dialog):
         box_left.pack_start(grid_runner, False, False, 0)
         box_left.pack_start(self.label_default_prefix_tools, False, False, 0)
         box_left.pack_start(grid_tools, False, False, 0)
-        box_left.pack_start(grid_lossless, False, False, 0)
         box_left.pack_end(grid_language, False, False, 0)
 
         box_mid.pack_start(self.label_miscellaneous, False, False, 0)
@@ -3565,8 +3480,6 @@ class Settings(Gtk.Dialog):
         self.combobox_runner.append_text("GE-Proton Latest (default)")
         self.combobox_runner.append_text("UMU-Proton Latest")
         self.combobox_runner.append_text("Proton-EM Latest")
-        if os.path.exists("/usr/share/steam/compatibilitytools.d/proton-cachyos-slr/"):
-            self.combobox_runner.append_text("Proton-CachyOS")
 
         # Path to the directory containing the folders
         if IS_FLATPAK:
@@ -3622,7 +3535,6 @@ class Settings(Gtk.Dialog):
         combobox_language = self.combobox_language.get_active_text()
         entry_default_prefix = self.entry_default_prefix.get_text()
         combobox_default_runner = self.get_default_runner()
-        entry_lossless = self.entry_lossless.get_text()
         checkbox_mangohud = self.checkbox_mangohud.get_active()
         checkbox_gamemode = self.checkbox_gamemode.get_active()
         checkbox_disable_hidraw = self.checkbox_disable_hidraw.get_active()
@@ -3656,7 +3568,6 @@ class Settings(Gtk.Dialog):
             checkbox_disable_hidraw,
             checkbox_prevent_sleep,
             combobox_default_runner,
-            entry_lossless,
             checkbox_discrete_gpu_state,
             checkbox_splash_disable,
             checkbox_system_tray,
@@ -3773,10 +3684,7 @@ class Settings(Gtk.Dialog):
         command_parts.append(f"GAMEID=winetricks-gui")
         command_parts.append(f"STORE=none")
         if default_runner:
-            if default_runner == "Proton-CachyOS":
-                command_parts.append(f"PROTONPATH='{proton_cachyos}'")
-            else:
-                command_parts.append(f"PROTONPATH='{default_runner}'")
+            command_parts.append(f"PROTONPATH='{default_runner}'")
 
         command_parts.append(f"'{umu_run}'")
         command_parts.append("''")
@@ -3801,10 +3709,7 @@ class Settings(Gtk.Dialog):
 
         command_parts.append(f"GAMEID=default")
         if default_runner:
-            if default_runner == "Proton-CachyOS":
-                command_parts.append(f"PROTONPATH='{proton_cachyos}'")
-            else:
-                command_parts.append(f"PROTONPATH='{default_runner}'")
+            command_parts.append(f"PROTONPATH='{default_runner}'")
 
         command_parts.append(f"'{umu_run}'")
         command_parts.append("'winecfg'")
@@ -3860,19 +3765,13 @@ class Settings(Gtk.Dialog):
                 if escaped_file_run:
                     command_parts.append(f"GAMEID=default")
                 if default_runner:
-                    if default_runner == "Proton-CachyOS":
-                        command_parts.append(f"PROTONPATH='{proton_cachyos}'")
-                    else:
-                        command_parts.append(f"PROTONPATH='{default_runner}'")
+                    command_parts.append(f"PROTONPATH='{default_runner}'")
                 command_parts.append(f"'{umu_run}' '{escaped_file_run}'")
             else:
                 if escaped_file_run:
                     command_parts.append(f"GAMEID=default")
                 if default_runner:
-                    if default_runner == "Proton-CachyOS":
-                        command_parts.append(f"PROTONPATH='{proton_cachyos}'")
-                    else:
-                        command_parts.append(f"PROTONPATH='{default_runner}'")
+                    command_parts.append(f"PROTONPATH='{default_runner}'")
                 command_parts.append(f"'{umu_run}' regedit '{escaped_file_run}'")
 
             command = ' '.join(command_parts)
@@ -4123,30 +4022,6 @@ class Settings(Gtk.Dialog):
 
         filechooser.destroy()
 
-    def on_button_search_lossless_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
-            title=_("Select the Lossless.dll file"),
-            transient_for=self,
-            action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
-        )
-
-        filter_dll = Gtk.FileFilter()
-        filter_dll.set_name("Lossless.dll")
-        filter_dll.add_pattern("Lossless.dll")
-        filechooser.add_filter(filter_dll)
-        filechooser.set_filter(filter_dll)
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            selected_file = filechooser.get_filename()
-            if selected_file and os.path.basename(selected_file) == "Lossless.dll":
-                self.entry_lossless.set_text(selected_file)
-
-        filechooser.destroy()
-
     def load_config(self):
         cfg = ConfigManager()
 
@@ -4157,8 +4032,6 @@ class Settings(Gtk.Dialog):
         disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
         prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
-        lossless_dll = ''  # was from steam_setup.py, now unused
-        lossless_location = cfg.config.get('lossless-location', '').strip('"')
         discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
         system_tray = cfg.config.get('system-tray', 'False') == 'True'
@@ -4185,12 +4058,6 @@ class Settings(Gtk.Dialog):
         self.checkbox_gamemode.set_active(gamemode)
         self.checkbox_disable_hidraw.set_active(disable_hidraw)
         self.checkbox_prevent_sleep.set_active(prevent_sleep)
-
-        if not lossless_location:
-            if lossless_dll:
-                self.entry_lossless.set_text(str(lossless_dll))
-        else:
-            self.entry_lossless.set_text(lossless_location)
 
         self.default_runner = convert_runner(self.default_runner)
         model_runner = self.combobox_runner.get_model()
@@ -4281,12 +4148,6 @@ class Game:
         addapp,
         addapp_bat,
         banner,
-        lossless_enabled,
-        lossless_multiplier,
-        lossless_flow,
-        lossless_performance,
-        lossless_hdr,
-        lossless_present,
         playtime,
         hidden,
         prevent_sleep,
@@ -4307,12 +4168,6 @@ class Game:
         self.addapp = addapp
         self.addapp_bat = addapp_bat
         self.banner = banner
-        self.lossless_enabled = lossless_enabled
-        self.lossless_multiplier = lossless_multiplier
-        self.lossless_flow = lossless_flow
-        self.lossless_performance = lossless_performance
-        self.lossless_hdr = lossless_hdr
-        self.lossless_present = lossless_present
         self.playtime = playtime
         self.hidden = hidden
         self.prevent_sleep = prevent_sleep
@@ -4478,12 +4333,6 @@ class AddGame(Gtk.Dialog):
         self.set_icon_from_file(faugus_png)
         self.interface_mode = interface_mode
 
-        self.lossless_enabled = False
-        self.lossless_multiplier = 1
-        self.lossless_flow = 100
-        self.lossless_performance = False
-        self.lossless_hdr = False
-        self.lossless_present = False
 
         if not os.path.exists(banners_dir):
             os.makedirs(banners_dir)
@@ -4593,13 +4442,6 @@ class AddGame(Gtk.Dialog):
         self.grid_game_arguments.set_margin_end(10)
         self.grid_game_arguments.set_margin_top(10)
 
-        self.grid_lossless = Gtk.Grid()
-        self.grid_lossless.set_row_spacing(10)
-        self.grid_lossless.set_column_spacing(10)
-        self.grid_lossless.set_margin_start(10)
-        self.grid_lossless.set_margin_end(10)
-        self.grid_lossless.set_margin_top(10)
-
         self.grid_addapp = Gtk.Grid()
         self.grid_addapp.set_row_spacing(10)
         self.grid_addapp.set_column_spacing(10)
@@ -4703,10 +4545,6 @@ class AddGame(Gtk.Dialog):
         self.entry_game_arguments.set_tooltip_text(_("e.g.: -d3d11 -fullscreen"))
         self.entry_game_arguments.set_has_tooltip(True)
         self.entry_game_arguments.connect("query-tooltip", self.on_entry_query_tooltip)
-
-        # Widgets for lossless scaling
-        self.button_lossless = Gtk.Button(label=_("Lossless Scaling Frame Generation"))
-        self.button_lossless.connect("clicked", self.on_button_lossless_clicked)
 
         # Widgets for extra executable
         self.checkbox_addapp = Gtk.CheckButton(label=_("Additional Application"))
@@ -4918,9 +4756,6 @@ class AddGame(Gtk.Dialog):
         self.grid_game_arguments.attach(self.entry_game_arguments, 0, 1, 4, 1)
         self.entry_game_arguments.set_hexpand(True)
 
-        self.grid_lossless.attach(self.button_lossless, 0, 0, 1, 1)
-        self.button_lossless.set_hexpand(True)
-
         self.grid_addapp.attach(self.checkbox_addapp, 0, 0, 1, 1)
         self.grid_addapp.attach(self.entry_addapp, 0, 1, 3, 1)
         self.entry_addapp.set_hexpand(True)
@@ -4944,7 +4779,6 @@ class AddGame(Gtk.Dialog):
         page2.add(self.grid_launch_arguments)
         page2.add(self.grid_game_arguments)
         page2.add(self.grid_addapp)
-        page2.add(self.grid_lossless)
         page2.add(self.grid_tools)
 
         bottom_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -4995,17 +4829,6 @@ class AddGame(Gtk.Dialog):
             self.checkbox_gamemode.set_active(False)
             self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance. NOT INSTALLED."))
 
-        self.lossless_location = ConfigManager().config.get('lossless-location', '')
-        if os.path.exists(lsfgvk_path):
-            if lossless_dll or os.path.exists(self.lossless_location):
-                self.button_lossless.set_sensitive(True)
-            else:
-                self.button_lossless.set_sensitive(False)
-                self.button_lossless.set_tooltip_text(_("Lossless.dll NOT FOUND. If it's installed, go to Faugus Launcher's settings and set the location."))
-        else:
-            self.button_lossless.set_sensitive(False)
-            self.button_lossless.set_tooltip_text(_("Lossless Scaling Vulkan Layer NOT INSTALLED."))
-
         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
 
         self.tab_box1.show_all()
@@ -5017,154 +4840,6 @@ class AddGame(Gtk.Dialog):
         pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(self.banner_path_temp, 260, 390, True)
         self.image_banner.set_from_pixbuf(pixbuf)
         self.image_banner2.set_from_pixbuf(pixbuf)
-
-    def on_button_lossless_clicked(self, widget):
-        dialog = Gtk.Dialog(title=_("Lossless Scaling Frame Generation"), parent=self, flags=0)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-
-        frame = Gtk.Frame()
-        frame.set_margin_start(10)
-        frame.set_margin_end(10)
-        frame.set_margin_top(10)
-        frame.set_margin_bottom(10)
-
-        grid = Gtk.Grid()
-        grid.set_row_spacing(10)
-        grid.set_column_spacing(10)
-        grid.set_margin_top(10)
-        grid.set_margin_bottom(10)
-        grid.set_margin_start(10)
-        grid.set_margin_end(10)
-
-        enabled = val if (val := getattr(self, "lossless_enabled", False)) != "" else False
-        multiplier = val if (val := getattr(self, "lossless_multiplier", 1)) != "" else 1
-        flow = val if (val := getattr(self, "lossless_flow", 100)) != "" else 100
-        performance = val if (val := getattr(self, "lossless_performance", False)) != "" else False
-        hdr = val if (val := getattr(self, "lossless_hdr", False)) != "" else False
-        present = val if (val := getattr(self, "lossless_present", False)) != "" else "VSync/FIFO (default)"
-
-        checkbox_enable = Gtk.CheckButton(label="Enable")
-        checkbox_enable.set_active(enabled)
-        checkbox_enable.set_halign(Gtk.Align.START)
-
-        label_multiplier = Gtk.Label(label=_("Multiplier"))
-        label_multiplier.set_halign(Gtk.Align.START)
-        spin_multiplier = Gtk.SpinButton()
-        spin_multiplier.set_adjustment(Gtk.Adjustment(value=multiplier, lower=1, upper=20, step_increment=1))
-        spin_multiplier.set_numeric(True)
-        spin_multiplier.set_tooltip_text(_("Multiply the FPS."))
-
-        label_flow = Gtk.Label(label=_("Flow Scale"))
-        label_flow.set_halign(Gtk.Align.START)
-        adjustment = Gtk.Adjustment(value=flow, lower=25, upper=100, step_increment=1)
-        scale_flow = Gtk.Scale(orientation=Gtk.Orientation.HORIZONTAL, adjustment=adjustment)
-        scale_flow.set_digits(0)
-        scale_flow.set_hexpand(True)
-        scale_flow.set_value_pos(Gtk.PositionType.RIGHT)
-        scale_flow.set_tooltip_text(_("Lower the internal motion estimation resolution."))
-
-        checkbox_performance = Gtk.CheckButton(label=_("Performance Mode"))
-        checkbox_performance.set_tooltip_text(_("Massively improve performance at the cost of quality."))
-        checkbox_performance.set_active(performance)
-
-        checkbox_hdr = Gtk.CheckButton(label=_("HDR Mode"))
-        checkbox_hdr.set_tooltip_text(_("Enable special HDR-only behavior."))
-        checkbox_hdr.set_active(hdr)
-
-        label_present = Gtk.Label(label=_("Present Mode (Experimental)"))
-        label_present.set_halign(Gtk.Align.START)
-
-        combobox_present = Gtk.ComboBoxText()
-        combobox_present.set_tooltip_text(_("Override the present mode."))
-
-        options = [
-            "VSync/FIFO (default)",
-            "Mailbox",
-            "Immediate",
-        ]
-
-        for opt in options:
-            combobox_present.append_text(opt)
-
-        mapping = {
-            "fifo": "VSync/FIFO (default)",
-            "mailbox": "Mailbox",
-            "immediate": "Immediate",
-        }
-
-        ui_value = mapping.get(present, "VSync/FIFO (default)")
-        combobox_present.set_active(options.index(ui_value))
-
-        def on_enable_toggled(cb):
-            active = cb.get_active()
-            label_multiplier.set_sensitive(active)
-            spin_multiplier.set_sensitive(active)
-            label_flow.set_sensitive(active)
-            scale_flow.set_sensitive(active)
-            checkbox_performance.set_sensitive(active)
-            checkbox_hdr.set_sensitive(active)
-            label_present.set_sensitive(active)
-            combobox_present.set_sensitive(active)
-
-        checkbox_enable.connect("toggled", on_enable_toggled)
-        on_enable_toggled(checkbox_enable)
-
-        grid.attach(checkbox_enable,        0, 0, 1, 1)
-        grid.attach(label_multiplier,       0, 1, 1, 1)
-        grid.attach(spin_multiplier,        0, 2, 1, 1)
-        grid.attach(label_flow,             0, 3, 1, 1)
-        grid.attach(scale_flow,             0, 4, 1, 1)
-        grid.attach(checkbox_performance,   0, 5, 1, 1)
-        grid.attach(checkbox_hdr,           0, 6, 1, 1)
-        grid.attach(label_present,          0, 7, 1, 1)
-        grid.attach(combobox_present,       0, 8, 1, 1)
-
-        frame.add(grid)
-
-        button_cancel = Gtk.Button(label=_("Cancel"))
-        button_cancel.set_size_request(150, -1)
-        button_cancel.set_hexpand(True)
-        button_cancel.connect("clicked", lambda b: dialog.response(Gtk.ResponseType.CANCEL))
-
-        button_ok = Gtk.Button(label=_("Ok"))
-        button_ok.set_size_request(150, -1)
-        button_ok.set_hexpand(True)
-        button_ok.connect("clicked", lambda b: dialog.response(Gtk.ResponseType.OK))
-
-        bottom_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        bottom_box.set_margin_start(10)
-        bottom_box.set_margin_end(10)
-        bottom_box.set_margin_bottom(10)
-        bottom_box.pack_start(button_cancel, True, True, 0)
-        bottom_box.pack_start(button_ok, True, True, 0)
-
-        content_area = dialog.get_content_area()
-        content_area.pack_start(frame, True, True, 0)
-        content_area.pack_start(bottom_box, False, False, 0)
-
-        dialog.show_all()
-        response = dialog.run()
-
-        if response == Gtk.ResponseType.OK:
-            self.lossless_enabled = checkbox_enable.get_active()
-            self.lossless_multiplier = spin_multiplier.get_value_as_int()
-            self.lossless_flow = scale_flow.get_value()
-            self.lossless_performance = checkbox_performance.get_active()
-            self.lossless_hdr = checkbox_hdr.get_active()
-
-            present = combobox_present.get_active_text()
-
-            mapping = {
-                "VSync/FIFO (default)": "fifo",
-                "Mailbox": "mailbox",
-                "Immediate": "immediate",
-            }
-
-            self.lossless_present = mapping.get(present, "fifo")
-
-        dialog.destroy()
-        return response
 
     def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         current_text = widget.get_text()
@@ -5442,12 +5117,6 @@ class AddGame(Gtk.Dialog):
             self.checkbox_gamemode.set_active(self.default_gamemode)
             self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
             self.checkbox_prevent_sleep.set_active(self.default_prevent_sleep)
-            self.lossless_enabled = False
-            self.lossless_multiplier = 1
-            self.lossless_flow = 100
-            self.lossless_performance = False
-            self.lossless_hdr = False
-            self.lossless_present = "VSync/FIFO"
             self.entry_title.get_style_context().remove_class("entry")
             self.entry_prefix.get_style_context().remove_class("entry")
             self.entry_path.get_style_context().remove_class("entry")
@@ -5507,8 +5176,6 @@ class AddGame(Gtk.Dialog):
         self.combobox_runner.append_text("GE-Proton Latest (default)")
         self.combobox_runner.append_text("UMU-Proton Latest")
         self.combobox_runner.append_text("Proton-EM Latest")
-        if os.path.exists("/usr/share/steam/compatibilitytools.d/proton-cachyos-slr/"):
-            self.combobox_runner.append_text("Proton-CachyOS")
 
         # Path to the directory containing the folders
         if IS_FLATPAK:
@@ -5623,10 +5290,7 @@ class AddGame(Gtk.Dialog):
             if title_formatted:
                 command_parts.append(f"GAMEID={title_formatted}")
             if runner:
-                if runner == "Proton-CachyOS":
-                    command_parts.append(f"PROTONPATH='{proton_cachyos}'")
-                else:
-                    command_parts.append(f"PROTONPATH='{runner}'")
+                command_parts.append(f"PROTONPATH='{runner}'")
             if escaped_file_run.endswith(".reg"):
                 command_parts.append(f"'{umu_run}' regedit '{escaped_file_run}'")
             else:
@@ -5894,10 +5558,7 @@ class AddGame(Gtk.Dialog):
         if title_formatted:
             command_parts.append(f"GAMEID={title_formatted}")
         if runner:
-            if runner == "Proton-CachyOS":
-                command_parts.append(f"PROTONPATH='{proton_cachyos}'")
-            else:
-                command_parts.append(f"PROTONPATH='{runner}'")
+            command_parts.append(f"PROTONPATH='{runner}'")
 
         # Add the fixed command and remaining arguments
         command_parts.append(f"'{umu_run}'")
@@ -5951,10 +5612,7 @@ class AddGame(Gtk.Dialog):
         command_parts.append(f"GAMEID=winetricks-gui")
         command_parts.append(f"STORE=none")
         if runner:
-            if runner == "Proton-CachyOS":
-                command_parts.append(f"PROTONPATH='{proton_cachyos}'")
-            else:
-                command_parts.append(f"PROTONPATH='{runner}'")
+            command_parts.append(f"PROTONPATH='{runner}'")
 
         # Add the fixed command and remaining arguments
         command_parts.append(f"'{umu_run}'")
@@ -6162,10 +5820,7 @@ def run_file(file_path):
     command_parts.append(os.path.expanduser(f'WINEPREFIX="{default_prefix}/default"'))
     command_parts.append("GAMEID=default")
     if default_runner:
-        if default_runner == "Proton-CachyOS":
-            command_parts.append(f'PROTONPATH="{proton_cachyos}"')
-        else:
-            command_parts.append(f'PROTONPATH="{default_runner}"')
+        command_parts.append(f'PROTONPATH="{default_runner}"')
     if gamemode:
         command_parts.append("gamemoderun")
     if mangohud:
