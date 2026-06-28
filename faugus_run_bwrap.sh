@@ -15,11 +15,15 @@ fi
 
 bwrap_args=()
 
-# parse NULL-separated GAME_DIRS into a list of readonly binds
+# parse pathsep-separated GAME_DIRS into a list of readonly binds
 if [ -n "$GAME_DIRS" ]; then
-	while IFS= read -r -d '' dir; do
-		bwrap_args+=(--ro-bind "$dir" "$dir")
-	done < <(printf '%s\0' "$GAME_DIRS")
+	IFS=':' read -ra dirs <<< "$GAME_DIRS"
+	for dir in "${dirs[@]}"; do
+		dir=$(echo "$dir" | sed 's/^\s*//;s/\s*$//')
+		if [ -n "$dir" ]; then
+			bwrap_args+=(--bind "$dir" "$dir")
+		fi
+	done
 fi
 
 bwrap \

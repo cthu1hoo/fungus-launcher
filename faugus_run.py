@@ -237,9 +237,9 @@ class FaugusRun:
                 if os.path.isdir(d.strip())
             ]
 
-            # join by NULL characters for sh
+            # join by os.pathsep for bwrap script
             if valid_dirs:
-                run_env['GAME_DIRS'] = "\x00".join(valid_dirs)
+                run_env['GAME_DIRS'] = os.pathsep.join(valid_dirs)
 
         self.process = subprocess.Popen(
             popen_cmd,
