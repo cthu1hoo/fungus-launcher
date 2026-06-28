@@ -4,7 +4,7 @@ stages:
 
 variables:
   SPEC_FILE: faugus-launcher.spec
-  VERSION: 1.15.10
+  VERSION: 1.15.11
   NEXUS_REPO: faugus-launcher
   DIST: .fc${FEDORA_VERSION}
 
