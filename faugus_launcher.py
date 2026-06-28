@@ -4157,6 +4157,7 @@ class Settings(Gtk.Dialog):
         disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
         prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
+        lossless_dll = ''  # was from steam_setup.py, now unused
         lossless_location = cfg.config.get('lossless-location', '').strip('"')
         discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
