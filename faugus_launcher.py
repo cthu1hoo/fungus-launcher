@@ -6980,3 +6980,4 @@ def main():
 if __name__ == "__main__":
     update_games_and_config()
     main()
+def fake_handler(): pass
