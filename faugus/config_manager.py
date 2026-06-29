@@ -18,7 +18,6 @@ class ConfigManager:
             'mono-icon': 'False',
             'interface-mode': 'List',
             'start-maximized': 'False',
-            'start-fullscreen': 'False',
             'show-labels': 'False',
             'smaller-banners': 'False',
             'enable-logging': 'False',

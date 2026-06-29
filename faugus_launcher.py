@@ -137,8 +137,6 @@ class Main(Gtk.ApplicationWindow):
         print(f"Faugus Launcher (fork) {VERSION}")
 
         self.start_maximized = False
-        self.start_fullscreen = False
-        self.fullscreen_activated = False
 
         self.mono_icon = False
 
@@ -226,16 +224,10 @@ class Main(Gtk.ApplicationWindow):
         if self.interface_mode == "Blocks":
             if self.start_maximized:
                 self.maximize()
-            if self.start_fullscreen:
-                self.fullscreen()
-                self.fullscreen_activated = True
             self.big_interface()
         if self.interface_mode == "Banners":
             if self.start_maximized:
                 self.maximize()
-            if self.start_fullscreen:
-                self.fullscreen()
-                self.fullscreen_activated = True
             self.big_interface()
         if not self.interface_mode:
             self.interface_mode = "List"
@@ -477,16 +469,7 @@ class Main(Gtk.ApplicationWindow):
         button_kill.set_margin_top(10)
         button_kill.set_margin_bottom(10)
 
-        # Create button for exiting
-        button_bye = Gtk.Button()
-        button_bye.connect("clicked", self.on_button_bye_clicked)
-        button_bye.set_can_focus(False)
-        button_bye.set_size_request(50, 50)
-        button_bye.set_image(Gtk.Image.new_from_icon_name("faugus-exit-symbolic", Gtk.IconSize.BUTTON))
-        button_bye.set_margin_start(10)
-        button_bye.set_margin_top(10)
-        button_bye.set_margin_bottom(10)
-        button_bye.set_margin_end(10)
+
 
         # Create button for settings
         button_settings = Gtk.Button()
@@ -536,8 +519,7 @@ class Main(Gtk.ApplicationWindow):
         grid_right.add(button_kill)
         grid_right.add(self.button_play)
 
-        self.grid_corner = Gtk.Grid()
-        self.grid_corner.add(button_bye)
+
 
         # Create scrolled window for game list
         scroll_box = Gtk.ScrolledWindow()
@@ -577,7 +559,6 @@ class Main(Gtk.ApplicationWindow):
         self.box_bottom.pack_start(self.grid_left, True, True, 0)
         self.box_bottom.pack_start(grid_middle, False, False, 0)
         self.box_bottom.pack_start(grid_right, True, True, 0)
-        self.box_bottom.pack_end(self.grid_corner, False, False, 0)
 
         self.box_main.pack_start(self.box_top, True, True, 0)
         self.box_main.pack_end(self.box_bottom, False, True, 0)
@@ -592,45 +573,10 @@ class Main(Gtk.ApplicationWindow):
 
         self.connect("key-press-event", self.on_key_press_event)
         self.show_all()
-        if self.start_fullscreen:
-            self.fullscreen_activated = True
-            self.grid_corner.set_visible(True)
-            self.grid_left.set_margin_start(70)
-        else:
-            self.fullscreen_activated = False
-            self.grid_corner.set_visible(False)
-            self.grid_left.set_margin_start(0)
 
     def on_destroy(self, *args):
         self.get_application().quit()
 
-    def on_button_bye_clicked(self, widget):
-        menu = Gtk.Menu()
-
-        shutdown_item = Gtk.MenuItem(label=_("Shut down"))
-        reboot_item = Gtk.MenuItem(label=_("Reboot"))
-        close_item = Gtk.MenuItem(label=_("Close"))
-
-        shutdown_item.connect("activate", self.on_shutdown)
-        reboot_item.connect("activate", self.on_reboot)
-        close_item.connect("activate", self.on_close_fullscreen)
-
-        menu.append(shutdown_item)
-        menu.append(reboot_item)
-        menu.append(close_item)
-
-        menu.show_all()
-        menu.attach_to_widget(self, None)
-        menu.popup(None, None, None, None, 0, Gtk.get_current_event_time())
-
-    def on_shutdown(self, widget):
-        subprocess.run(["pkexec", "shutdown", "-h", "now"], check=False)
-
-    def on_reboot(self, widget):
-        subprocess.run(["pkexec", "reboot"], check=False)
-
-    def on_close_fullscreen(self, widget):
-        self.get_application().quit()
 
     def on_item_right_click(self, widget, event):
         if event.button == Gdk.BUTTON_SECONDARY:
@@ -1111,19 +1057,7 @@ class Main(Gtk.ApplicationWindow):
             except Exception:
                 return False
 
-        if event.keyval == Gdk.KEY_Return and event.state & Gdk.ModifierType.MOD1_MASK:
-            if self.interface_mode != "List":
-                if self.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
-                    self.fullscreen_activated = False
-                    self.unfullscreen()
-                    self.grid_corner.set_visible(False)
-                    self.grid_left.set_margin_start(0)
-                else:
-                    self.fullscreen_activated = True
-                    self.fullscreen()
-                    self.grid_corner.set_visible(True)
-                    self.grid_left.set_margin_start(70)
-                return True
+
 
         selected_children = self.flowbox.get_selected_children()
         if not selected_children:
@@ -1214,7 +1148,6 @@ class Main(Gtk.ApplicationWindow):
         self.close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
         self.interface_mode = cfg.config.get('interface-mode', '').strip('"')
-        self.start_fullscreen = cfg.config.get('start-fullscreen', 'False') == 'True'
         self.show_labels = cfg.config.get('show-labels', 'False') == 'True'
         self.smaller_banners = cfg.config.get('smaller-banners', 'False') == 'True'
         self.enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
@@ -2303,15 +2236,7 @@ class Main(Gtk.ApplicationWindow):
         self.entry_search.set_text("")
         self.show_all()
 
-        if self.interface_mode != "List":
-            if self.fullscreen_activated:
-                self.fullscreen_activated = True
-                self.grid_corner.set_visible(True)
-                self.grid_left.set_margin_start(70)
-            else:
-                self.fullscreen_activated = False
-                self.grid_corner.set_visible(False)
-                self.grid_left.set_margin_start(0)
+
 
     def save_games(self):
         try:
@@ -2531,11 +2456,7 @@ class Settings(Gtk.Dialog):
         self.checkbox_start_maximized.set_active(False)
         self.checkbox_start_maximized.connect("toggled", self.on_checkbox_toggled, "maximized")
 
-        # Create checkbox for 'Start fullscreen' option
-        self.checkbox_start_fullscreen = Gtk.CheckButton(label=_("Start in fullscreen"))
-        self.checkbox_start_fullscreen.set_active(False)
-        self.checkbox_start_fullscreen.connect("toggled", self.on_checkbox_toggled, "fullscreen")
-        self.checkbox_start_fullscreen.set_tooltip_text(_("Alt+Enter toggles fullscreen"))
+
 
         self.checkbox_show_labels = Gtk.CheckButton(label=_("Show labels"))
         self.checkbox_show_labels.set_active(False)
@@ -2911,7 +2832,6 @@ class Settings(Gtk.Dialog):
         grid_backup.attach(button_restore, 1, 1, 1, 1)
 
         self.grid_big_interface.attach(self.checkbox_start_maximized, 0, 0, 1, 1)
-        self.grid_big_interface.attach(self.checkbox_start_fullscreen, 0, 1, 1, 1)
         self.grid_big_interface.attach(self.checkbox_show_labels, 0, 2, 1, 1)
         self.grid_big_interface.attach(self.checkbox_smaller_banners, 0, 3, 1, 1)
 
@@ -3096,12 +3016,7 @@ class Settings(Gtk.Dialog):
             tooltip.set_text(widget.get_tooltip_text())
         return True
 
-    def on_checkbox_toggled(self, checkbox, option):
-        if checkbox.get_active():
-            if option == "maximized":
-                self.checkbox_start_fullscreen.set_active(False)
-            elif option == "fullscreen":
-                self.checkbox_start_maximized.set_active(False)
+
 
     def on_combobox_interface_changed(self, combobox):
         active_index = combobox.get_active()
@@ -3193,7 +3108,6 @@ class Settings(Gtk.Dialog):
         checkbox_enable_wow64 = self.checkbox_enable_wow64.get_active()
         combobox_interface = self.combobox_interface.get_active_text()
         checkbox_start_maximized = self.checkbox_start_maximized.get_active()
-        checkbox_start_fullscreen = self.checkbox_start_fullscreen.get_active()
         checkbox_show_labels = self.checkbox_show_labels.get_active()
         checkbox_smaller_banners = self.checkbox_smaller_banners.get_active()
 
@@ -3212,7 +3126,6 @@ class Settings(Gtk.Dialog):
             checkbox_mono_icon,
             combobox_interface,
             checkbox_start_maximized,
-            checkbox_start_fullscreen,
             checkbox_show_labels,
             checkbox_smaller_banners,
             checkbox_enable_logging,
@@ -3662,7 +3575,6 @@ class Settings(Gtk.Dialog):
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
         self.interface_mode = cfg.config.get('interface-mode', '').strip('"')
-        start_fullscreen = cfg.config.get('start-fullscreen', 'False') == 'True'
         show_labels = cfg.config.get('show-labels', 'False') == 'True'
         smaller_banners = cfg.config.get('smaller-banners', 'False') == 'True'
         enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
@@ -3693,7 +3605,6 @@ class Settings(Gtk.Dialog):
         self.checkbox_splash_disable.set_active(splash_disable)
         self.checkbox_mono_icon.set_active(self.mono_icon)
         self.checkbox_start_maximized.set_active(start_maximized)
-        self.checkbox_start_fullscreen.set_active(start_fullscreen)
         self.checkbox_show_labels.set_active(show_labels)
         self.checkbox_smaller_banners.set_active(smaller_banners)
         self.checkbox_enable_logging.set_active(enable_logging)
