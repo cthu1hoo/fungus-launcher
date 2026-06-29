@@ -29,7 +29,7 @@ ruff:
 pyright:
   extends: .ruff
   script:
-    - pip install --quiet pyright
+    - pip install --quiet pyright[nodejs]
     - pyright .
 
 build-43:
