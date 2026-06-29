@@ -992,7 +992,6 @@ class Main(Gtk.ApplicationWindow):
 
             new_icon = f"{icons_dir}/{title_formatted}.ico"
             new_banner = f"{banners_dir}/{title_formatted}.png"
-            new_addapp_bat = f"{os.path.dirname(game.path)}/faugus-{title_formatted}.bat"
 
             if os.path.exists(icon):
                 shutil.copyfile(icon, new_icon)
@@ -1000,12 +999,8 @@ class Main(Gtk.ApplicationWindow):
             if os.path.exists(banner):
                 shutil.copyfile(banner, new_banner)
 
-            if os.path.exists(game.addapp_bat):
-                shutil.copyfile(game.addapp_bat, new_addapp_bat)
-
             game.title = new_title
             game.banner = new_banner
-            game.addapp_bat = new_addapp_bat
 
             game_info = {
                 "gameid": title_formatted,
@@ -1017,9 +1012,6 @@ class Main(Gtk.ApplicationWindow):
                 "disable_hidraw": game.disable_hidraw,
                 "protonfix": game.protonfix,
                 "runner": game.runner,
-                "addapp_checkbox": game.addapp_checkbox,
-                "addapp": game.addapp,
-                "addapp_bat": game.addapp_bat,
                 "banner": game.banner,
                 "playtime": game.playtime,
                 "hidden": game.hidden,
@@ -1272,9 +1264,6 @@ class Main(Gtk.ApplicationWindow):
                         game_data.get("disable_hidraw", ""),
                         game_data.get("protonfix", ""),
                         game_data.get("runner", ""),
-                        game_data.get("addapp_checkbox", ""),
-                        game_data.get("addapp", ""),
-                        game_data.get("addapp_bat", ""),
                         game_data.get("banner", ""),
                         game_data.get("playtime", 0),
                         game_data.get("hidden", False),
@@ -1816,7 +1805,6 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.entry_game_arguments.set_text(game.game_arguments)
             edit_game_dialog.set_title(_("Edit %s") % game.title)
             edit_game_dialog.entry_protonfix.set_text(game.protonfix)
-            edit_game_dialog.entry_addapp.set_text(game.addapp)
             edit_game_dialog.grid_launcher.set_visible(False)
 
 
@@ -1836,11 +1824,6 @@ class Main(Gtk.ApplicationWindow):
                 edit_game_dialog.checkbox_prevent_sleep.set_active(True)
             else:
                 edit_game_dialog.checkbox_prevent_sleep.set_active(False)
-
-            if game.addapp_checkbox == "addapp_enabled":
-                edit_game_dialog.checkbox_addapp.set_active(True)
-            else:
-                edit_game_dialog.checkbox_addapp.set_active(False)
 
             image = self.set_image_shortcut_icon(game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp)
             edit_game_dialog.button_shortcut_icon.set_image(image)
@@ -2045,14 +2028,11 @@ class Main(Gtk.ApplicationWindow):
             game_arguments = add_game_dialog.entry_game_arguments.get_text()
             protonfix = add_game_dialog.entry_protonfix.get_text()
             runner = add_game_dialog.combobox_runner.get_active_text()
-            addapp = add_game_dialog.entry_addapp.get_text()
             playtime = 0
             hidden = False
             favorite = False
 
             title_formatted = format_title(title)
-
-            addapp_bat = f"{os.path.dirname(path)}/faugus-{title_formatted}.bat"
 
             if self.interface_mode == "Banners":
                 banner = os.path.join(banners_dir, f"{title_formatted}.png")
@@ -2075,11 +2055,9 @@ class Main(Gtk.ApplicationWindow):
             # Determine feature status
             if runner == "Steam":
                 disable_hidraw = ""
-                addapp_checkbox = ""
                 prevent_sleep = ""
             else:
                 disable_hidraw = True if add_game_dialog.checkbox_disable_hidraw.get_active() else ""
-                addapp_checkbox = "addapp_enabled" if add_game_dialog.checkbox_addapp.get_active() else ""
                 prevent_sleep = True if add_game_dialog.checkbox_prevent_sleep.get_active() else ""
 
             # Create Game object and update UI
@@ -2093,9 +2071,6 @@ class Main(Gtk.ApplicationWindow):
                 disable_hidraw,
                 protonfix,
                 runner,
-                addapp_checkbox,
-                addapp,
-                addapp_bat,
                 banner,
                 playtime,
                 hidden,
@@ -2120,9 +2095,6 @@ class Main(Gtk.ApplicationWindow):
                 "disable_hidraw": disable_hidraw,
                 "protonfix": protonfix,
                 "runner": runner,
-                "addapp_checkbox": addapp_checkbox,
-                "addapp": addapp,
-                "addapp_bat": addapp_bat,
                 "banner": banner,
                 "playtime": playtime,
                 "hidden": hidden,
@@ -2151,14 +2123,6 @@ class Main(Gtk.ApplicationWindow):
                 # Call add_remove_shortcut method
                 self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
                 self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
-
-                if addapp_checkbox == "addapp_enabled":
-                    with open(addapp_bat, "w") as bat_file:
-                        bat_file.write(f'start "" "z:{addapp}"\n')
-                        if game_arguments:
-                            bat_file.write(f'start "" "z:{path}" {game_arguments}\n')
-                        else:
-                            bat_file.write(f'start "" "z:{path}"\n')
 
                 self.add_item_list(game)
                 self.update_list()
@@ -2206,14 +2170,9 @@ class Main(Gtk.ApplicationWindow):
             game.disable_hidraw = edit_game_dialog.checkbox_disable_hidraw.get_active()
             game.protonfix = edit_game_dialog.entry_protonfix.get_text()
             game.runner = edit_game_dialog.combobox_runner.get_active_text()
-            game.addapp_checkbox = edit_game_dialog.checkbox_addapp.get_active()
-            game.addapp = edit_game_dialog.entry_addapp.get_text()
             game.prevent_sleep = edit_game_dialog.checkbox_prevent_sleep.get_active()
 
             title_formatted = format_title(game.title)
-
-            game.gameid = title_formatted
-            game.addapp_bat = f"{os.path.dirname(game.path)}/faugus-{title_formatted}.bat"
 
             if self.interface_mode == "Banners":
                 banner = os.path.join(banners_dir, f"{title_formatted}.png")
@@ -2242,14 +2201,6 @@ class Main(Gtk.ApplicationWindow):
             # Call add_remove_shortcut method
             self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
             self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
-
-            if game.addapp_checkbox:
-                with open(game.addapp_bat, "w") as bat_file:
-                    bat_file.write(f'start "" "z:{game.addapp}"\n')
-                    if game.game_arguments:
-                        bat_file.write(f'start "" "z:{game.path}" {game.game_arguments}\n')
-                    else:
-                        bat_file.write(f'start "" "z:{game.path}"\n')
 
             # Save changes and update UI
             self.save_games()
@@ -2363,8 +2314,6 @@ class Main(Gtk.ApplicationWindow):
     def remove_shortcut(self, game, shortcut):
         applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
         desktop_shortcut_path = f"{desktop_dir}/{game.gameid}.desktop"
-        if os.path.exists(game.addapp_bat):
-            os.remove(game.addapp_bat)
         if shortcut == "appmenu":
             if os.path.exists(applications_shortcut_path):
                 os.remove(applications_shortcut_path)
@@ -2428,9 +2377,6 @@ class Main(Gtk.ApplicationWindow):
                     "disable_hidraw": True if game.disable_hidraw else "",
                     "protonfix": game.protonfix,
                     "runner": game.runner,
-                    "addapp_checkbox": "addapp_enabled" if game.addapp_checkbox else "",
-                    "addapp": game.addapp,
-                    "addapp_bat": game.addapp_bat,
                     "banner": game.banner,
                     "playtime": game.playtime,
                     "hidden": hidden,
@@ -3860,9 +3806,6 @@ class Game:
         disable_hidraw,
         protonfix,
         runner,
-        addapp_checkbox,
-        addapp,
-        addapp_bat,
         banner,
         playtime,
         hidden,
@@ -3878,9 +3821,6 @@ class Game:
         self.disable_hidraw = disable_hidraw
         self.protonfix = protonfix
         self.runner = runner
-        self.addapp_checkbox = addapp_checkbox
-        self.addapp = addapp
-        self.addapp_bat = addapp_bat
         self.banner = banner
         self.playtime = playtime
         self.hidden = hidden
@@ -4156,13 +4096,6 @@ class AddGame(Gtk.Dialog):
         self.grid_game_arguments.set_margin_end(10)
         self.grid_game_arguments.set_margin_top(10)
 
-        self.grid_addapp = Gtk.Grid()
-        self.grid_addapp.set_row_spacing(10)
-        self.grid_addapp.set_column_spacing(10)
-        self.grid_addapp.set_margin_start(10)
-        self.grid_addapp.set_margin_end(10)
-        self.grid_addapp.set_margin_top(10)
-
         self.grid_tools = Gtk.Grid()
         self.grid_tools.set_row_spacing(10)
         self.grid_tools.set_column_spacing(10)
@@ -4259,22 +4192,6 @@ class AddGame(Gtk.Dialog):
         self.entry_game_arguments.set_tooltip_text(_("e.g.: -d3d11 -fullscreen"))
         self.entry_game_arguments.set_has_tooltip(True)
         self.entry_game_arguments.connect("query-tooltip", self.on_entry_query_tooltip)
-
-        # Widgets for extra executable
-        self.checkbox_addapp = Gtk.CheckButton(label=_("Additional Application"))
-        self.checkbox_addapp.set_tooltip_text(
-            _("Additional application to run with the game, like Cheat Engine, Trainers, Mods..."))
-        self.checkbox_addapp.connect("toggled", self.on_checkbox_addapp_toggled)
-        self.entry_addapp = Gtk.Entry()
-        self.entry_addapp.set_tooltip_text(_("/path/to/the/app"))
-        self.entry_addapp.set_has_tooltip(True)
-        self.entry_addapp.connect("query-tooltip", self.on_entry_query_tooltip)
-        self.entry_addapp.set_sensitive(False)
-        self.button_search_addapp = Gtk.Button()
-        self.button_search_addapp.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
-        self.button_search_addapp.connect("clicked", self.on_button_search_addapp_clicked)
-        self.button_search_addapp.set_size_request(50, -1)
-        self.button_search_addapp.set_sensitive(False)
 
         # Checkboxes for optional features
         self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
@@ -4465,11 +4382,6 @@ class AddGame(Gtk.Dialog):
         self.grid_game_arguments.attach(self.entry_game_arguments, 0, 1, 4, 1)
         self.entry_game_arguments.set_hexpand(True)
 
-        self.grid_addapp.attach(self.checkbox_addapp, 0, 0, 1, 1)
-        self.grid_addapp.attach(self.entry_addapp, 0, 1, 3, 1)
-        self.entry_addapp.set_hexpand(True)
-        self.grid_addapp.attach(self.button_search_addapp, 3, 1, 1, 1)
-
         box_buttons.pack_start(self.button_winetricks, True, True, 0)
         box_buttons.pack_start(self.button_winecfg, True, True, 0)
         box_buttons.pack_start(self.button_run, True, True, 0)
@@ -4483,7 +4395,6 @@ class AddGame(Gtk.Dialog):
         page2.add(self.grid_protonfix)
         page2.add(self.grid_launch_arguments)
         page2.add(self.grid_game_arguments)
-        page2.add(self.grid_addapp)
         page2.add(self.grid_tools)
 
         bottom_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -4748,45 +4659,6 @@ class AddGame(Gtk.Dialog):
             self.image_banner.set_from_pixbuf(pixbuf)
             self.image_banner2.set_from_pixbuf(pixbuf)
 
-    def on_checkbox_addapp_toggled(self, checkbox):
-        is_active = checkbox.get_active()
-        self.entry_addapp.set_sensitive(is_active)
-        self.button_search_addapp.set_sensitive(is_active)
-
-    def on_button_search_addapp_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
-            title=_("Select an additional application"),
-            transient_for=self,
-            action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
-        )
-
-        windows_filter = Gtk.FileFilter()
-        windows_filter.set_name(_("Windows files"))
-        windows_filter.add_pattern("*.exe")
-        windows_filter.add_pattern("*.msi")
-        windows_filter.add_pattern("*.bat")
-        windows_filter.add_pattern("*.lnk")
-        windows_filter.add_pattern("*.reg")
-
-        all_files_filter = Gtk.FileFilter()
-        all_files_filter.set_name(_("All files"))
-        all_files_filter.add_pattern("*")
-
-        filechooser.add_filter(windows_filter)
-        filechooser.add_filter(all_files_filter)
-        filechooser.set_filter(windows_filter)
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            selected_file = filechooser.get_filename()
-            if selected_file:
-                self.entry_addapp.set_text(selected_file)
-
-        filechooser.destroy()
-
     def on_combobox_changed(self, combobox):
         active_index = combobox.get_active()
 
@@ -4800,8 +4672,6 @@ class AddGame(Gtk.Dialog):
             self.entry_protonfix.set_text("")
             self.entry_launch_arguments.set_text("")
             self.entry_game_arguments.set_text("")
-            self.checkbox_addapp.set_active(False)
-            self.entry_addapp.set_text("")
             self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
             self.checkbox_prevent_sleep.set_active(self.default_prevent_sleep)
             self.entry_title.get_style_context().remove_class("entry")
@@ -4819,7 +4689,6 @@ class AddGame(Gtk.Dialog):
             self.button_winecfg.set_visible(True)
             self.button_run.set_visible(True)
             self.grid_protonfix.set_visible(True)
-            self.grid_addapp.set_visible(True)
             self.checkbox_disable_hidraw.set_visible(True)
             self.checkbox_prevent_sleep.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
@@ -4835,7 +4704,6 @@ class AddGame(Gtk.Dialog):
             self.button_winecfg.set_visible(False)
             self.button_run.set_visible(False)
             self.grid_protonfix.set_visible(False)
-            self.grid_addapp.set_visible(False)
             self.checkbox_disable_hidraw.set_visible(False)
             self.checkbox_disable_hidraw.set_active(False)
             self.checkbox_prevent_sleep.set_visible(True)
@@ -5541,7 +5409,6 @@ def update_games_and_config():
             elif runner == "Steam":
                 for key in (
                     "disable_hidraw",
-                    "addapp_checkbox",
                     "prevent_sleep",
                 ):
                     if game.get(key, "") != "":

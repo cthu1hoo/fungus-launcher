@@ -149,15 +149,6 @@ class CreateShortcut(Gtk.Window):
         self.entry_game_arguments = Gtk.Entry()
         self.entry_game_arguments.set_tooltip_text(_("e.g.: -d3d11 -fullscreen"))
 
-        self.label_addapp = Gtk.Label(label=_("Additional Application"))
-        self.label_addapp.set_halign(Gtk.Align.START)
-        self.entry_addapp = Gtk.Entry()
-        self.entry_addapp.set_tooltip_text(_("/path/to/the/app"))
-        self.button_search_addapp = Gtk.Button()
-        self.button_search_addapp.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
-        self.button_search_addapp.connect("clicked", self.on_button_search_addapp_clicked)
-        self.button_search_addapp.set_size_request(50, -1)
-
         self.button_shortcut_icon = Gtk.Button()
         self.button_shortcut_icon.set_size_request(120, -1)
         self.button_shortcut_icon.set_tooltip_text(_("Select an icon for the shortcut"))
@@ -228,13 +219,6 @@ class CreateShortcut(Gtk.Window):
         self.grid_game_arguments.set_margin_end(10)
         self.grid_game_arguments.set_margin_top(10)
 
-        self.grid_addapp = Gtk.Grid()
-        self.grid_addapp.set_row_spacing(10)
-        self.grid_addapp.set_column_spacing(10)
-        self.grid_addapp.set_margin_start(10)
-        self.grid_addapp.set_margin_end(10)
-        self.grid_addapp.set_margin_top(10)
-
         self.grid_title.attach(self.label_title, 0, 0, 4, 1)
         self.grid_title.attach(self.entry_title, 0, 1, 4, 1)
         self.entry_title.set_hexpand(True)
@@ -251,11 +235,6 @@ class CreateShortcut(Gtk.Window):
         self.grid_game_arguments.attach(self.label_game_arguments, 0, 0, 4, 1)
         self.grid_game_arguments.attach(self.entry_game_arguments, 0, 1, 4, 1)
         self.entry_game_arguments.set_hexpand(True)
-
-        self.grid_addapp.attach(self.label_addapp, 0, 0, 1, 1)
-        self.grid_addapp.attach(self.entry_addapp, 0, 1, 3, 1)
-        self.entry_addapp.set_hexpand(True)
-        self.grid_addapp.attach(self.button_search_addapp, 3, 1, 1, 1)
 
         self.grid_tools = Gtk.Grid(orientation=Gtk.Orientation.VERTICAL)
         self.grid_tools.set_row_spacing(10)
@@ -300,7 +279,6 @@ class CreateShortcut(Gtk.Window):
         self.main_grid.add(self.grid_protonfix)
         self.main_grid.add(self.grid_launch_arguments)
         self.main_grid.add(self.grid_game_arguments)
-        self.main_grid.add(self.grid_addapp)
         self.main_grid.add(self.box_tools)
 
         self.load_config()
@@ -349,40 +327,6 @@ class CreateShortcut(Gtk.Window):
 
         # Connect the destroy signal to Gtk.main_quit
         self.connect("destroy", Gtk.main_quit)
-
-    def on_button_search_addapp_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
-            title=_("Select an additional application"),
-            transient_for=self,
-            action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
-        )
-
-        filechooser.set_current_folder(os.path.expanduser("~/"))
-
-        windows_filter = Gtk.FileFilter()
-        windows_filter.set_name(_("Windows files"))
-        windows_filter.add_pattern("*.exe")
-        windows_filter.add_pattern("*.msi")
-        windows_filter.add_pattern("*.bat")
-        windows_filter.add_pattern("*.lnk")
-        windows_filter.add_pattern("*.reg")
-
-        all_files_filter = Gtk.FileFilter()
-        all_files_filter.set_name(_("All files"))
-        all_files_filter.add_pattern("*")
-
-        filechooser.add_filter(windows_filter)
-        filechooser.add_filter(all_files_filter)
-        filechooser.set_filter(windows_filter)
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            self.entry_addapp.set_text(filechooser.get_filename())
-
-        filechooser.destroy()
 
     def find_largest_resolution(self, directory):
         largest_image = None
@@ -438,14 +382,6 @@ class CreateShortcut(Gtk.Window):
         title = self.entry_title.get_text()
         title_formatted = format_title(title)
 
-        addapp = self.entry_addapp.get_text()
-        addapp_bat = f"{os.path.dirname(self.file_path)}/faugus-{title_formatted}.bat"
-
-        if self.entry_addapp.get_text():
-            with open(addapp_bat, "w") as bat_file:
-                bat_file.write(f'start "" "z:{addapp}"\n')
-                bat_file.write(f'start "" "z:{self.file_path}"\n')
-
         if os.path.isfile(os.path.expanduser(self.icon_temp)):
             os.rename(os.path.expanduser(self.icon_temp), f'{self.icons_path}/{title_formatted}.ico')
 
@@ -479,10 +415,7 @@ class CreateShortcut(Gtk.Window):
             command_parts.append(launch_arguments)
         # Add the fixed command and remaining arguments
         command_parts.append(f"'{umu_run}'")
-        if self.entry_addapp.get_text():
-            escaped_addapp_bat = addapp_bat.replace("'", "'\\''")
-            command_parts.append(f"'{escaped_addapp_bat}'")
-        elif self.file_path:
+        if self.file_path:
             escaped_file_path = self.file_path.replace("'", "'\\''")
             command_parts.append(f"'{escaped_file_path}'")
         if game_arguments:

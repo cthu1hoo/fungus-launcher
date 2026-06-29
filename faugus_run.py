@@ -662,10 +662,8 @@ def build_launch_command(game):
     game_arguments = game.get("game_arguments", "")
     protonfix = game.get("protonfix", "")
     runner = game.get("runner", "")
-    addapp_bat = game.get("addapp_bat", "")
     disable_hidraw = game.get("disable_hidraw", "")
     prevent_sleep = game.get("prevent_sleep", "")
-    addapp_checkbox = game.get("addapp_checkbox", "")
 
     command_parts = []
 
@@ -692,13 +690,10 @@ def build_launch_command(game):
     if runner != "Steam":
         command_parts.append(f"'{umu_run}'")
 
-    if addapp_checkbox == "addapp_enabled":
-        command_parts.append(shlex.quote(addapp_bat))
+    if runner == "Steam":
+        command_parts.append(f"steam -nobigpicture -nochatui -nofriendsui -silent -applaunch {path}")
     else:
-        if runner != "Steam":
-            command_parts.append(shlex.quote(path))
-        else:
-            command_parts.append(f"steam -nobigpicture -nochatui -nofriendsui -silent -applaunch {path}")
+        command_parts.append(shlex.quote(path))
 
     if game_arguments:
         command_parts.append(game_arguments)
@@ -753,7 +748,6 @@ def update_games_and_config():
             elif runner == "Steam":
                 for key in (
                     "disable_hidraw",
-                    "addapp_checkbox",
                     "prevent_sleep",
                 ):
                     if game.get(key, "") != "":
