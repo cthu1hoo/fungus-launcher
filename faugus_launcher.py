@@ -59,6 +59,16 @@ from faugus.utils import (
 # ── Phase 2: extracted application core ────────────────────────────────
 from faugus.app import FaugusApp, run_file, update_games_and_config
 
+# ── Phase 3: extracted game model & I/O helpers ────────────────────────
+from faugus.game_model import (
+    Game,
+    load_games_json as _load_games_json,
+    save_games_json as _save_games_json,
+    backup_games_file as _backup_games_file,
+    update_latest_games_file as _update_latest_games_file,
+    remove_game_from_latest_games_file as _remove_game_from_latest_games_file,
+)
+
 # ── i18n (must happen before any UI code) ─────────────────────────────
 _ = setup_i18n()
 
@@ -1115,45 +1125,20 @@ class Main(Gtk.ApplicationWindow):
             self.running_dialog(title)
 
     def load_games(self):
-        try:
-            with open("games.json", encoding="utf-8") as file:
-                games_data = json.load(file)
+        games_data = load_games_json(games_json)
 
-                self.games.clear()
-                for game_data in games_data:
-                    game = Game(
-                        game_data.get("gameid", ""),
-                        game_data.get("title", ""),
-                        game_data.get("path", ""),
-                        game_data.get("prefix", ""),
-                        game_data.get("launch_arguments", ""),
-                        game_data.get("game_arguments", ""),
-                        game_data.get("disable_hidraw", ""),
-                        game_data.get("protonfix", ""),
-                        game_data.get("runner", ""),
-                        game_data.get("banner", ""),
-                        game_data.get("playtime", 0),
-                        game_data.get("hidden", False),
-                        game_data.get("prevent_sleep", False),
-                        game_data.get("favorite", False)
-                    )
+        self.games.clear()
+        for game in games_data:
+            if not self.show_hidden and game.hidden:
+                continue
+            self.games.append(game)
 
-                    if not self.show_hidden and game.hidden:
-                        continue
+        self.games = sorted(self.games, key=lambda x: x.title.lower())
+        self.filtered_games = self.games[:]
 
-                    self.games.append(game)
-
-                self.games = sorted(self.games, key=lambda x: x.title.lower())
-                self.filtered_games = self.games[:]
-
-                self.flowbox.foreach(Gtk.Widget.destroy)
-                for game in self.filtered_games:
-                    self.add_item_list(game)
-
-        except FileNotFoundError:
-            pass
-        except json.JSONDecodeError as e:
-            print(f"Error reading the JSON file: {e}")
+        self.flowbox.foreach(Gtk.Widget.destroy)
+        for game in self.filtered_games:
+            self.add_item_list(game)
 
     def add_item_list(self, game):
         if self.interface_mode == "List":
@@ -1565,24 +1550,7 @@ class Main(Gtk.ApplicationWindow):
             json.dump(processos, f, indent=2)
 
     def update_latest_games_file(self, title):
-        # Read the existing games from the file, if it exists
-        try:
-            with open(latest_games) as f:
-                games = f.read().splitlines()
-        except FileNotFoundError:
-            games = []
-
-        # Remove the game if it already exists in the list and add it to the top
-        if title in games:
-            games.remove(title)
-        games.insert(0, title)
-
-        # Keep only the 5 most recent games
-        games = games[:5]
-
-        # Write the updated list back to the file
-        with open(latest_games, 'w') as f:
-            f.write('\n'.join(games))
+        _update_latest_games_file(latest_games, title)
 
     def on_button_kill_clicked(self, widget):
         # Handle kill button click event
@@ -1770,21 +1738,7 @@ class Main(Gtk.ApplicationWindow):
                 game.playtime = playtime_map[game.gameid]
 
     def remove_game_from_latest_games(self, title):
-        try:
-            # Read the current list of recent games
-            with open(latest_games) as f:
-                recent_games = f.read().splitlines()
-
-            # Remove the game title if it exists in the list
-            if title in recent_games:
-                recent_games.remove(title)
-
-                # Write the updated list back, maintaining max 5 entries
-                with open(latest_games, 'w') as f:
-                    f.write("\n".join(recent_games[:5]))
-
-        except FileNotFoundError:
-            pass  # Ignore if the file doesn't exist yet
+        _remove_game_from_latest_games_file(latest_games, title)
 
     def show_warning_dialog(self, parent, text1, text2):
         dialog = Gtk.Dialog(title="Faugus Launcher", transient_for=parent, modal=True)
@@ -2197,55 +2151,19 @@ class Main(Gtk.ApplicationWindow):
 
             if gameid in visible_games_map:
                 game = visible_games_map.pop(gameid)
-                new_game_data = {
-                    "gameid": game.gameid,
-                    "title": game.title,
-                    "path": game.path,
-                    "prefix": game.prefix,
-                    "launch_arguments": game.launch_arguments,
-                    "game_arguments": game.game_arguments,
-                    "disable_hidraw": True if game.disable_hidraw else "",
-                    "protonfix": game.protonfix,
-                    "runner": game.runner,
-                    "banner": game.banner,
-                    "playtime": game.playtime,
-                    "hidden": hidden,
-                    "prevent_sleep": game.prevent_sleep,
-                    "favorite": game.favorite,
-                }
+                new_game_data = game.to_dict()
+                # Preserve the original hidden flag from the file
+                new_game_data["hidden"] = hidden
 
             new_games_data.append(new_game_data)
 
         if hasattr(self, "_deleted_gameid"):
             del self._deleted_gameid
 
-        self.backup_games()
+        _backup_games_file(games_json, backup_dir)
 
         with open("games.json", "w", encoding="utf-8") as file:
             json.dump(new_games_data, file, ensure_ascii=False, indent=4)
-
-    def backup_games(self):
-        if os.path.isfile(games_json):
-            os.makedirs(backup_dir, exist_ok=True)
-
-            now = GLib.DateTime.new_now_local()
-            timestamp = now.format("%Y-%m-%d_%H-%M-%S")
-
-            backup_file = os.path.join(
-                backup_dir,
-                f"games-data-{timestamp}.json"
-            )
-
-            shutil.copy2(games_json, backup_file)
-
-            backups = sorted(
-                f for f in os.listdir(backup_dir)
-                if f.startswith("games-data-") and f.endswith(".json")
-            )
-
-            while len(backups) > 20:
-                oldest = backups.pop(0)
-                os.remove(os.path.join(backup_dir, oldest))
 
 class Settings(Gtk.Dialog):
     def __init__(self, parent):
@@ -3596,38 +3514,7 @@ class Settings(Gtk.Dialog):
 
         self.liststore.append([""])
 
-class Game:
-    def __init__(
-        self,
-        gameid,
-        title,
-        path,
-        prefix,
-        launch_arguments,
-        game_arguments,
-        disable_hidraw,
-        protonfix,
-        runner,
-        banner,
-        playtime,
-        hidden,
-        prevent_sleep,
-        favorite,
-    ):
-        self.gameid = gameid
-        self.title = title
-        self.path = path
-        self.launch_arguments = launch_arguments
-        self.game_arguments = game_arguments
-        self.prefix = prefix
-        self.disable_hidraw = disable_hidraw
-        self.protonfix = protonfix
-        self.runner = runner
-        self.banner = banner
-        self.playtime = playtime
-        self.hidden = hidden
-        self.prevent_sleep = prevent_sleep
-        self.favorite = favorite
+# Game imported from faugus.game_model (Phase 3)
 
 
 class DuplicateDialog(Gtk.Dialog):
