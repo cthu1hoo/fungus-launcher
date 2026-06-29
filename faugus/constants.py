@@ -9,7 +9,7 @@ from faugus.path_manager import PathManager
 from faugus.utils import get_desktop_dir
 
 
-VERSION = "%{VERSION}"
+VERSION = "@VERSION@"
 
 # ── System data paths (installed with the package) ──────────────────────
 faugus_banner = PathManager.system_data('faugus-launcher/faugus-banner.png')

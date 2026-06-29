@@ -1,10 +1,20 @@
+conf_data = configuration_data()
+conf_data.set('VERSION', pkg_version)
+
+configure_file(
+  input: 'constants.py',
+  output: 'constants.py',
+  configuration: conf_data,
+  install: true,
+  install_dir: py.get_install_dir() / 'faugus',
+)
+
 py.install_sources(
   '__init__.py',
   'add_game_dialog.py',
   'app.py',
   'components.py',
   'config_manager.py',
-  'constants.py',
   'dark_theme.py',
   'dialogs.py',
   'game_model.py',

@@ -10,6 +10,7 @@ import sys
 from gi.repository import Gtk, Gdk, Pango
 
 from faugus.constants import (
+    VERSION,
     backup_dir,
     config_file_dir,
     envar_dir,
@@ -387,7 +388,7 @@ class SettingsDialog(Gtk.Dialog):
 
         #url = f"https://github.com/Faugus/faugus-launcher/releases"
         label_version = Gtk.Label()
-        #label_version.set_markup(f'<span underline="none"><a href="{url}"> {VERSION} </a></span>')
+        label_version.set_text(VERSION)
         #label_version.set_use_markup(True)
 
         frame = Gtk.Frame()
