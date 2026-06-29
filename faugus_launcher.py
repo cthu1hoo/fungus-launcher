@@ -805,7 +805,7 @@ class Main(Gtk.ApplicationWindow):
             with open(games_json, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=4, ensure_ascii=False)
 
-        except Exception as e:
+        except Exception:
             return
 
         self.update_list()
@@ -835,7 +835,7 @@ class Main(Gtk.ApplicationWindow):
             with open(games_json, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=4, ensure_ascii=False)
 
-        except Exception as e:
+        except Exception:
             return
 
         self.update_list()
@@ -1144,7 +1144,7 @@ class Main(Gtk.ApplicationWindow):
 
         selected_children = self.flowbox.get_selected_children()
         if not selected_children:
-            return
+            return None
 
         selected_child = selected_children[0]
         hbox = selected_child.get_child()
@@ -1538,11 +1538,10 @@ class Main(Gtk.ApplicationWindow):
                     settings_dialog.entry_default_prefix.get_style_context().add_class("entry")
                 return False
             return True
-        elif not default_prefix:
+        if not default_prefix:
             settings_dialog.entry_default_prefix.get_style_context().add_class("entry")
             return False
-        else:
-            return True
+        return True
 
     def manage_autostart_file(self, checkbox_start_boot):
         # Define the path for the autostart file
@@ -1915,7 +1914,7 @@ class Main(Gtk.ApplicationWindow):
 
                     try:
                         shutil.rmtree(prefix_path)
-                    except PermissionError as e:
+                    except PermissionError:
                         try:
                             os.system(f'chmod -R u+rwX "{prefix_path}"')
                             shutil.rmtree(prefix_path)

@@ -448,7 +448,7 @@ class FaugusRun:
 
             self.check_game_output(clean_line)
 
-        
+
             if os.environ.get("GAMEID") == "winetricks-gui":
                 self.append_to_text_view(clean_line)
             else:
@@ -625,7 +625,7 @@ class FaugusRun:
                 with open(games_dir, "w", encoding="utf-8") as f:
                     json.dump(games, f, indent=4)
 
-            except Exception as e:
+            except Exception:
                 pass
 
         GLib.idle_add(self.close_warning_dialog)
@@ -802,8 +802,7 @@ def is_apple_silicon():
 
             if "apple,arm-platform" in dtcompat:
                 return True
-            else:
-                return False
+            return False
     except:
         return False
 

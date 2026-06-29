@@ -3,16 +3,18 @@ target-version = "py310"
 line-length = 120
 
 [lint]
-# CI-lint target: catch only runtime-breaking issues.
-# The legacy codebase has pre-existing style debt; we don't want to fail CI on that.
-select = ["F"]
+# CI-lint target: catch runtime-breaking issues and common bugs.
+# The legacy codebase has pre-existing style debt; we avoid complexity metrics
+# (PLR09xx) and opinionated rules that require structural refactoring.
+select = ["E", "W", "F", "RET", "F841"]
 ignore = [
     "F401",   # imported but unused (gi imports, star-imports are intentional)
     "F403",   # from module import * (used intentionally for convenience)
     "F405",   # name may be undefined or from star-import (common with GTK patterns)
     "F541",   # f-string without placeholders (cosmetic, pre-existing in codebase)
-    "F841",   # local variable assigned but never used (pre-existing in codebase)
+
+    "E402",   # module import not at top of file (may be needed after GTK init)
+    "E501",   # line too long (cosmetic — formatter handles this anyway)
 ]
 
-[lint.isort]
-known-first-party = ["faugus"]
+
