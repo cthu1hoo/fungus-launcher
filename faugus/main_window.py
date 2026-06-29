@@ -46,11 +46,11 @@ from faugus.game_model import (
     backup_games_file,
     remove_game_from_latest_games_file,
     save_games_json,
+    update_latest_games_file,
 )
 from faugus.process_manager import (
     load_processes_from_file,
     save_process_to_file,
-    update_latest_games_file,
 )
 from faugus.settings_dialog import SettingsDialog
 from faugus.utils import convert_runner, format_title
@@ -1189,7 +1189,7 @@ class Main(Gtk.ApplicationWindow):
             return
 
         if game:
-            self.update_latest_games_file(title)
+            update_latest_games_file(latest_games, title)
 
             if self.close_on_launch:
                 self.process = subprocess.Popen(

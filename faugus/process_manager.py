@@ -47,12 +47,3 @@ def save_process_to_file(title, main_pid, path):
         json.dump(processos, f, indent=2)
 
 
-def update_latest_games_file(title, latest_path):
-    """Append a game title to the latest-games tracking file.
-
-    Args:
-        title: Game title to record.
-        latest_path: Path to the latest-games.txt file.
-    """
-    with open(latest_path, "a") as f:
-        f.write(title + "\n")
