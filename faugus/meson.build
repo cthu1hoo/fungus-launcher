@@ -22,7 +22,6 @@ py.install_sources(
   'main_window.py',
   'path_manager.py',
   'process_manager.py',
-  'proton_downloader.py',
   'settings_dialog.py',
   'utils.py',
   subdir: 'faugus',

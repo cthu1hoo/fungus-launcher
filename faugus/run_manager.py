@@ -44,7 +44,6 @@ class FaugusRun:
         self.warning_dialog = None
         self.log_window = None
         self.text_view = None
-        self.proton_latest = None
         self._env_set = set()
         self.load_config()
         signal.signal(signal.SIGUSR1, self.on_process_exit)
@@ -96,22 +95,13 @@ class FaugusRun:
                 os.environ["PROTONFIXES_DISABLE"] = "1"
                 self._env_set.add("PROTONFIXES_DISABLE")
 
+        # Validate that the selected Proton directory exists
         protonpath = os.environ.get("PROTONPATH")
-        if protonpath and protonpath not in (
-            "Proton-GE Latest",
-            "Proton-EM Latest",
-            "Linux-Native",
-            "Steam",
-        ):
+        if protonpath:
             protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
             if not protonpath_path.is_dir():
                 self.close_warning_dialog()
                 self.show_error_dialog(protonpath)
-
-        if protonpath == "Proton-EM Latest":
-            self.proton_latest = "--em"
-        if protonpath == "Proton-GE Latest":
-            self.proton_latest = "--ge"
 
         env_from_file = self.load_env_from_file(envar_dir)
         if env_from_file:
@@ -129,20 +119,7 @@ class FaugusRun:
         self.execute_final_command()
 
     def execute_final_command(self):
-        if not os.environ.get("UMU_NO_PROTON"):
-            if self.proton_latest:
-                cmd = (
-                    f"{sys.executable} -m faugus.proton_downloader {self.proton_latest}; "
-                    f"{sys.executable} -m faugus.components; "
-                    f"{self.message}"
-                )
-            else:
-                cmd = (
-                    f"{sys.executable} -m faugus.components; "
-                    f"{self.message}"
-                )
-        else:
-            cmd = f"{self.message}"
+        cmd = f"{sys.executable} -m faugus.components; {self.message}"
 
         prevent_sleep = os.environ.get("PREVENT_SLEEP")
         use_inhibit = os.path.exists("/run/dbus/system_bus_socket")
@@ -672,24 +649,14 @@ def build_launch_command(game):
     else:
         command_parts.append(f"GAMEID={game['gameid']}")
     if runner:
-        if runner == "Linux-Native":
-            command_parts.append("UMU_NO_PROTON=1")
-        else:
-            command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
-            command_parts.append(f"PROTONPATH='{runner}'")
+        command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
+        command_parts.append(f"PROTONPATH='{runner}'")
     else:
         command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
     if launch_arguments:
         command_parts.append(launch_arguments)
-    if runner != "Steam":
-        command_parts.append(f"'{umu_run}'")
-
-    if runner == "Steam":
-        command_parts.append(
-            f"steam -nobigpicture -nochatui -nofriendsui -silent -applaunch {path}"
-        )
-    else:
-        command_parts.append(shlex.quote(path))
+    command_parts.append(f"'{umu_run}'")
+    command_parts.append(shlex.quote(path))
 
     if game_arguments:
         command_parts.append(game_arguments)

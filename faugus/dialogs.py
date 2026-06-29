@@ -117,10 +117,7 @@ class ConfirmationDialog(Gtk.Dialog):
         box_bottom.set_margin_bottom(10)
 
         box_top.pack_start(label, True, True, 0)
-        if (
-            os.path.basename(prefix) != "default"
-            and runner not in ("Linux-Native", "Steam")
-        ):
+        if os.path.basename(prefix) != "default":
             box_top.pack_start(self.checkbox, True, True, 0)
 
         box_bottom.pack_start(button_no, True, True, 0)

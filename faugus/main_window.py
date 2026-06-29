@@ -47,7 +47,7 @@ from faugus.process_manager import (
     save_process_to_file,
 )
 from faugus.settings_dialog import SettingsDialog
-from faugus.utils import convert_runner, format_title
+from faugus.utils import format_title
 
 _ = setup_i18n()
 
@@ -552,20 +552,10 @@ class Main(Gtk.ApplicationWindow):
                 else:
                     self.menu_item_favorite.get_child().set_text(_("Add to favorites"))
 
-                if game.runner == "Steam":
-                    self.menu_item_duplicate.set_visible(False)
-                    self.menu_item_game.set_visible(False)
-                    self.menu_item_prefix.set_visible(False)
-                    self.menu_show_logs.set_visible(False)
-                elif game.runner == "Linux-Native":
-                    self.menu_item_duplicate.set_visible(True)
-                    self.menu_item_game.set_visible(True)
-                    self.menu_item_prefix.set_visible(False)
-                    self.menu_show_logs.set_visible(False)
-                else:
-                    self.menu_item_duplicate.set_visible(True)
-                    self.menu_item_game.set_visible(True)
-                    self.menu_item_prefix.set_visible(True)
+                # All games use Proton variants now — always show game-related menu items
+                self.menu_item_duplicate.set_visible(True)
+                self.menu_item_game.set_visible(True)
+                self.menu_item_prefix.set_visible(True)
 
                 processes = load_processes_from_file(running_games)
                 if title in processes:
@@ -969,12 +959,6 @@ class Main(Gtk.ApplicationWindow):
             index_runner = 0
             game_runner = game.runner
 
-            game_runner = convert_runner(game.runner)
-            if game_runner == "Linux-Native":
-                edit_game_dialog.combobox_launcher.set_active(1)
-            if game_runner == "Steam":
-                edit_game_dialog.combobox_launcher.set_active(2)
-
             for i, row in enumerate(model_runner):
                 if row[0] == game_runner:
                     index_runner = i
@@ -1160,10 +1144,6 @@ class Main(Gtk.ApplicationWindow):
                 settings_dialog.show()
             return
 
-        if game.runner == "Steam":
-            subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
-            return
-
         processes = load_processes_from_file(running_games)
         self.button_locked[title] = True
 
@@ -1258,15 +1238,9 @@ class Main(Gtk.ApplicationWindow):
                     subprocess.run([command_magick, temp_banner_path, "-resize", "230x345!", banner], check=True)
                 except (subprocess.CalledProcessError, FileNotFoundError) as e:
                     print(f"Error resizing banner: {e}")
-            if add_game_dialog.combobox_launcher.get_active() == 1:
-                runner = "Linux-Native"
-            if add_game_dialog.combobox_launcher.get_active() == 2:
-                runner = "Steam"
 
-            disable_hidraw = False
-
-            if runner != "Steam":
-                disable_hidraw = True if add_game_dialog.checkbox_disable_hidraw.get_active() else False
+            # All games use Proton variants now — always apply hidraw setting when a runner is selected
+            disable_hidraw = add_game_dialog.checkbox_disable_hidraw.get_active()
 
             game = Game(
                 title_formatted, title, path, prefix, launch_arguments,
@@ -1360,10 +1334,8 @@ class Main(Gtk.ApplicationWindow):
                     game.banner = banner
                 except (subprocess.CalledProcessError, FileNotFoundError) as e:
                     print(f"Error resizing banner: {e}")
-            if edit_game_dialog.combobox_launcher.get_active() == 1:
-                game.runner = "Linux-Native"
-            if edit_game_dialog.combobox_launcher.get_active() == 2:
-                game.runner = "Steam"
+
+            # Runner is already set from combobox_runner — no launcher-type switching needed
 
             icon_temp = os.path.expanduser(edit_game_dialog.icon_temp)
             icon_final = f'{edit_game_dialog.icons_path}/{title_formatted}.ico'
