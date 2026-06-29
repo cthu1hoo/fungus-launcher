@@ -27,10 +27,7 @@ ruff:
     - python scripts/check_handlers.py
 
 pyright:
-  extends: .ruff
-  script:
-    - pip install --quiet pyright[nodejs]
-    - pyright .
+  extends: .pyright
 
 build-43:
   extends: .build

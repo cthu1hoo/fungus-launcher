@@ -36,9 +36,6 @@ from pathlib import Path
 
 _ = setup_i18n()
 
-eac_dir = PathManager.user_config("faugus-launcher/components/eac")
-be_dir = PathManager.user_config("faugus-launcher/components/be")
-
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
 os.makedirs(compatibility_dir, exist_ok=True)
 
@@ -60,9 +57,6 @@ class FaugusRun:
         signal.signal(signal.SIGUSR1, self.on_process_exit)
 
     def start_process(self, command):
-        set_env("PROTON_EAC_RUNTIME", eac_dir)
-        set_env("PROTON_BATTLEYE_RUNTIME", be_dir)
-
         if self.discrete_gpu:
             set_env("DRI_PRIME", "1")
         if self.wayland_driver:
