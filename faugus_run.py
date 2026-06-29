@@ -324,8 +324,8 @@ class FaugusRun:
 
         try:
             with open(filename, encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
+                for raw_line in f:
+                    line = raw_line.strip()
                     if not line or "=" not in line:
                         continue
 
@@ -766,18 +766,20 @@ def update_games_and_config():
     new_lines = []
     changed = False
 
-    for line in lines:
-        if line.startswith("default-runner="):
-            value = line.split("=", 1)[1].strip('"')
+    for raw_line in lines:
+        if raw_line.startswith("default-runner="):
+            value = raw_line.split("=", 1)[1].strip('"')
 
             if value == "GE-Proton":
-                line = 'default-runner="Proton-GE Latest"'
+                new_lines.append('default-runner="Proton-GE Latest"')
                 changed = True
             elif value == "Proton-EM":
-                line = 'default-runner="Proton-EM Latest"'
+                new_lines.append('default-runner="Proton-EM Latest"')
                 changed = True
-
-        new_lines.append(line)
+            else:
+                new_lines.append(raw_line)
+        else:
+            new_lines.append(raw_line)
 
     if changed:
         config_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")

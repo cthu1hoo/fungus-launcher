@@ -624,10 +624,10 @@ class Main(Gtk.ApplicationWindow):
         menu.popup(None, None, None, None, 0, Gtk.get_current_event_time())
 
     def on_shutdown(self, widget):
-        subprocess.run(["pkexec", "shutdown", "-h", "now"])
+        subprocess.run(["pkexec", "shutdown", "-h", "now"], check=False)
 
     def on_reboot(self, widget):
-        subprocess.run(["pkexec", "reboot"])
+        subprocess.run(["pkexec", "reboot"], check=False)
 
     def on_close_fullscreen(self, widget):
         self.get_application().quit()
@@ -1720,7 +1720,7 @@ class Main(Gtk.ApplicationWindow):
     for pid in $(ls -l /proc/*/exe 2>/dev/null | grep -E 'wine(64)?-preloader|wineserver|winedevice.exe' | awk -F'/' '{print $3}'); do
         kill -9 "$pid"
     done
-""", shell=True)
+""", shell=True, check=False)
         self.game_running = False
         self.button_locked.clear()
 
@@ -2335,7 +2335,7 @@ class Main(Gtk.ApplicationWindow):
 
             if gameid in visible_games_map:
                 game = visible_games_map.pop(gameid)
-                game_data = {
+                new_game_data = {
                     "gameid": game.gameid,
                     "title": game.title,
                     "path": game.path,
@@ -2352,7 +2352,7 @@ class Main(Gtk.ApplicationWindow):
                     "favorite": game.favorite,
                 }
 
-            new_games_data.append(game_data)
+            new_games_data.append(new_game_data)
 
         if hasattr(self, "_deleted_gameid"):
             del self._deleted_gameid
@@ -3253,7 +3253,7 @@ class Settings(Gtk.Dialog):
             GLib.idle_add(self.parent.set_sensitive, True)
             GLib.idle_add(self.blocking_window.destroy)
 
-            GLib.idle_add(lambda: self.combobox_runner.remove_all())
+            GLib.idle_add(self.combobox_runner.remove_all)
             GLib.idle_add(self.populate_combobox_with_runners)
 
             def restore_selection():
@@ -4858,7 +4858,7 @@ class AddGame(Gtk.Dialog):
 
             try:
                 command = f'icoextract "{path}" "{self.icon_extracted}"'
-                result = subprocess.run(command, shell=True, text=True, capture_output=True)
+                result = subprocess.run(command, shell=True, text=True, capture_output=True, check=False)
 
                 if result.returncode != 0:
                     if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
@@ -5189,7 +5189,7 @@ class AddGame(Gtk.Dialog):
 
             try:
                 command = f'icoextract "{path}" "{self.icon_extracted}"'
-                result = subprocess.run(command, shell=True, text=True, capture_output=True)
+                result = subprocess.run(command, shell=True, text=True, capture_output=True, check=False)
 
                 if result.returncode != 0:
                     if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
@@ -5330,7 +5330,7 @@ def run_file(file_path):
         command_parts.append(f'"{file_path}"')
 
     command = ' '.join(command_parts)
-    subprocess.run([faugus_run, command], cwd=file_dir)
+    subprocess.run([faugus_run, command], cwd=file_dir, check=False)
 
 def update_games_and_config():
     if os.path.exists(games_json):
@@ -5382,18 +5382,20 @@ def update_games_and_config():
     new_lines = []
     changed = False
 
-    for line in lines:
-        if line.startswith("default-runner="):
-            value = line.split("=", 1)[1].strip('"')
+    for raw_line in lines:
+        if raw_line.startswith("default-runner="):
+            value = raw_line.split("=", 1)[1].strip('"')
 
             if value == "GE-Proton":
-                line = 'default-runner="Proton-GE Latest"'
+                new_lines.append('default-runner="Proton-GE Latest"')
                 changed = True
             elif value == "Proton-EM":
-                line = 'default-runner="Proton-EM Latest"'
+                new_lines.append('default-runner="Proton-EM Latest"')
                 changed = True
-
-        new_lines.append(line)
+            else:
+                new_lines.append(raw_line)
+        else:
+            new_lines.append(raw_line)
 
     if changed:
         config_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")

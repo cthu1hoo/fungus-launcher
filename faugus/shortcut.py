@@ -56,8 +56,8 @@ def get_system_locale():
 def get_language_from_config():
     if os.path.exists(config_file_dir):
         with open(config_file_dir) as f:
-            for line in f:
-                line = line.strip()
+            for raw_line in f:
+                line = raw_line.strip()
                 if line.startswith('language='):
                     return line.split('=', 1)[1].strip()
     return None
@@ -294,7 +294,7 @@ class CreateShortcut(Gtk.Window):
         try:
             # Attempt to extract the icon
             command = f'icoextract "{file_path}" "{self.icon_extracted}"'
-            result = subprocess.run(command, shell=True, text=True, capture_output=True)
+            result = subprocess.run(command, shell=True, text=True, capture_output=True, check=False)
 
             # Check if there was an error in executing the command
             if result.returncode != 0:
@@ -485,7 +485,7 @@ class CreateShortcut(Gtk.Window):
 
         try:
             command = f'icoextract "{path}" "{self.icon_extracted}"'
-            result = subprocess.run(command, shell=True, text=True, capture_output=True)
+            result = subprocess.run(command, shell=True, text=True, capture_output=True, check=False)
 
             if result.returncode != 0:
                 if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
