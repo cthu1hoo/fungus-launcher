@@ -2454,7 +2454,6 @@ class Settings(Gtk.Dialog):
         # Create checkbox for 'Start maximized' option
         self.checkbox_start_maximized = Gtk.CheckButton(label=_("Start maximized"))
         self.checkbox_start_maximized.set_active(False)
-        self.checkbox_start_maximized.connect("toggled", self.on_checkbox_toggled, "maximized")
 
 
 
