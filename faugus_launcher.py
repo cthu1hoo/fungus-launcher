@@ -1829,12 +1829,12 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.image_banner.set_from_pixbuf(pixbuf)
             edit_game_dialog.image_banner2.set_from_pixbuf(pixbuf)
 
-            if game.disable_hidraw == True:
+            if game.disable_hidraw:
                 edit_game_dialog.checkbox_disable_hidraw.set_active(True)
             else:
                 edit_game_dialog.checkbox_disable_hidraw.set_active(False)
 
-            if game.prevent_sleep == True:
+            if game.prevent_sleep:
                 edit_game_dialog.checkbox_prevent_sleep.set_active(True)
             else:
                 edit_game_dialog.checkbox_prevent_sleep.set_active(False)
@@ -2244,7 +2244,7 @@ class Main(Gtk.ApplicationWindow):
             self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
             self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
 
-            if game.addapp_checkbox == True:
+            if game.addapp_checkbox:
                 with open(game.addapp_bat, "w") as bat_file:
                     bat_file.write(f'start "" "z:{game.addapp}"\n')
                     if game.game_arguments:
