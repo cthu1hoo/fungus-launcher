@@ -67,13 +67,6 @@ class FaugusRun:
 
         self.extract_env_from_message()
 
-        if os.environ.get("PROTONPATH") == "Steam":
-            subprocess.Popen(self.message, shell=True)
-            self.label.set_text(_("Starting Steam game..."))
-            time.sleep(5)
-            Gtk.main_quit()
-            sys.exit()
-
         self.start_time = time.time()
 
         if self.enable_logging:
