@@ -1125,7 +1125,7 @@ class Main(Gtk.ApplicationWindow):
             self.running_dialog(title)
 
     def load_games(self):
-        games_data = load_games_json(games_json)
+        games_data = _load_games_json(games_json)
 
         self.games.clear()
         for game in games_data:
