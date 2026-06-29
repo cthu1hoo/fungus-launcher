@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 
-import gi
+import gi # type: ignore
 import os
 import subprocess
 import sys

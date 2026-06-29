@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
-import gi
+import dbus # type: ignore
+import gi # type: ignore
 import os
 import sys
 import subprocess
@@ -152,8 +153,6 @@ class FaugusRun:
 
         if prevent_sleep:
             try:
-                import dbus
-
                 bus = dbus.SessionBus()
                 portal = bus.get_object(
                     "org.freedesktop.portal.Desktop",

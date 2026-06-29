@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 import requests
-import gi
+import gi # type: ignore
 import tarfile
 import shutil
 import gettext

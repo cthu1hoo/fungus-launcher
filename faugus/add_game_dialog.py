@@ -2,7 +2,7 @@
 """AddGame dialog — add/edit game with banner loading, runner selection,
 protonfix search, winecfg/winetricks, prefix search, shortcut creation."""
 
-import gi
+import gi # type: ignore
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
