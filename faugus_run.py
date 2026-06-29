@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
-import gi
+import dbus # type: ignore
+import gi # type: ignore
+import os
 import sys
 import subprocess
 import argparse
@@ -8,59 +10,35 @@ import re
 import json
 import time
 import shlex
-import gettext
 import signal
-import shutil
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk, GLib, GdkPixbuf, Gio
+from gi.repository import Gtk, GLib, GdkPixbuf, Gio # type: ignore
 from threading import Thread
-from faugus.config_manager import *
-from faugus.dark_theme import *
+from faugus.config_manager import ConfigManager
+from faugus.constants import (
+    config_file_dir,
+    envar_dir,
+    faugus_launcher_dir,
+    faugus_notification,
+    faugus_png,
+    games_json as games_dir,
+    logs_dir,
+    prefixes_dir,
+    share_dir,
+    umu_run,
+    setup_i18n
+)
+from faugus.dark_theme import apply_dark_theme
+from faugus.path_manager import PathManager
+from faugus.utils import format_title, update_games_and_config
+from pathlib import Path
 
-IS_FLATPAK = 'FLATPAK_ID' in os.environ or os.path.exists('/.flatpak-info')
-from faugus.steam_setup import IS_STEAM_FLATPAK
-
-if IS_FLATPAK:
-    share_dir = os.path.expanduser('~/.local/share')
-    faugus_png = PathManager.get_icon('io.github.Faugus.faugus-launcher.png')
-else:
-    share_dir = PathManager.user_data()
-    faugus_png = PathManager.get_icon('faugus-launcher.png')
-
-umu_run = PathManager.user_data('faugus-launcher/umu-run')
-config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
-envar_dir = PathManager.user_config('faugus-launcher/envar.txt')
-games_dir = PathManager.user_config('faugus-launcher/games.json')
-faugus_launcher_dir = PathManager.user_config('faugus-launcher')
-prefixes_dir = str(Path.home() / 'Faugus')
-logs_dir = PathManager.user_config('faugus-launcher/logs')
-faugus_notification = PathManager.system_data('faugus-launcher/faugus-notification.ogg')
-eac_dir = PathManager.user_config("faugus-launcher/components/eac")
-be_dir = PathManager.user_config("faugus-launcher/components/be")
-proton_cachyos = PathManager.system_data('steam/compatibilitytools.d/proton-cachyos-slr/')
+_ = setup_i18n()
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
 os.makedirs(compatibility_dir, exist_ok=True)
-
-try:
-    translation = gettext.translation(
-        'faugus-run',
-        localedir=LOCALE_DIR,
-        languages=[lang] if lang else ['en_US']
-    )
-    translation.install()
-    globals()['_'] = translation.gettext
-except FileNotFoundError:
-    gettext.install('faugus-run', localedir=LOCALE_DIR)
-    globals()['_'] = gettext.gettext
-
-def format_title(title):
-    title = title.strip().lower()
-    title = re.sub(r"[^a-z0-9 ]+", "", title)
-    title = re.sub(r"\s+", "-", title)
-    return title
 
 _env_set = set()
 def set_env(key, value):
@@ -80,9 +58,6 @@ class FaugusRun:
         signal.signal(signal.SIGUSR1, self.on_process_exit)
 
     def start_process(self, command):
-        set_env("PROTON_EAC_RUNTIME", eac_dir)
-        set_env("PROTON_BATTLEYE_RUNTIME", be_dir)
-
         if self.discrete_gpu:
             set_env("DRI_PRIME", "1")
         if self.wayland_driver:
@@ -103,10 +78,6 @@ class FaugusRun:
 
         self.start_time = time.time()
 
-        if os.environ.get("LSFG_LEGACY"):
-            if self.lossless_location:
-                set_env("LSFG_DLL_PATH", self.lossless_location)
-
         if self.enable_logging:
             if os.environ.get("LOG_DIR"):
                 self.log_dir = os.environ.get("LOG_DIR")
@@ -122,10 +93,7 @@ class FaugusRun:
         if not os.environ.get("WINEPREFIX"):
             if not os.environ.get("UMU_NO_PROTON"):
                 set_env("WINEPREFIX", f"{self.default_prefix}/default")
-                if self.default_runner == "Proton-CachyOS":
-                    set_env("PROTONPATH", f"{proton_cachyos}")
-                else:
-                    set_env("PROTONPATH", f"{self.default_runner}")
+                set_env("PROTONPATH", f"{self.default_runner}")
 
         if os.environ.get("GAMEID") != "winetricks-gui":
             if "umu" not in os.environ.get("GAMEID", "") and not (os.environ.get("GAMEID", "").isnumeric()):
@@ -133,9 +101,6 @@ class FaugusRun:
 
         protonpath = os.environ.get("PROTONPATH")
         if protonpath and protonpath != "Proton-GE Latest" and protonpath != "Proton-EM Latest":
-            if protonpath == "Proton-CachyOS" and not os.path.exists(proton_cachyos):
-                self.close_warning_dialog()
-                self.show_error_dialog(protonpath)
             if protonpath == "Linux-Native":
                 pass
             if protonpath == "Steam":
@@ -188,8 +153,6 @@ class FaugusRun:
 
         if prevent_sleep:
             try:
-                import dbus
-
                 bus = dbus.SessionBus()
                 portal = bus.get_object(
                     "org.freedesktop.portal.Desktop",
@@ -208,7 +171,7 @@ class FaugusRun:
             except Exception:
                 pass
 
-            if not inhibit_ok and not IS_FLATPAK:
+            if not inhibit_ok:
                 systemd_inhibit = PathManager.find_binary("systemd-inhibit")
 
                 if use_inhibit and systemd_inhibit:
@@ -343,9 +306,9 @@ class FaugusRun:
         env_from_file = {}
 
         try:
-            with open(filename, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
+            with open(filename, encoding="utf-8") as f:
+                for raw_line in f:
+                    line = raw_line.strip()
                     if not line or "=" not in line:
                         continue
 
@@ -366,7 +329,6 @@ class FaugusRun:
         self.discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         self.splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '')
-        self.lossless_location = cfg.config.get('lossless-location', '')
         self.default_prefix = cfg.config.get('default-prefix', '')
         self.enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
         self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
@@ -437,6 +399,7 @@ class FaugusRun:
         except Exception:
             pass
 
+        log_dir = ""
         if self.enable_logging:
             log_dir = f"{logs_dir}/{self.log_dir}"
             if not os.path.exists(log_dir):
@@ -467,8 +430,6 @@ class FaugusRun:
 
             self.check_game_output(clean_line)
 
-            if "libgamemode.so.0" in clean_line or "libgamemodeauto.so.0" in clean_line or "libgamemode.so" in clean_line:
-                return True
 
             if os.environ.get("GAMEID") == "winetricks-gui":
                 self.append_to_text_view(clean_line)
@@ -479,7 +440,8 @@ class FaugusRun:
 
     def check_game_output(self, clean_line):
         if "Downloading" in clean_line or "Updating BattlEye..." in clean_line or "Updating Easy Anti-Cheat..." in clean_line or "Updating UMU-Launcher..." in clean_line:
-            self.warning_dialog.show_all()
+            if self.warning_dialog:
+                self.warning_dialog.show_all()
         if "Updating UMU-Launcher..." in clean_line:
             self.label.set_text(_("Updating UMU-Launcher..."))
         if "UMU-Launcher is up to date." in clean_line:
@@ -634,7 +596,7 @@ class FaugusRun:
 
         if game_id and os.path.exists(games_dir):
             try:
-                with open(games_dir, "r", encoding="utf-8") as f:
+                with open(games_dir, encoding="utf-8") as f:
                     games = json.load(f)
 
                 for game in games:
@@ -646,7 +608,7 @@ class FaugusRun:
                 with open(games_dir, "w", encoding="utf-8") as f:
                     json.dump(games, f, indent=4)
 
-            except Exception as e:
+            except Exception:
                 pass
 
         GLib.idle_add(self.close_warning_dialog)
@@ -685,27 +647,8 @@ def build_launch_command(game):
     game_arguments = game.get("game_arguments", "")
     protonfix = game.get("protonfix", "")
     runner = game.get("runner", "")
-    addapp_bat = game.get("addapp_bat", "")
-    mangohud = game.get("mangohud", "")
-    gamemode = game.get("gamemode", "")
     disable_hidraw = game.get("disable_hidraw", "")
     prevent_sleep = game.get("prevent_sleep", "")
-    addapp_checkbox = game.get("addapp_checkbox", "")
-    lossless_enabled = game.get("lossless_enabled", "")
-    lossless_multiplier = game.get("lossless_multiplier", "")
-    lossless_flow = game.get("lossless_flow", "")
-    lossless_performance = game.get("lossless_performance", "")
-    lossless_hdr = game.get("lossless_hdr", "")
-    lossless_present = game.get("lossless_present", "")
-
-    if lossless_performance:
-        lossless_performance = 1
-    else:
-        lossless_performance = 0
-    if lossless_hdr:
-        lossless_hdr = 1
-    else:
-        lossless_hdr = 0
 
     command_parts = []
 
@@ -722,53 +665,20 @@ def build_launch_command(game):
     if runner:
         if runner == "Linux-Native":
             command_parts.append('UMU_NO_PROTON=1')
-        elif runner == "Proton-CachyOS":
-            command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
-            command_parts.append(f"PROTONPATH={proton_cachyos}")
         else:
             command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
             command_parts.append(f"PROTONPATH='{runner}'")
     else:
         command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
-    if lossless_enabled:
-        command_parts.append("LSFG_LEGACY=1")
-        if lossless_multiplier:
-            command_parts.append(f"LSFG_MULTIPLIER={lossless_multiplier}")
-        if lossless_flow:
-            command_parts.append(f"LSFG_FLOW_SCALE={lossless_flow/100}")
-        if lossless_performance:
-            command_parts.append("LSFG_PERFORMANCE_MODE=1")
-        else:
-            command_parts.append("LSFG_PERFORMANCE_MODE=0")
-        if lossless_hdr:
-            command_parts.append("LSFG_HDR_MODE=1")
-        else:
-            command_parts.append("LSFG_HDR_MODE=0")
-        if lossless_present:
-            command_parts.append(f"LSFG_EXPERIMENTAL_PRESENT_MODE={lossless_present}")
     if launch_arguments:
         command_parts.append(launch_arguments)
-    if gamemode:
-        command_parts.append("gamemoderun")
-    if mangohud:
-        command_parts.append("mangohud")
-
     if runner != "Steam":
         command_parts.append(f"'{umu_run}'")
 
-    if addapp_checkbox == "addapp_enabled":
-        command_parts.append(shlex.quote(addapp_bat))
+    if runner == "Steam":
+        command_parts.append(f"steam -nobigpicture -nochatui -nofriendsui -silent -applaunch {path}")
     else:
-        if runner != "Steam":
-            command_parts.append(shlex.quote(path))
-        else:
-            if IS_FLATPAK:
-                command_parts.append(f"flatpak-spawn --host flatpak run com.valvesoftware.Steam -silent -applaunch {path}")
-            else:
-                if IS_STEAM_FLATPAK:
-                    command_parts.append(f"flatpak run com.valvesoftware.Steam -silent -applaunch {path}")
-                else:
-                    command_parts.append(f"steam -nobigpicture -nochatui -nofriendsui -silent -applaunch {path}")
+        command_parts.append(shlex.quote(path))
 
     if game_arguments:
         command_parts.append(game_arguments)
@@ -780,7 +690,7 @@ def load_game_from_json(gameid):
         return None
 
     try:
-        with open(games_dir, "r", encoding="utf-8") as f:
+        with open(games_dir, encoding="utf-8") as f:
             games = json.load(f)
     except json.JSONDecodeError:
         return None
@@ -791,100 +701,9 @@ def load_game_from_json(gameid):
 
     return None
 
-def update_games_and_config():
-    if os.path.exists(games_dir):
-        try:
-            with open(games_dir, "r", encoding="utf-8") as f:
-                games = json.load(f)
-        except json.JSONDecodeError:
-            games = []
 
-        changed = False
-
-        for game in games:
-            title = game.get("title", "")
-            if title:
-                formatted = format_title(title)
-                if game.get("gameid") != formatted:
-                    game["gameid"] = formatted
-                    changed = True
-
-            if game.get("playtime", "") == "":
-                game["playtime"] = 0
-                changed = True
-
-            runner = game.get("runner")
-            if runner == "Proton-EM":
-                game["runner"] = "Proton-EM Latest"
-                changed = True
-            elif runner == "GE-Proton":
-                game["runner"] = "Proton-GE Latest"
-                changed = True
-            elif runner == "Steam":
-                for key in (
-                    "mangohud",
-                    "gamemode",
-                    "disable_hidraw",
-                    "addapp_checkbox",
-                    "prevent_sleep",
-                ):
-                    if game.get(key, "") != "":
-                        game[key] = ""
-                        changed = True
-
-        if changed:
-            with open(games_dir, "w", encoding="utf-8") as f:
-                json.dump(games, f, indent=4, ensure_ascii=False)
-
-    config_path = Path(PathManager.user_config("faugus-launcher/config.ini"))
-    if not config_path.exists():
-        return
-
-    lines = config_path.read_text(encoding="utf-8").splitlines()
-    new_lines = []
-    changed = False
-
-    for line in lines:
-        if line.startswith("default-runner="):
-            value = line.split("=", 1)[1].strip('"')
-
-            if value == "GE-Proton":
-                line = 'default-runner="Proton-GE Latest"'
-                changed = True
-            elif value == "Proton-EM":
-                line = 'default-runner="Proton-EM Latest"'
-                changed = True
-
-        new_lines.append(line)
-
-    if changed:
-        config_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
-
-def is_apple_silicon():
-    path = "/proc/device-tree/compatible"
-
-    if not os.path.exists(path):
-        return False
-
-    try:
-        with open(path, "rb") as f:
-            dtcompat = f.read().decode('utf-8', errors='ignore')
-
-            if "apple,arm-platform" in dtcompat:
-                return True
-            else:
-                return False
-    except:
-        return False
 
 def main():
-    if is_apple_silicon() and 'FAUGUS_MUVM' not in os.environ:
-        muvm_path = shutil.which('muvm')
-        if muvm_path:
-            env = os.environ.copy()
-            args = [muvm_path, "-i", "-e", "FAUGUS_MUVM=1", sys.executable, os.path.abspath(__file__)]
-            os.execvpe(muvm_path, args + sys.argv[1:], env)
-
     apply_dark_theme()
     update_games_and_config()
 

@@ -6,17 +6,11 @@ install_data(
 install_data(
   'faugus-launcher.png',
   'faugus-mono.svg',
-  'faugus-battlenet.png',
-  'faugus-ea.png',
-  'faugus-epic-games.png',
-  'faugus-ubisoft-connect.png',
-  'faugus-rockstar.png',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / '256x256' / 'apps',
 )
 
 install_data(
   'faugus-add-symbolic.svg',
-  'faugus-exit-symbolic.svg',
   'faugus-kill-symbolic.svg',
   'faugus-play-symbolic.svg',
   'faugus-settings-symbolic.svg',

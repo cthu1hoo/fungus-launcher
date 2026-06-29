@@ -73,7 +73,7 @@ def get_latest_version():
 
 def get_installed_version():
     if os.path.exists(VERSION_FILE):
-        with open(VERSION_FILE, "r") as f:
+        with open(VERSION_FILE) as f:
             return f.read().strip()
     return None
 

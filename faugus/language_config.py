@@ -20,9 +20,9 @@ def get_system_locale():
 
 def get_language_from_config():
     if os.path.exists(config_file_dir):
-        with open(config_file_dir, 'r') as f:
-            for line in f:
-                line = line.strip()
+        with open(config_file_dir) as f:
+            for raw_line in f:
+                line = raw_line.strip()
                 if line.startswith('language='):
                     return line.split('=', 1)[1].strip()
     return None

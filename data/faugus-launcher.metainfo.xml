@@ -75,10 +75,6 @@
       <image>https://raw.githubusercontent.com/Faugus/faugus-launcher/bc54b5e/screenshots/proton-manager.png</image>
       <caption>Proton Manager</caption>
     </screenshot>
-    <screenshot>
-      <image>https://raw.githubusercontent.com/Faugus/faugus-launcher/05f60c0/screenshots/shortcut-file.png</image>
-      <caption>Create shortcut from .exe file</caption>
-    </screenshot>
   </screenshots>
   <releases>
     <release version="1.15.5-1" date="2026-02-24">

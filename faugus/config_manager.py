@@ -8,20 +8,16 @@ class ConfigManager:
         self.default_config = {
             'close-onlaunch': 'False',
             'default-prefix': prefixes_dir,
-            'mangohud': 'False',
-            'gamemode': 'False',
+
             'disable-hidraw': 'False',
             'prevent-sleep': 'False',
             'default-runner': 'GE-Proton',
-            'lossless-location': '',
             'discrete-gpu': 'False',
             'splash-disable': 'False',
-            'system-tray': 'False',
             'start-boot': 'False',
             'mono-icon': 'False',
             'interface-mode': 'List',
             'start-maximized': 'False',
-            'start-fullscreen': 'False',
             'show-labels': 'False',
             'smaller-banners': 'False',
             'enable-logging': 'False',
@@ -39,7 +35,7 @@ class ConfigManager:
 
     def load_config(self):
         if os.path.isfile(config_file_dir):
-            with open(config_file_dir, 'r') as f:
+            with open(config_file_dir) as f:
                 for line in f.read().splitlines():
                     if '=' in line:
                         key, value = line.split('=', 1)

@@ -1,0 +1,1 @@
+- after making any changes to Python code, invoke `ruff check .` and `pyright .`.
