@@ -1,4 +1,5 @@
 py.install_sources(
+  'constants.py',
   'components.py',
   'proton_downloader.py',
   'shortcut.py',

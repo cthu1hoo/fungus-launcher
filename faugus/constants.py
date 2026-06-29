@@ -6,6 +6,7 @@ from pathlib import Path
 
 from faugus.language_config import LOCALE_DIR, lang
 from faugus.path_manager import PathManager
+from faugus.utils import get_desktop_dir
 
 
 VERSION = "%{VERSION}"
@@ -37,6 +38,9 @@ games_json = PathManager.user_config('faugus-launcher/games.json')
 latest_games = PathManager.user_config('faugus-launcher/latest-games.txt')
 faugus_launcher_share_dir = PathManager.user_data('faugus-launcher')
 running_games = PathManager.user_data('faugus-launcher/running_games.json')
+
+# ── Computed paths ─────────────────────────────────────────────────────
+desktop_dir = get_desktop_dir()
 
 # ── Flags & defaults ────────────────────────────────────────────────────
 faugus_backup = False
