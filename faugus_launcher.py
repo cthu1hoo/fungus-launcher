@@ -1,110 +1,65 @@
 #!/usr/bin/python3
 
+import gi
 import json
+import psutil
 import re
+import requests
 import shutil
+import signal
 import subprocess
 import sys
 import threading
+import unicodedata
 import urllib.request
 import webbrowser
-import gi
-import psutil
-import requests
-import signal
-import gettext
-import unicodedata
+from pathlib import Path
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango
 from PIL import Image
+
 from faugus.config_manager import *
 from faugus.dark_theme import *
 
-VERSION = "%{VERSION}"
+# ── Phase 1: extracted constants & utilities ───────────────────────────
+from faugus.constants import (
+    VERSION,
+    faugus_banner,
+    faugus_notification,
+    faugus_launcher_dir,
+    prefixes_dir,
+    logs_dir,
+    icons_dir,
+    banners_dir,
+    config_file_dir,
+    envar_dir,
+    share_dir,
+    backup_dir,
+    app_dir,
+    faugus_png,
+    faugus_run,
+    faugus_proton_manager,
+    umu_run,
+    games_json,
+    latest_games,
+    faugus_launcher_share_dir,
+    running_games,
+    faugus_backup,
+    setup_i18n,
+)
+from faugus.utils import (
+    get_desktop_dir,
+    format_title,
+    convert_runner,
+    _validate_text,
+)
 
-
-faugus_banner = PathManager.system_data('faugus-launcher/faugus-banner.png')
-faugus_notification = PathManager.system_data('faugus-launcher/faugus-notification.ogg')
-faugus_launcher_dir = PathManager.user_config('faugus-launcher')
-prefixes_dir = str(Path.home() / 'Faugus')
-logs_dir = PathManager.user_config('faugus-launcher/logs')
-icons_dir = PathManager.user_config('faugus-launcher/icons')
-banners_dir = PathManager.user_config('faugus-launcher/banners')
-config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
-envar_dir = PathManager.user_config('faugus-launcher/envar.txt')
-share_dir = PathManager.user_data()
-backup_dir = PathManager.user_config("faugus-launcher/games-backup")
-
-app_dir = PathManager.user_data('applications')
-faugus_png = PathManager.get_icon('faugus-launcher.png')
-
-
-
-faugus_run = PathManager.find_binary('faugus-run')
-faugus_proton_manager = PathManager.find_binary('faugus-proton-manager')
-umu_run = PathManager.user_data('faugus-launcher/umu-run')
-
-games_json = PathManager.user_config('faugus-launcher/games.json')
-latest_games = PathManager.user_config('faugus-launcher/latest-games.txt')
-faugus_launcher_share_dir = PathManager.user_data('faugus-launcher')
-running_games = PathManager.user_data('faugus-launcher/running_games.json')
-
-faugus_backup = False
-
-os.makedirs(faugus_launcher_share_dir, exist_ok=True)
-os.makedirs(faugus_launcher_dir, exist_ok=True)
-
-def get_desktop_dir():
-    try:
-        return subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        print("xdg-user-dir not found or failed; falling back to ~/Desktop")
-        return str(Path.home() / 'Desktop')
+# ── i18n (must happen before any UI code) ─────────────────────────────
+_ = setup_i18n()
 
 desktop_dir = get_desktop_dir()
-
-try:
-    translation = gettext.translation(
-        'faugus-launcher',
-        localedir=LOCALE_DIR,
-        languages=[lang] if lang else ['en_US']
-    )
-    translation.install()
-    globals()['_'] = translation.gettext
-except FileNotFoundError:
-    gettext.install('faugus-launcher', localedir=LOCALE_DIR)
-    globals()['_'] = gettext.gettext
-
-def format_title(title):
-    title = title.strip().lower()
-    title = re.sub(r"[^a-z0-9 ]+", "", title)
-    return re.sub(r"\s+", "-", title)
-
-def convert_runner(runner):
-    if runner == "Proton-GE Latest":
-        return "GE-Proton Latest (default)"
-
-    if runner == "GE-Proton Latest (default)":
-        return "Proton-GE Latest"
-
-    if runner == "UMU-Proton Latest":
-        return ""
-
-    if runner == "":
-        return "UMU-Proton Latest"
-
-    return runner
-
-def _validate_text(entry):
-    text = entry.get_text()
-    for i, c in enumerate(text):
-        if c.isalpha() and "LATIN" not in unicodedata.name(c, ""):
-            new_text = text[:i] + text[i+1:]
-            entry.set_text(new_text)
-            entry.set_position(i)
-            break
 
 class FaugusApp(Gtk.Application):
     def __init__(self):
