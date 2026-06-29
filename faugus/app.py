@@ -38,7 +38,7 @@ class FaugusApp(Gtk.Application):
 
     def do_activate(self):
         if not self.window:
-            from faugus_launcher import Main  # Main lives in launcher until Phase 7
+            from faugus.main_window import Main
 
             self.window = Main(self)
         self.window.present()

@@ -1,4 +1,5 @@
 py.install_sources(
+  '__init__.py',
   'add_game_dialog.py',
   'app.py',
   'components.py',
@@ -8,7 +9,9 @@ py.install_sources(
   'dialogs.py',
   'game_model.py',
   'language_config.py',
+  'main_window.py',
   'path_manager.py',
+  'process_manager.py',
   'proton_downloader.py',
   'settings_dialog.py',
   'shortcut.py',

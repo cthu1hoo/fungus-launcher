@@ -1,9 +1,12 @@
 #!/usr/bin/python3
 
+import gettext
 import os
 import subprocess
 
 from gi.repository import Gtk
+
+_ = gettext.gettext
 
 from faugus.constants import faugus_notification, faugus_png
 from faugus.utils import _validate_text

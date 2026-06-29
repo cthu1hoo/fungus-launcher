@@ -716,12 +716,12 @@ class SettingsDialog(Gtk.Dialog):
         if not os.path.isdir(LOCALE_DIR):
             return
 
-        for lang in sorted(os.listdir(LOCALE_DIR)):
-            mo_file = os.path.join(LOCALE_DIR, lang, "LC_MESSAGES", "faugus-launcher.mo")
+        for locale_dir in sorted(os.listdir(LOCALE_DIR)):
+            mo_file = os.path.join(LOCALE_DIR, locale_dir, "LC_MESSAGES", "faugus-launcher.mo")
             if os.path.isfile(mo_file):
-                lang_name = self.LANG_NAMES.get(lang, lang)
+                lang_name = self.LANG_NAMES.get(locale_dir, locale_dir)
                 self.combobox_language.append_text(lang_name)
-                self.lang_codes[lang_name] = lang
+                self.lang_codes[lang_name] = locale_dir
 
         self.combobox_language.set_active(0)
 

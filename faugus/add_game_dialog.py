@@ -28,8 +28,10 @@ from faugus.constants import (
     faugus_banner,
     faugus_notification,
     faugus_png,
+    faugus_run,
     icons_dir,
-    setup_i18n,
+     setup_i18n,
+    share_dir,
     umu_run,
 )
 
