@@ -32,19 +32,12 @@ faugus_notification = PathManager.system_data('faugus-launcher/faugus-notificati
 
 from faugus.constants import (
     setup_i18n,
+    get_desktop_dir
 )
 
 _ = setup_i18n()
 
-def get_desktop_dir():
-    try:
-        return subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        print("xdg-user-dir not found or failed; falling back to ~/Desktop")
-        return str(Path.home() / 'Desktop')
-
 desktop_dir = get_desktop_dir()
-
 
 def get_system_locale():
     lang = os.environ.get('LANG') or os.environ.get('LC_MESSAGES')

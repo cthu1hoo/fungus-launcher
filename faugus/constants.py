@@ -2,14 +2,21 @@
 
 import gettext
 import os
+import subprocess
+
 from pathlib import Path
 
 from faugus.language_config import LOCALE_DIR, lang
 from faugus.path_manager import PathManager
-from faugus.utils import get_desktop_dir
-
 
 VERSION = "@VERSION@"
+
+def get_desktop_dir():
+    try:
+        return subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        print("xdg-user-dir not found or failed; falling back to ~/Desktop")
+        return str(Path.home() / 'Desktop')
 
 # ── System data paths (installed with the package) ──────────────────────
 faugus_banner = PathManager.system_data('faugus-launcher/faugus-banner.png')
@@ -45,7 +52,6 @@ desktop_dir = get_desktop_dir()
 # ── Flags & defaults ────────────────────────────────────────────────────
 faugus_backup = False
 
-
 def setup_i18n():
     """Set up gettext translation and expose ``_`` as a module-level symbol.
 
@@ -63,6 +69,7 @@ def setup_i18n():
     except FileNotFoundError:
         gettext.install('faugus-launcher', localedir=LOCALE_DIR)
         return gettext.gettext
+
 
 # ── Ensure required directories exist ───────────────────────────────────
 os.makedirs(faugus_launcher_share_dir, exist_ok=True)

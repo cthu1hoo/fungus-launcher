@@ -13,14 +13,6 @@ from faugus.constants import (
     faugus_run,
 )
 
-def get_desktop_dir():
-    try:
-        return subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        print("xdg-user-dir not found or failed; falling back to ~/Desktop")
-        return str(Path.home() / 'Desktop')
-
-
 def format_title(title):
     title = title.strip().lower()
     title = re.sub(r"[^a-z0-9 ]+", "", title)
