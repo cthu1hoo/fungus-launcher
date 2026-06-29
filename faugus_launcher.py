@@ -325,7 +325,7 @@ class Main(Gtk.ApplicationWindow):
     def load_processes_from_file(self):
         if os.path.exists(running_games):
             try:
-                with open(running_games, "r") as f:
+                with open(running_games) as f:
                     return json.load(f)
             except json.JSONDecodeError:
                 return {}
@@ -646,7 +646,7 @@ class Main(Gtk.ApplicationWindow):
 
                 self.menu_item_title.get_child().set_text(title)
 
-                with open(games_json, "r") as f:
+                with open(games_json) as f:
                     data = json.load(f)
 
                 for item in data:
@@ -786,7 +786,7 @@ class Main(Gtk.ApplicationWindow):
             return
 
         try:
-            with open(games_json, "r", encoding="utf-8") as f:
+            with open(games_json, encoding="utf-8") as f:
                 data = json.load(f)
 
             for item in data:
@@ -816,7 +816,7 @@ class Main(Gtk.ApplicationWindow):
         selected_gameid = game.gameid
 
         try:
-            with open(games_json, "r", encoding="utf-8") as f:
+            with open(games_json, encoding="utf-8") as f:
                 data = json.load(f)
 
             for item in data:
@@ -859,7 +859,7 @@ class Main(Gtk.ApplicationWindow):
         text_view1 = Gtk.TextView()
         text_view1.set_editable(False)
         text_buffer1 = text_view1.get_buffer()
-        with open(self.log_file_path, "r") as log_file:
+        with open(self.log_file_path) as log_file:
             text_buffer1.set_text(log_file.read())
         scrolled_window1.add(text_view1)
 
@@ -868,7 +868,7 @@ class Main(Gtk.ApplicationWindow):
         text_view2 = Gtk.TextView()
         text_view2.set_editable(False)
         text_buffer2 = text_view2.get_buffer()
-        with open(self.umu_log_file_path, "r") as log_file:
+        with open(self.umu_log_file_path) as log_file:
             text_buffer2.set_text(log_file.read())
         scrolled_window2.add(text_view2)
 
@@ -1020,7 +1020,7 @@ class Main(Gtk.ApplicationWindow):
             games = []
             if os.path.exists("games.json"):
                 try:
-                    with open("games.json", "r", encoding="utf-8") as file:
+                    with open("games.json", encoding="utf-8") as file:
                         games = json.load(file)
                 except json.JSONDecodeError as e:
                     print(f"Error reading the JSON file: {e}")
@@ -1076,7 +1076,7 @@ class Main(Gtk.ApplicationWindow):
     def on_key_press_event(self, widget, event):
         if event.keyval == Gdk.KEY_h and event.state & Gdk.ModifierType.CONTROL_MASK:
             try:
-                with open(config_file_dir, "r", encoding="utf-8") as f:
+                with open(config_file_dir, encoding="utf-8") as f:
                     lines = f.readlines()
 
                 new_lines = []
@@ -1246,7 +1246,7 @@ class Main(Gtk.ApplicationWindow):
 
     def load_games(self):
         try:
-            with open("games.json", "r", encoding="utf-8") as file:
+            with open("games.json", encoding="utf-8") as file:
                 games_data = json.load(file)
 
                 self.games.clear()
@@ -1682,7 +1682,7 @@ class Main(Gtk.ApplicationWindow):
         os.makedirs(os.path.dirname(running_games), exist_ok=True)
 
         try:
-            with open(running_games, "r") as f:
+            with open(running_games) as f:
                 processos = json.load(f)
         except (FileNotFoundError, json.JSONDecodeError):
             processos = {}
@@ -1697,7 +1697,7 @@ class Main(Gtk.ApplicationWindow):
     def update_latest_games_file(self, title):
         # Read the existing games from the file, if it exists
         try:
-            with open(latest_games, 'r') as f:
+            with open(latest_games) as f:
                 games = f.read().splitlines()
         except FileNotFoundError:
             games = []
@@ -1888,7 +1888,7 @@ class Main(Gtk.ApplicationWindow):
     def reload_playtimes(self):
         import json
         try:
-            with open("games.json", "r", encoding="utf-8") as f:
+            with open("games.json", encoding="utf-8") as f:
                 games_data = json.load(f)
         except FileNotFoundError:
             return
@@ -1902,7 +1902,7 @@ class Main(Gtk.ApplicationWindow):
     def remove_game_from_latest_games(self, title):
         try:
             # Read the current list of recent games
-            with open(latest_games, 'r') as f:
+            with open(latest_games) as f:
                 recent_games = f.read().splitlines()
 
             # Remove the game title if it exists in the list
@@ -2073,7 +2073,7 @@ class Main(Gtk.ApplicationWindow):
             games = []
             if os.path.exists("games.json"):
                 try:
-                    with open("games.json", "r", encoding="utf-8") as file:
+                    with open("games.json", encoding="utf-8") as file:
                         games = json.load(file)
                 except json.JSONDecodeError as e:
                     print(f"Error reading the JSON file: {e}")
@@ -2315,7 +2315,7 @@ class Main(Gtk.ApplicationWindow):
 
     def save_games(self):
         try:
-            with open("games.json", "r", encoding="utf-8") as file:
+            with open("games.json", encoding="utf-8") as file:
                 all_games_data = json.load(file)
         except (FileNotFoundError, json.JSONDecodeError):
             all_games_data = []
@@ -3739,7 +3739,7 @@ class Settings(Gtk.Dialog):
         self.liststore.clear()
 
         try:
-            with open(filename, "r", encoding="utf-8") as f:
+            with open(filename, encoding="utf-8") as f:
                 lines = [line.strip() for line in f.readlines() if line.strip()]
         except FileNotFoundError:
             lines = []
@@ -4985,7 +4985,7 @@ class AddGame(Gtk.Dialog):
                             if width * height > largest_resolution[0] * largest_resolution[1]:
                                 largest_resolution = (width, height)
                                 largest_image = file_path
-                    except IOError:
+                    except OSError:
                         print(f"Unable to open {file_path}")
 
         return largest_image
@@ -5335,7 +5335,7 @@ def run_file(file_path):
 def update_games_and_config():
     if os.path.exists(games_json):
         try:
-            with open(games_json, "r", encoding="utf-8") as f:
+            with open(games_json, encoding="utf-8") as f:
                 games = json.load(f)
         except json.JSONDecodeError:
             games = []

@@ -36,7 +36,7 @@ class ConfigManager:
 
     def load_config(self):
         if os.path.isfile(config_file_dir):
-            with open(config_file_dir, 'r') as f:
+            with open(config_file_dir) as f:
                 for line in f.read().splitlines():
                     if '=' in line:
                         key, value = line.split('=', 1)

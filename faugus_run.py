@@ -323,7 +323,7 @@ class FaugusRun:
         env_from_file = {}
 
         try:
-            with open(filename, "r", encoding="utf-8") as f:
+            with open(filename, encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
                     if not line or "=" not in line:
@@ -611,7 +611,7 @@ class FaugusRun:
 
         if game_id and os.path.exists(games_dir):
             try:
-                with open(games_dir, "r", encoding="utf-8") as f:
+                with open(games_dir, encoding="utf-8") as f:
                     games = json.load(f)
 
                 for game in games:
@@ -705,7 +705,7 @@ def load_game_from_json(gameid):
         return None
 
     try:
-        with open(games_dir, "r", encoding="utf-8") as f:
+        with open(games_dir, encoding="utf-8") as f:
             games = json.load(f)
     except json.JSONDecodeError:
         return None
@@ -719,7 +719,7 @@ def load_game_from_json(gameid):
 def update_games_and_config():
     if os.path.exists(games_dir):
         try:
-            with open(games_dir, "r", encoding="utf-8") as f:
+            with open(games_dir, encoding="utf-8") as f:
                 games = json.load(f)
         except json.JSONDecodeError:
             games = []

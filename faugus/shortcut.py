@@ -55,7 +55,7 @@ def get_system_locale():
 
 def get_language_from_config():
     if os.path.exists(config_file_dir):
-        with open(config_file_dir, 'r') as f:
+        with open(config_file_dir) as f:
             for line in f:
                 line = line.strip()
                 if line.startswith('language='):
@@ -346,7 +346,7 @@ class CreateShortcut(Gtk.Window):
                             if width * height > largest_resolution[0] * largest_resolution[1]:
                                 largest_resolution = (width, height)
                                 largest_image = file_path
-                    except IOError:
+                    except OSError:
                         print(f"Unable to open {file_path}")
 
         return largest_image

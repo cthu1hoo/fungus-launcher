@@ -6,7 +6,7 @@ line-length = 120
 # CI-lint target: catch runtime-breaking issues and common bugs.
 # The legacy codebase has pre-existing style debt; we avoid complexity metrics
 # (PLR09xx) and opinionated rules that require structural refactoring.
-select = ["E", "W", "F", "RET", "F841"]
+select = ["E", "W", "F", "RET", "F841", "UP", "PERF", "RUF"]
 ignore = [
     "F401",   # imported but unused (gi imports, star-imports are intentional)
     "F403",   # from module import * (used intentionally for convenience)
