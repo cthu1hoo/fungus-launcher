@@ -23,7 +23,7 @@ from faugus.constants import (
     umu_run
 )
 from faugus.language_config import LOCALE_DIR
-from faugus.config_manager import *
+from faugus.config_manager import ConfigManager
 
 from faugus.utils import (
     convert_runner,

@@ -1,3 +1,5 @@
+__all__ = ["apply_dark_theme"]
+
 from gi.repository import Gtk, Gio # type: ignore
 
 def apply_dark_theme():
