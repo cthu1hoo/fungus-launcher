@@ -655,12 +655,14 @@ def build_launch_command(game):
     protonfix = game.get("protonfix", "")
     runner = game.get("runner", "")
     disable_hidraw = game.get("disable_hidraw", "")
-    prevent_sleep = game.get("prevent_sleep", "")
 
     command_parts = []
 
     if gameid:
         command_parts.append(f"LOG_DIR='{gameid}'")
+    cfg = ConfigManager()
+    prevent_sleep = cfg.config.get("prevent-sleep", "False") == "True"
+
     if disable_hidraw:
         command_parts.append("PROTON_DISABLE_HIDRAW=1")
     if prevent_sleep:

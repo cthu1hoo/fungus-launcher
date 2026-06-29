@@ -1004,11 +1004,6 @@ class Main(Gtk.ApplicationWindow):
             else:
                 edit_game_dialog.checkbox_disable_hidraw.set_active(False)
 
-            if game.prevent_sleep:
-                edit_game_dialog.checkbox_prevent_sleep.set_active(True)
-            else:
-                edit_game_dialog.checkbox_prevent_sleep.set_active(False)
-
             image = self.set_image_shortcut_icon(game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp)
             edit_game_dialog.button_shortcut_icon.set_image(image)
 
@@ -1269,16 +1264,14 @@ class Main(Gtk.ApplicationWindow):
                 runner = "Steam"
 
             disable_hidraw = False
-            prevent_sleep = False
 
             if runner != "Steam":
                 disable_hidraw = True if add_game_dialog.checkbox_disable_hidraw.get_active() else False
-                prevent_sleep = True if add_game_dialog.checkbox_prevent_sleep.get_active() else False
 
             game = Game(
                 title_formatted, title, path, prefix, launch_arguments,
                 game_arguments, disable_hidraw, protonfix, runner, banner,
-                playtime, hidden, prevent_sleep, favorite,
+                playtime, hidden, favorite,
             )
 
             desktop_shortcut_state = add_game_dialog.checkbox_shortcut_desktop.get_active()
@@ -1300,7 +1293,6 @@ class Main(Gtk.ApplicationWindow):
                 "banner": banner,
                 "playtime": playtime,
                 "hidden": hidden,
-                "prevent_sleep": prevent_sleep,
                 "favorite": favorite,
             }
 
@@ -1353,7 +1345,6 @@ class Main(Gtk.ApplicationWindow):
             game.disable_hidraw = edit_game_dialog.checkbox_disable_hidraw.get_active()
             game.protonfix = edit_game_dialog.entry_protonfix.get_text()
             game.runner = edit_game_dialog.combobox_runner.get_active_text()
-            game.prevent_sleep = edit_game_dialog.checkbox_prevent_sleep.get_active()
 
             title_formatted = format_title(game.title)
 
@@ -1623,7 +1614,7 @@ class Main(Gtk.ApplicationWindow):
                 "banner": game.banner,
                 "playtime": game.playtime,
                 "hidden": game.hidden,
-                "prevent_sleep": game.prevent_sleep,
+
                 "favorite": game.favorite,
             }
 

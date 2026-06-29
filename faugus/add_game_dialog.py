@@ -261,7 +261,6 @@ class AddGame(Gtk.Dialog):
         self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
         self.checkbox_disable_hidraw.set_tooltip_text(
             _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
-        self.checkbox_prevent_sleep = Gtk.CheckButton(label=_("Prevent Sleep"))
 
         # Button for Winecfg
         self.button_winecfg = Gtk.Button(label="Winecfg")
@@ -450,8 +449,6 @@ class AddGame(Gtk.Dialog):
         box_buttons.pack_start(self.button_winecfg, True, True, 0)
         box_buttons.pack_start(self.button_run, True, True, 0)
 
-        self.grid_tools.attach(self.checkbox_prevent_sleep, 0, 0, 1, 1)
-        self.checkbox_prevent_sleep.set_hexpand(True)
         self.grid_tools.attach(self.checkbox_disable_hidraw, 0, 3, 1, 1)
         self.checkbox_disable_hidraw.set_hexpand(True)
         self.grid_tools.attach(box_buttons, 2, 0, 1, 4)
@@ -490,7 +487,6 @@ class AddGame(Gtk.Dialog):
                 break
         self.combobox_runner.set_active(index_to_activate)
 
-        self.checkbox_prevent_sleep.set_active(self.default_prevent_sleep)
         self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
 
         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
@@ -737,7 +733,6 @@ class AddGame(Gtk.Dialog):
             self.entry_launch_arguments.set_text("")
             self.entry_game_arguments.set_text("")
             self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
-            self.checkbox_prevent_sleep.set_active(self.default_prevent_sleep)
             self.entry_title.get_style_context().remove_class("entry")
             self.entry_prefix.get_style_context().remove_class("entry")
             self.entry_path.get_style_context().remove_class("entry")
@@ -754,7 +749,6 @@ class AddGame(Gtk.Dialog):
             self.button_run.set_visible(True)
             self.grid_protonfix.set_visible(True)
             self.checkbox_disable_hidraw.set_visible(True)
-            self.checkbox_prevent_sleep.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
             self.grid_page2.set_visible(True)
             self.tab_box2.set_visible(True)
@@ -770,7 +764,6 @@ class AddGame(Gtk.Dialog):
             self.grid_protonfix.set_visible(False)
             self.checkbox_disable_hidraw.set_visible(False)
             self.checkbox_disable_hidraw.set_active(False)
-            self.checkbox_prevent_sleep.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
             self.grid_page2.set_visible(True)
             self.tab_box2.set_visible(True)
@@ -849,7 +842,6 @@ class AddGame(Gtk.Dialog):
         self.default_runner = cfg.config.get('default-runner', '')
         self.default_prefix = cfg.config.get('default-prefix', '')
         self.default_disable_hidraw = cfg.config.get('disable-hidraw') == 'True'
-        self.default_prevent_sleep = cfg.config.get('prevent-sleep') == 'True'
 
     def on_button_run_clicked(self, widget):
         self.set_sensitive(False)
