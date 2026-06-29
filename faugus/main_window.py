@@ -453,6 +453,8 @@ class Main(Gtk.ApplicationWindow):
     def on_game_selected(self, widget, game_name):
         # Find the game in the FlowBox by name and select it
         self.flowbox.unselect_all()
+        child = None
+        title = ""
         for child in self.flowbox.get_children():
             hbox = child.get_children()[0]  # Assuming HBox structure
             game_label = hbox.get_children()[1]  # The label should be the second item in HBox
@@ -471,6 +473,7 @@ class Main(Gtk.ApplicationWindow):
 
     def select_game_by_title(self, title):
         # Selects an item from the FlowBox based on the title
+        child = None
         for child in self.flowbox.get_children():
             hbox = child.get_children()[0]  # The first item is the hbox containing the label
             game_label = hbox.get_children()[1]  # The second item is the title label
@@ -480,7 +483,8 @@ class Main(Gtk.ApplicationWindow):
                 break
 
         # Calls the item selection method to ensure the buttons are updated
-        self.on_item_selected(self.flowbox, child)
+        if child is not None:
+            self.on_item_selected(self.flowbox, child)
 
     def on_item_release_event(self, widget, event):
         if event.button == Gdk.BUTTON_PRIMARY:
@@ -613,11 +617,13 @@ class Main(Gtk.ApplicationWindow):
     def add_item_list(self, game):
         if self.interface_mode == "List":
             hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        if self.interface_mode == "Blocks":
+        elif self.interface_mode == "Blocks":
             hbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             hbox.set_size_request(200, -1)
-        if self.interface_mode == "Banners":
+        elif self.interface_mode == "Banners":
             hbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        else:
+            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
 
         if game.favorite:
             hbox.get_style_context().add_class("hbox-favorite")
@@ -1252,6 +1258,7 @@ class Main(Gtk.ApplicationWindow):
 
             title_formatted = format_title(title)
 
+            banner = ""
             if self.interface_mode == "Banners":
                 banner = os.path.join(banners_dir, f"{title_formatted}.png")
                 temp_banner_path = add_game_dialog.banner_path_temp
@@ -1356,6 +1363,7 @@ class Main(Gtk.ApplicationWindow):
 
             title_formatted = format_title(game.title)
 
+            banner = ""
             if self.interface_mode == "Banners":
                 banner = os.path.join(banners_dir, f"{title_formatted}.png")
                 temp_banner_path = edit_game_dialog.banner_path_temp

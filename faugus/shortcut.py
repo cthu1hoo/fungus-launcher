@@ -318,7 +318,8 @@ class CreateShortcut(Gtk.Window):
                     os.remove(self.icon_extracted)
 
                 largest_image = self.find_largest_resolution(self.icon_directory)
-                shutil.move(largest_image, os.path.expanduser(self.icon_temp))
+                if largest_image is not None:
+                    shutil.move(largest_image, os.path.expanduser(self.icon_temp))
 
                 pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
                 scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)

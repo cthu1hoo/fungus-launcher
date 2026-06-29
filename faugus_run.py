@@ -406,6 +406,7 @@ class FaugusRun:
         except Exception:
             pass
 
+        log_dir = ""
         if self.enable_logging:
             log_dir = f"{logs_dir}/{self.log_dir}"
             if not os.path.exists(log_dir):
