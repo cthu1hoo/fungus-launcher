@@ -31,8 +31,7 @@ faugus_notification = PathManager.system_data('faugus-launcher/faugus-notificati
 
 def get_desktop_dir():
     try:
-        desktop_dir = subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
-        return desktop_dir
+        return subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
     except (FileNotFoundError, subprocess.CalledProcessError):
         print("xdg-user-dir not found or failed; falling back to ~/Desktop")
         return str(Path.home() / 'Desktop')
@@ -87,10 +86,9 @@ except FileNotFoundError:
 
 def format_title(title):
     title = title.strip().lower()
-    title = re.sub(r"['’]", "", title)
+    title = re.sub(r"['']", "", title)
     title = re.sub(r"[^a-z0-9]+", "-", title)
-    title = title.strip("-")
-    return title
+    return title.strip("-")
 
 def _validate_text(entry):
     text = entry.get_text()
@@ -542,8 +540,7 @@ class CreateShortcut(Gtk.Window):
         pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
         scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
 
-        image = Gtk.Image.new_from_pixbuf(scaled_pixbuf)
-        return image
+        return Gtk.Image.new_from_pixbuf(scaled_pixbuf)
 
     def on_button_shortcut_icon_clicked(self, widget):
         self.set_sensitive(False)

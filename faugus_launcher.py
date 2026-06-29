@@ -58,8 +58,7 @@ os.makedirs(faugus_launcher_dir, exist_ok=True)
 
 def get_desktop_dir():
     try:
-        desktop_dir = subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
-        return desktop_dir
+        return subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
     except (FileNotFoundError, subprocess.CalledProcessError):
         print("xdg-user-dir not found or failed; falling back to ~/Desktop")
         return str(Path.home() / 'Desktop')
@@ -81,8 +80,7 @@ except FileNotFoundError:
 def format_title(title):
     title = title.strip().lower()
     title = re.sub(r"[^a-z0-9 ]+", "", title)
-    title = re.sub(r"\s+", "-", title)
-    return title
+    return re.sub(r"\s+", "-", title)
 
 def convert_runner(runner):
     if runner == "Proton-GE Latest":
@@ -2178,6 +2176,7 @@ class Main(Gtk.ApplicationWindow):
             os.remove(add_game_dialog.banner_path_temp)
         # Ensure the dialog is destroyed when canceled
         add_game_dialog.destroy()
+        return True
 
     def select_game_by_title(self, title):
         # Selects an item from the FlowBox based on the title
@@ -2266,6 +2265,7 @@ class Main(Gtk.ApplicationWindow):
             shutil.rmtree(edit_game_dialog.icon_directory)
         os.remove(edit_game_dialog.banner_path_temp)
         edit_game_dialog.destroy()
+        return True
 
     def add_shortcut(self, game, shortcut_state, shortcut, icon_temp, icon_final):
         applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
@@ -3326,9 +3326,7 @@ class Settings(Gtk.Dialog):
         self.set_sensitive(False)
 
     def get_default_runner(self):
-        default_runner = self.combobox_runner.get_active_text()
-        default_runner = convert_runner(default_runner)
-        return default_runner
+        return convert_runner(self.combobox_runner.get_active_text())
 
     def update_envar_file(self):
         if hasattr(self, "liststore"):
