@@ -2,6 +2,7 @@
 
 import gi
 import json
+import os
 import psutil
 import re
 import requests
@@ -14,6 +15,17 @@ import unicodedata
 import urllib.request
 import webbrowser
 from pathlib import Path
+
+IS_RPM_BUILD = "@IS_RPM_BUILD@"
+PYTHON_SITE_PACKAGES = "@PYTHON_SITE_PACKAGES@"
+
+# only for custom builds, use system paths for RPM packages
+if IS_RPM_BUILD == "true":
+    pass
+else:
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dev_site_packages = os.path.join(base_dir, PYTHON_SITE_PACKAGES)
+    sys.path.insert(0, dev_site_packages)
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
@@ -1315,7 +1327,7 @@ class Main(Gtk.ApplicationWindow):
 
     def on_button_settings_clicked(self, widget):
         # Handle add button click event
-        settings_dialog = Settings(self)
+        settings_dialog = SettingsDialog(self)
         settings_dialog.connect("response", self.on_settings_dialog_response, settings_dialog)
 
         settings_dialog.show()

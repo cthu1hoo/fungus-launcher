@@ -2,11 +2,12 @@
 
 import gettext
 import os
+import re
 import shutil
 import subprocess
 import sys
 
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, Gdk, Pango
 
 from faugus.constants import (
     backup_dir,
@@ -18,8 +19,14 @@ from faugus.constants import (
     faugus_proton_manager,
     faugus_run,
     logs_dir,
+    share_dir
 )
 from faugus.language_config import LOCALE_DIR, lang
+from faugus.config_manager import *
+
+from faugus.utils import (
+    convert_runner,
+)
 
 class SettingsDialog(Gtk.Dialog):
     def __init__(self, parent):
@@ -378,10 +385,10 @@ class SettingsDialog(Gtk.Dialog):
         self.box.set_vexpand(True)
         self.box.set_hexpand(True)
 
-        url = f"https://github.com/Faugus/faugus-launcher/releases"
+        #url = f"https://github.com/Faugus/faugus-launcher/releases"
         label_version = Gtk.Label()
-        label_version.set_markup(f'<span underline="none"><a href="{url}"> {VERSION} </a></span>')
-        label_version.set_use_markup(True)
+        #label_version.set_markup(f'<span underline="none"><a href="{url}"> {VERSION} </a></span>')
+        #label_version.set_use_markup(True)
 
         frame = Gtk.Frame()
         frame.set_label_widget(label_version)
