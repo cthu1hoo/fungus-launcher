@@ -50,6 +50,8 @@ meson install -C builddir
 The difference is that any changes in source files will be applied without explicit building step.
 
 ```sh
+meson setup builddir --prefix=$(pwd)/build
+
 # this will open a shell
 meson devenv -C builddir
 

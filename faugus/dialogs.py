@@ -4,7 +4,7 @@ import gettext
 import os
 import subprocess
 
-from gi.repository import Gtk
+from gi.repository import Gtk # type: ignore
 
 _ = gettext.gettext
 

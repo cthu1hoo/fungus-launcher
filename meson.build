@@ -6,6 +6,11 @@ project(
   license_files: 'LICENSE',
 )
 
+# init developer environment
+dev_env = environment()
+dev_env.prepend('PYTHONPATH', meson.current_source_dir())
+meson.add_devenv(dev_env)
+
 prefix = get_option('prefix')
 is_rpm = (prefix == '/usr' or prefix == '/usr/local') ? 'true' : 'false'
 

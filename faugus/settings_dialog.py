@@ -6,8 +6,9 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 
-from gi.repository import Gtk, Gdk, Pango
+from gi.repository import Gtk, Gdk, Pango, GLib # type: ignore
 
 from faugus.constants import (
     VERSION,
@@ -20,7 +21,9 @@ from faugus.constants import (
     faugus_proton_manager,
     faugus_run,
     logs_dir,
-    share_dir
+    share_dir,
+    setup_i18n,
+    umu_run
 )
 from faugus.language_config import LOCALE_DIR, lang
 from faugus.config_manager import *
@@ -28,6 +31,8 @@ from faugus.config_manager import *
 from faugus.utils import (
     convert_runner,
 )
+
+_ = setup_i18n()
 
 class SettingsDialog(Gtk.Dialog):
     def __init__(self, parent):

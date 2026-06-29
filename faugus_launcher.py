@@ -18,12 +18,6 @@ else:
     dev_site_packages = os.path.join(base_dir, PYTHON_SITE_PACKAGES)
     sys.path.insert(0, dev_site_packages)
 
-from faugus.constants import (
-    setup_i18n,
-)
-
-_ = setup_i18n()
-
 from faugus.app import FaugusApp
 
 def main():

@@ -14,7 +14,7 @@ import unicodedata
 gi.require_version("Gtk", "3.0")
 gi.require_version('Gdk', '3.0')
 
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 from PIL import Image
 from faugus.dark_theme import *
 from faugus.config_manager import *
@@ -28,6 +28,13 @@ umu_run = PathManager.user_data('faugus-launcher/umu-run')
 faugus_run = PathManager.find_binary('faugus-run')
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
 faugus_notification = PathManager.system_data('faugus-launcher/faugus-notification.ogg')
+
+
+from faugus.constants import (
+    setup_i18n,
+)
+
+_ = setup_i18n()
 
 def get_desktop_dir():
     try:

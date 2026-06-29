@@ -20,11 +20,17 @@ include:
     file: '.ci-mr-review.yml'
     ref: master
 
-lint:
+ruff:
   extends: .ruff
   script:
     - ruff check .
     - python scripts/check_handlers.py
+
+pyright:
+  extends: .ruff
+  script:
+    - pip install --quiet pyright
+    - pyright .
 
 build-43:
   extends: .build

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import gi
+import os
 import sys
 import subprocess
 import argparse
@@ -8,49 +9,38 @@ import re
 import json
 import time
 import shlex
-import gettext
 import signal
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk, GLib, GdkPixbuf, Gio
+from gi.repository import Gtk, GLib, GdkPixbuf, Gio # type: ignore
 from threading import Thread
-from faugus.config_manager import *
-from faugus.dark_theme import *
+from faugus.config_manager import ConfigManager
+from faugus.constants import (
+    config_file_dir,
+    envar_dir,
+    faugus_launcher_dir,
+    faugus_notification,
+    faugus_png,
+    games_json as games_dir,
+    logs_dir,
+    prefixes_dir,
+    share_dir,
+    umu_run,
+    setup_i18n
+)
+from faugus.dark_theme import apply_dark_theme
+from faugus.path_manager import PathManager
+from faugus.utils import format_title, update_games_and_config
+from pathlib import Path
 
-share_dir = PathManager.user_data()
-faugus_png = PathManager.get_icon('faugus-launcher.png')
+_ = setup_i18n()
 
-umu_run = PathManager.user_data('faugus-launcher/umu-run')
-config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
-envar_dir = PathManager.user_config('faugus-launcher/envar.txt')
-games_dir = PathManager.user_config('faugus-launcher/games.json')
-faugus_launcher_dir = PathManager.user_config('faugus-launcher')
-prefixes_dir = str(Path.home() / 'Faugus')
-logs_dir = PathManager.user_config('faugus-launcher/logs')
-faugus_notification = PathManager.system_data('faugus-launcher/faugus-notification.ogg')
 eac_dir = PathManager.user_config("faugus-launcher/components/eac")
 be_dir = PathManager.user_config("faugus-launcher/components/be")
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
 os.makedirs(compatibility_dir, exist_ok=True)
-
-try:
-    translation = gettext.translation(
-        'faugus-run',
-        localedir=LOCALE_DIR,
-        languages=[lang] if lang else ['en_US']
-    )
-    translation.install()
-    globals()['_'] = translation.gettext
-except FileNotFoundError:
-    gettext.install('faugus-run', localedir=LOCALE_DIR)
-    globals()['_'] = gettext.gettext
-
-def format_title(title):
-    title = title.strip().lower()
-    title = re.sub(r"[^a-z0-9 ]+", "", title)
-    return re.sub(r"\s+", "-", title)
 
 _env_set = set()
 def set_env(key, value):
@@ -716,73 +706,7 @@ def load_game_from_json(gameid):
 
     return None
 
-def update_games_and_config():
-    if os.path.exists(games_dir):
-        try:
-            with open(games_dir, encoding="utf-8") as f:
-                games = json.load(f)
-        except json.JSONDecodeError:
-            games = []
 
-        changed = False
-
-        for game in games:
-            title = game.get("title", "")
-            if title:
-                formatted = format_title(title)
-                if game.get("gameid") != formatted:
-                    game["gameid"] = formatted
-                    changed = True
-
-            if game.get("playtime", "") == "":
-                game["playtime"] = 0
-                changed = True
-
-            runner = game.get("runner")
-            if runner == "Proton-EM":
-                game["runner"] = "Proton-EM Latest"
-                changed = True
-            elif runner == "GE-Proton":
-                game["runner"] = "Proton-GE Latest"
-                changed = True
-            elif runner == "Steam":
-                for key in (
-                    "disable_hidraw",
-                    "prevent_sleep",
-                ):
-                    if game.get(key, "") != "":
-                        game[key] = ""
-                        changed = True
-
-        if changed:
-            with open(games_dir, "w", encoding="utf-8") as f:
-                json.dump(games, f, indent=4, ensure_ascii=False)
-
-    config_path = Path(PathManager.user_config("faugus-launcher/config.ini"))
-    if not config_path.exists():
-        return
-
-    lines = config_path.read_text(encoding="utf-8").splitlines()
-    new_lines = []
-    changed = False
-
-    for raw_line in lines:
-        if raw_line.startswith("default-runner="):
-            value = raw_line.split("=", 1)[1].strip('"')
-
-            if value == "GE-Proton":
-                new_lines.append('default-runner="Proton-GE Latest"')
-                changed = True
-            elif value == "Proton-EM":
-                new_lines.append('default-runner="Proton-EM Latest"')
-                changed = True
-            else:
-                new_lines.append(raw_line)
-        else:
-            new_lines.append(raw_line)
-
-    if changed:
-        config_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 
 def main():
     apply_dark_theme()

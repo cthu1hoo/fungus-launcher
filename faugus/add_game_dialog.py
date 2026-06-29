@@ -17,7 +17,7 @@ import threading
 import urllib.request
 import webbrowser
 
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango # type: ignore
 from PIL import Image
 
 from faugus.config_manager import ConfigManager

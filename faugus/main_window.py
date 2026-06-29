@@ -14,7 +14,7 @@ import unicodedata
 
 import psutil
 
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango # type: ignore
 from PIL import Image
 
 from faugus.config_manager import ConfigManager
@@ -37,6 +37,7 @@ from faugus.constants import (
     latest_games,
     logs_dir,
     running_games,
+    setup_i18n,
     VERSION,
 )
 from faugus.dialogs import DuplicateDialog, ConfirmationDialog
@@ -54,7 +55,7 @@ from faugus.process_manager import (
 from faugus.settings_dialog import SettingsDialog
 from faugus.utils import convert_runner, format_title
 
-_ = gettext.gettext
+_ = setup_i18n()
 
 
 class Main(Gtk.ApplicationWindow):
@@ -75,7 +76,7 @@ class Main(Gtk.ApplicationWindow):
         self.last_clicked_item = None
         self.double_click_time_threshold = 400
 
-        self.processos = {}
+        self.processes = {}
         self.button_locked = {}
 
         self.working_directory = faugus_launcher_dir
@@ -462,8 +463,8 @@ class Main(Gtk.ApplicationWindow):
                 break
 
         # Call the function to run the selected game
-        processos = load_processes_from_file(running_games)
-        if title not in processos:
+        processes = load_processes_from_file(running_games)
+        if title not in processes:
             self.on_button_play_clicked(widget)
         else:
             self.running_dialog(title)
@@ -568,8 +569,8 @@ class Main(Gtk.ApplicationWindow):
                     self.menu_item_game.set_visible(True)
                     self.menu_item_prefix.set_visible(True)
 
-                processos = load_processes_from_file(running_games)
-                if title in processos:
+                processes = load_processes_from_file(running_games)
+                if title in processes:
                     self.menu_item_play.get_child().set_text(_("Stop"))
                 else:
                     self.menu_item_play.get_child().set_text(_("Play"))
@@ -764,13 +765,13 @@ class Main(Gtk.ApplicationWindow):
             self.menu_item_edit.set_sensitive(True)
             self.menu_item_delete.set_sensitive(True)
 
-            processos = load_processes_from_file(running_games)
+            processes = load_processes_from_file(running_games)
             if title in self.button_locked:
                 self.menu_item_play.set_sensitive(False)
                 self.button_play.set_sensitive(False)
                 self.button_play.set_image(
                     Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-            elif title in processos:
+            elif title in processes:
                 self.menu_item_play.set_sensitive(True)
                 self.button_play.set_sensitive(True)
                 self.button_play.set_image(
@@ -798,8 +799,8 @@ class Main(Gtk.ApplicationWindow):
         game_label = hbox.get_children()[1]
         title = game_label.get_text()
 
-        processos = load_processes_from_file(running_games)
-        if title not in processos:
+        processes = load_processes_from_file(running_games)
+        if title not in processes:
             self.on_button_play_clicked(selected_child)
         else:
             self.running_dialog(title)
@@ -952,8 +953,8 @@ class Main(Gtk.ApplicationWindow):
         game = selected_child.game
 
         if game:
-            processos = load_processes_from_file(running_games)
-            if game.title in processos:
+            processes = load_processes_from_file(running_games)
+            if game.title in processes:
                 self.game_running = True
             else:
                 self.game_running = False
@@ -1029,9 +1030,9 @@ class Main(Gtk.ApplicationWindow):
             response = confirmation_dialog.run()
 
             if response == Gtk.ResponseType.YES:
-                processos = load_processes_from_file(running_games)
-                if title in processos:
-                    data = processos[title]
+                processes = load_processes_from_file(running_games)
+                if title in processes:
+                    data = processes[title]
                     pid = data.get("main")
                     if pid:
                         parent = psutil.Process(pid)
@@ -1164,11 +1165,11 @@ class Main(Gtk.ApplicationWindow):
             subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
             return
 
-        processos = load_processes_from_file(running_games)
+        processes = load_processes_from_file(running_games)
         self.button_locked[title] = True
 
-        if title in processos:
-            data = processos[title]
+        if title in processes:
+            data = processes[title]
             pid_main = data.get("faugus-run")
             if pid_main:
                 try:
@@ -1181,19 +1182,19 @@ class Main(Gtk.ApplicationWindow):
             self.update_latest_games_file(title)
 
             if self.close_on_launch:
-                self.processo = subprocess.Popen(
+                self.process = subprocess.Popen(
                     [sys.executable, faugus_run, "--game", game.gameid],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd)
                 sys.exit()
 
-            self.processo = subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
+            self.process = subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
 
             self.menu_item_play.set_sensitive(False)
             self.button_play.set_sensitive(False)
             self.button_play.set_image(
                 Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
 
-            GLib.child_watch_add(self.processo.pid, self.on_process_exit)
+            GLib.child_watch_add(self.process.pid, self.on_process_exit)
 
             def check_pid_periodically():
                 if self.find_pid(game):
@@ -1264,11 +1265,12 @@ class Main(Gtk.ApplicationWindow):
             if add_game_dialog.combobox_launcher.get_active() == 2:
                 runner = "Steam"
 
-            disable_hidraw = ""
-            prevent_sleep = ""
+            disable_hidraw = False
+            prevent_sleep = False
+
             if runner != "Steam":
-                disable_hidraw = True if add_game_dialog.checkbox_disable_hidraw.get_active() else ""
-                prevent_sleep = True if add_game_dialog.checkbox_prevent_sleep.get_active() else ""
+                disable_hidraw = True if add_game_dialog.checkbox_disable_hidraw.get_active() else False
+                prevent_sleep = True if add_game_dialog.checkbox_prevent_sleep.get_active() else False
 
             game = Game(
                 title_formatted, title, path, prefix, launch_arguments,
@@ -1458,10 +1460,10 @@ class Main(Gtk.ApplicationWindow):
     # ── Process Management ───────────────────────────────────────────────
 
     def on_child_process_closed(self, signum, frame):
-        for title, processo in list(self.processos.items()):
-            retcode = processo.poll()
+        for title, process in list(self.processes.items()):
+            retcode = process.poll()
             if retcode is not None:
-                del self.processos[title]
+                del self.processes[title]
 
                 selected_child = None
                 for child in self.flowbox.get_children():
@@ -1474,7 +1476,7 @@ class Main(Gtk.ApplicationWindow):
                     game_label = hbox.get_children()[1]
                     selected_title = game_label.get_text()
 
-                    if selected_title not in self.processos:
+                    if selected_title not in self.processes:
                         self.menu_item_play.set_sensitive(True)
                         self.button_play.set_sensitive(True)
                         self.button_play.set_image(
@@ -1486,12 +1488,12 @@ class Main(Gtk.ApplicationWindow):
                             Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
 
     def check_running_processes(self):
-        processos = load_processes_from_file(running_games)
+        processes = load_processes_from_file(running_games)
 
         updated = False
         to_remove = []
 
-        for title, data in processos.items():
+        for title, data in processes.items():
             pid_main = data.get("faugus-run") or data.get("main")
 
             try:
@@ -1504,14 +1506,14 @@ class Main(Gtk.ApplicationWindow):
                 to_remove.append(title)
 
         for title in to_remove:
-            del processos[title]
+            del processes[title]
             updated = True
             if title in self.button_locked:
                 del self.button_locked[title]
 
         if updated:
             with open(running_games, "w") as f:
-                json.dump(processos, f, indent=2)
+                json.dump(processes, f, indent=2)
 
         selected_child = None
         for child in self.flowbox.get_children():
@@ -1526,11 +1528,11 @@ class Main(Gtk.ApplicationWindow):
 
     def find_pid(self, game):
         try:
-            psutil.Process(self.processo.pid)
+            psutil.Process(self.process.pid)
         except psutil.NoSuchProcess:
             return False
 
-        save_process_to_file(game.title, self.processo.pid, running_games)
+        save_process_to_file(game.title, self.process.pid, running_games)
 
         self.menu_item_play.set_sensitive(True)
         self.button_play.set_sensitive(True)
@@ -1543,8 +1545,8 @@ class Main(Gtk.ApplicationWindow):
         return True
 
     def on_process_exit(self, pid, status):
-        if self.processo and self.processo.pid == pid:
-            self.processo = None
+        if self.process and self.process.pid == pid:
+            self.process = None
 
         self.menu_item_play.set_sensitive(True)
         self.button_play.set_sensitive(True)
@@ -1695,8 +1697,8 @@ class Main(Gtk.ApplicationWindow):
                 selected_child.grab_focus()
 
         if event.keyval == Gdk.KEY_Return:
-            processos = load_processes_from_file(running_games)
-            if title not in processos:
+            processes = load_processes_from_file(running_games)
+            if title not in processes:
                 self.on_button_play_clicked(selected_child)
             else:
                 self.running_dialog(title)
@@ -1948,7 +1950,7 @@ class Main(Gtk.ApplicationWindow):
                 new_game_data = game.to_dict()
                 new_game_data["hidden"] = hidden
 
-            new_games_data.append(new_game_data)
+                new_games_data.append(new_game_data)
 
         if hasattr(self, "_deleted_gameid"):
             del self._deleted_gameid
