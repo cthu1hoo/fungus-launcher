@@ -8,8 +8,7 @@ class ConfigManager:
         self.default_config = {
             'close-onlaunch': 'False',
             'default-prefix': prefixes_dir,
-            'mangohud': 'False',
-            'gamemode': 'False',
+
             'disable-hidraw': 'False',
             'prevent-sleep': 'False',
             'default-runner': 'GE-Proton',

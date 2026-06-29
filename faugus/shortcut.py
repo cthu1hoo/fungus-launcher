@@ -24,8 +24,6 @@ faugus_png = PathManager.get_icon('faugus-launcher.png')
 icons_dir = PathManager.user_config('faugus-launcher/icons')
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 prefixes_dir = str(Path.home() / 'Faugus')
-mangohud_dir = PathManager.find_binary('mangohud')
-gamemoderun = PathManager.find_binary('gamemoderun')
 umu_run = PathManager.user_data('faugus-launcher/umu-run')
 faugus_run = PathManager.find_binary('faugus-run')
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
@@ -167,11 +165,6 @@ class CreateShortcut(Gtk.Window):
         self.button_shortcut_icon.set_tooltip_text(_("Select an icon for the shortcut"))
         self.button_shortcut_icon.connect("clicked", self.on_button_shortcut_icon_clicked)
 
-        self.checkbox_mangohud = Gtk.CheckButton(label="MangoHud")
-        self.checkbox_mangohud.set_tooltip_text(
-            _("Shows an overlay for monitoring FPS, temperatures, CPU/GPU load and more."))
-        self.checkbox_gamemode = Gtk.CheckButton(label="GameMode")
-        self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance."))
         self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
         self.checkbox_disable_hidraw.set_tooltip_text(
             _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
@@ -282,8 +275,6 @@ class CreateShortcut(Gtk.Window):
         self.grid_shortcut_icon.set_margin_top(10)
         self.grid_shortcut_icon.set_margin_bottom(10)
 
-        self.grid_tools.add(self.checkbox_mangohud)
-        self.grid_tools.add(self.checkbox_gamemode)
         self.grid_tools.add(self.checkbox_prevent_sleep)
         self.grid_tools.add(self.checkbox_disable_hidraw)
 
@@ -315,19 +306,6 @@ class CreateShortcut(Gtk.Window):
         self.main_grid.add(self.box_tools)
 
         self.load_config()
-
-        self.mangohud_enabled = os.path.exists(mangohud_dir)
-        if not self.mangohud_enabled:
-            self.checkbox_mangohud.set_sensitive(False)
-            self.checkbox_mangohud.set_active(False)
-            self.checkbox_mangohud.set_tooltip_text(
-                _("Shows an overlay for monitoring FPS, temperatures, CPU/GPU load and more. NOT INSTALLED."))
-
-        self.gamemode_enabled = os.path.exists(gamemoderun) or os.path.exists("/usr/games/gamemoderun")
-        if not self.gamemode_enabled:
-            self.checkbox_gamemode.set_sensitive(False)
-            self.checkbox_gamemode.set_active(False)
-            self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance. NOT INSTALLED."))
 
         frame.add(self.main_grid)
         self.box.add(frame)
@@ -438,14 +416,10 @@ class CreateShortcut(Gtk.Window):
         cfg = ConfigManager()
 
         self.default_prefix = cfg.config.get('default-prefix', '').strip('"')
-        mangohud = cfg.config.get('mangohud', 'False') == 'True'
-        gamemode = cfg.config.get('gamemode', 'False') == 'True'
         disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
         prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
 
-        self.checkbox_mangohud.set_active(mangohud)
-        self.checkbox_gamemode.set_active(gamemode)
         self.checkbox_disable_hidraw.set_active(disable_hidraw)
         self.checkbox_prevent_sleep.set_active(prevent_sleep)
 
@@ -486,8 +460,6 @@ class CreateShortcut(Gtk.Window):
         launch_arguments = self.entry_launch_arguments.get_text()
         game_arguments = self.entry_game_arguments.get_text()
 
-        mangohud = True if self.checkbox_mangohud.get_active() else ""
-        gamemode = True if self.checkbox_gamemode.get_active() else ""
         disable_hidraw = True if self.checkbox_disable_hidraw.get_active() else ""
         prevent_sleep = True if self.checkbox_prevent_sleep.get_active() else ""
 
@@ -507,10 +479,6 @@ class CreateShortcut(Gtk.Window):
             command_parts.append(f'GAMEID={title_formatted}')
         if launch_arguments:
             command_parts.append(launch_arguments)
-        if gamemode:
-            command_parts.append("gamemoderun")
-        if mangohud:
-            command_parts.append("mangohud")
         # Add the fixed command and remaining arguments
         command_parts.append(f"'{umu_run}'")
         if self.entry_addapp.get_text():

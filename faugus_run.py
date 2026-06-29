@@ -448,9 +448,7 @@ class FaugusRun:
 
             self.check_game_output(clean_line)
 
-            if "libgamemode.so.0" in clean_line or "libgamemodeauto.so.0" in clean_line or "libgamemode.so" in clean_line:
-                return True
-
+        
             if os.environ.get("GAMEID") == "winetricks-gui":
                 self.append_to_text_view(clean_line)
             else:
@@ -667,8 +665,6 @@ def build_launch_command(game):
     protonfix = game.get("protonfix", "")
     runner = game.get("runner", "")
     addapp_bat = game.get("addapp_bat", "")
-    mangohud = game.get("mangohud", "")
-    gamemode = game.get("gamemode", "")
     disable_hidraw = game.get("disable_hidraw", "")
     prevent_sleep = game.get("prevent_sleep", "")
     addapp_checkbox = game.get("addapp_checkbox", "")
@@ -695,11 +691,6 @@ def build_launch_command(game):
         command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
     if launch_arguments:
         command_parts.append(launch_arguments)
-    if gamemode:
-        command_parts.append("gamemoderun")
-    if mangohud:
-        command_parts.append("mangohud")
-
     if runner != "Steam":
         command_parts.append(f"'{umu_run}'")
 
@@ -763,8 +754,6 @@ def update_games_and_config():
                 changed = True
             elif runner == "Steam":
                 for key in (
-                    "mangohud",
-                    "gamemode",
                     "disable_hidraw",
                     "addapp_checkbox",
                     "prevent_sleep",

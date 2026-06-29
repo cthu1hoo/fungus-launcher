@@ -45,8 +45,6 @@ faugus_png = PathManager.get_icon('faugus-launcher.png')
 faugus_run = PathManager.find_binary('faugus-run')
 faugus_proton_manager = PathManager.find_binary('faugus-proton-manager')
 umu_run = PathManager.user_data('faugus-launcher/umu-run')
-mangohud_dir = PathManager.find_binary('mangohud')
-gamemoderun = PathManager.find_binary('gamemoderun')
 
 games_json = PathManager.user_config('faugus-launcher/games.json')
 latest_games = PathManager.user_config('faugus-launcher/latest-games.txt')
@@ -1021,8 +1019,6 @@ class Main(Gtk.ApplicationWindow):
                 "prefix": game.prefix,
                 "launch_arguments": game.launch_arguments,
                 "game_arguments": game.game_arguments,
-                "mangohud": game.mangohud,
-                "gamemode": game.gamemode,
                 "disable_hidraw": game.disable_hidraw,
                 "protonfix": game.protonfix,
                 "runner": game.runner,
@@ -1280,8 +1276,6 @@ class Main(Gtk.ApplicationWindow):
                         game_data.get("prefix", ""),
                         game_data.get("launch_arguments", ""),
                         game_data.get("game_arguments", ""),
-                        game_data.get("mangohud", ""),
-                        game_data.get("gamemode", ""),
                         game_data.get("disable_hidraw", ""),
                         game_data.get("protonfix", ""),
                         game_data.get("runner", ""),
@@ -1842,20 +1836,6 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.image_banner.set_from_pixbuf(pixbuf)
             edit_game_dialog.image_banner2.set_from_pixbuf(pixbuf)
 
-            mangohud_enabled = os.path.exists(mangohud_dir)
-            if mangohud_enabled:
-                if game.mangohud == True:
-                    edit_game_dialog.checkbox_mangohud.set_active(True)
-                else:
-                    edit_game_dialog.checkbox_mangohud.set_active(False)
-
-            gamemode_enabled = os.path.exists(gamemoderun) or os.path.exists("/usr/games/gamemoderun")
-            if gamemode_enabled:
-                if game.gamemode == True:
-                    edit_game_dialog.checkbox_gamemode.set_active(True)
-                else:
-                    edit_game_dialog.checkbox_gamemode.set_active(False)
-
             if game.disable_hidraw == True:
                 edit_game_dialog.checkbox_disable_hidraw.set_active(True)
             else:
@@ -2101,16 +2081,12 @@ class Main(Gtk.ApplicationWindow):
             if add_game_dialog.combobox_launcher.get_active() == 2:
                 runner = "Steam"
 
-            # Determine mangohud and gamemode status
+            # Determine feature status
             if runner == "Steam":
-                mangohud = ""
-                gamemode = ""
                 disable_hidraw = ""
                 addapp_checkbox = ""
                 prevent_sleep = ""
             else:
-                mangohud = True if add_game_dialog.checkbox_mangohud.get_active() else ""
-                gamemode = True if add_game_dialog.checkbox_gamemode.get_active() else ""
                 disable_hidraw = True if add_game_dialog.checkbox_disable_hidraw.get_active() else ""
                 addapp_checkbox = "addapp_enabled" if add_game_dialog.checkbox_addapp.get_active() else ""
                 prevent_sleep = True if add_game_dialog.checkbox_prevent_sleep.get_active() else ""
@@ -2123,8 +2099,6 @@ class Main(Gtk.ApplicationWindow):
                 prefix,
                 launch_arguments,
                 game_arguments,
-                mangohud,
-                gamemode,
                 disable_hidraw,
                 protonfix,
                 runner,
@@ -2152,8 +2126,6 @@ class Main(Gtk.ApplicationWindow):
                 "prefix": prefix,
                 "launch_arguments": launch_arguments,
                 "game_arguments": game_arguments,
-                "mangohud": mangohud,
-                "gamemode": gamemode,
                 "disable_hidraw": disable_hidraw,
                 "protonfix": protonfix,
                 "runner": runner,
@@ -2239,8 +2211,6 @@ class Main(Gtk.ApplicationWindow):
             game.prefix = os.path.normpath(edit_game_dialog.entry_prefix.get_text())
             game.launch_arguments = edit_game_dialog.entry_launch_arguments.get_text()
             game.game_arguments = edit_game_dialog.entry_game_arguments.get_text()
-            game.mangohud = edit_game_dialog.checkbox_mangohud.get_active()
-            game.gamemode = edit_game_dialog.checkbox_gamemode.get_active()
             game.disable_hidraw = edit_game_dialog.checkbox_disable_hidraw.get_active()
             game.protonfix = edit_game_dialog.entry_protonfix.get_text()
             game.runner = edit_game_dialog.combobox_runner.get_active_text()
@@ -2462,8 +2432,6 @@ class Main(Gtk.ApplicationWindow):
                     "prefix": game.prefix,
                     "launch_arguments": game.launch_arguments,
                     "game_arguments": game.game_arguments,
-                    "mangohud": True if game.mangohud else "",
-                    "gamemode": True if game.gamemode else "",
                     "disable_hidraw": True if game.disable_hidraw else "",
                     "protonfix": game.protonfix,
                     "runner": game.runner,
@@ -2808,11 +2776,6 @@ class Settings(Gtk.Dialog):
         self.button_run_default.set_tooltip_text(_("Run a file inside the prefix"))
 
         # Checkboxes for optional features
-        self.checkbox_mangohud = Gtk.CheckButton(label="MangoHud")
-        self.checkbox_mangohud.set_tooltip_text(
-            _("Shows an overlay for monitoring FPS, temperatures, CPU/GPU load and more."))
-        self.checkbox_gamemode = Gtk.CheckButton(label="GameMode")
-        self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance."))
         self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
         self.checkbox_disable_hidraw.set_tooltip_text(
             _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
@@ -3017,10 +2980,7 @@ class Settings(Gtk.Dialog):
         box_buttons.pack_start(self.button_winecfg_default, True, True, 0)
         box_buttons.pack_start(self.button_run_default, True, True, 0)
 
-        grid_tools.attach(self.checkbox_mangohud, 0, 0, 1, 1)
-        self.checkbox_mangohud.set_hexpand(True)
-        grid_tools.attach(self.checkbox_gamemode, 0, 1, 1, 1)
-        grid_tools.attach(self.checkbox_prevent_sleep, 0, 2, 1, 1)
+        grid_tools.attach(self.checkbox_prevent_sleep, 0, 0, 1, 1)
         grid_tools.attach(self.checkbox_disable_hidraw, 0, 3, 1, 1)
         grid_tools.attach(box_buttons, 2, 0, 1, 4)
 
@@ -3098,19 +3058,6 @@ class Settings(Gtk.Dialog):
         self.show_all()
         self.on_combobox_interface_changed(self.combobox_interface)
 
-        # Check if optional features are available and enable/disable accordingly
-        self.mangohud_enabled = os.path.exists(mangohud_dir)
-        if not self.mangohud_enabled:
-            self.checkbox_mangohud.set_sensitive(False)
-            self.checkbox_mangohud.set_active(False)
-            self.checkbox_mangohud.set_tooltip_text(
-                _("Shows an overlay for monitoring FPS, temperatures, CPU/GPU load and more. NOT INSTALLED."))
-
-        self.gamemode_enabled = os.path.exists(gamemoderun) or os.path.exists("/usr/games/gamemoderun")
-        if not self.gamemode_enabled:
-            self.checkbox_gamemode.set_sensitive(False)
-            self.checkbox_gamemode.set_active(False)
-            self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance. NOT INSTALLED."))
         self.track_modifications(self.box)
 
     def on_envar_key_press(self, widget, event):
@@ -3332,8 +3279,6 @@ class Settings(Gtk.Dialog):
         combobox_language = self.combobox_language.get_active_text()
         entry_default_prefix = self.entry_default_prefix.get_text()
         combobox_default_runner = self.get_default_runner()
-        checkbox_mangohud = self.checkbox_mangohud.get_active()
-        checkbox_gamemode = self.checkbox_gamemode.get_active()
         checkbox_disable_hidraw = self.checkbox_disable_hidraw.get_active()
         checkbox_prevent_sleep = self.checkbox_prevent_sleep.get_active()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
@@ -3359,8 +3304,6 @@ class Settings(Gtk.Dialog):
         config.save_with_values(
             checkbox_close_after_launcher,
             entry_default_prefix,
-            checkbox_mangohud,
-            checkbox_gamemode,
             checkbox_disable_hidraw,
             checkbox_prevent_sleep,
             combobox_default_runner,
@@ -3817,8 +3760,6 @@ class Settings(Gtk.Dialog):
 
         close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.default_prefix = cfg.config.get('default-prefix', '').strip('"')
-        mangohud = cfg.config.get('mangohud', 'False') == 'True'
-        gamemode = cfg.config.get('gamemode', 'False') == 'True'
         disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
         prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
@@ -3843,8 +3784,6 @@ class Settings(Gtk.Dialog):
         self.checkbox_close_after_launch.set_active(close_on_launch)
         self.entry_default_prefix.set_text(self.default_prefix)
 
-        self.checkbox_mangohud.set_active(mangohud)
-        self.checkbox_gamemode.set_active(gamemode)
         self.checkbox_disable_hidraw.set_active(disable_hidraw)
         self.checkbox_prevent_sleep.set_active(prevent_sleep)
 
@@ -3927,8 +3866,6 @@ class Game:
         prefix,
         launch_arguments,
         game_arguments,
-        mangohud,
-        gamemode,
         disable_hidraw,
         protonfix,
         runner,
@@ -3946,8 +3883,6 @@ class Game:
         self.path = path
         self.launch_arguments = launch_arguments
         self.game_arguments = game_arguments
-        self.mangohud = mangohud
-        self.gamemode = gamemode
         self.prefix = prefix
         self.disable_hidraw = disable_hidraw
         self.protonfix = protonfix
@@ -4351,11 +4286,6 @@ class AddGame(Gtk.Dialog):
         self.button_search_addapp.set_sensitive(False)
 
         # Checkboxes for optional features
-        self.checkbox_mangohud = Gtk.CheckButton(label="MangoHud")
-        self.checkbox_mangohud.set_tooltip_text(
-            _("Shows an overlay for monitoring FPS, temperatures, CPU/GPU load and more."))
-        self.checkbox_gamemode = Gtk.CheckButton(label="GameMode")
-        self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance."))
         self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
         self.checkbox_disable_hidraw.set_tooltip_text(
             _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
@@ -4553,11 +4483,7 @@ class AddGame(Gtk.Dialog):
         box_buttons.pack_start(self.button_winecfg, True, True, 0)
         box_buttons.pack_start(self.button_run, True, True, 0)
 
-        self.grid_tools.attach(self.checkbox_mangohud, 0, 0, 1, 1)
-        self.checkbox_mangohud.set_hexpand(True)
-        self.grid_tools.attach(self.checkbox_gamemode, 0, 1, 1, 1)
-        self.checkbox_gamemode.set_hexpand(True)
-        self.grid_tools.attach(self.checkbox_prevent_sleep, 0, 2, 1, 1)
+        self.grid_tools.attach(self.checkbox_prevent_sleep, 0, 0, 1, 1)
         self.checkbox_prevent_sleep.set_hexpand(True)
         self.grid_tools.attach(self.checkbox_disable_hidraw, 0, 3, 1, 1)
         self.checkbox_disable_hidraw.set_hexpand(True)
@@ -4598,24 +4524,8 @@ class AddGame(Gtk.Dialog):
                 break
         self.combobox_runner.set_active(index_to_activate)
 
-        self.checkbox_mangohud.set_active(self.default_mangohud)
-        self.checkbox_gamemode.set_active(self.default_gamemode)
         self.checkbox_prevent_sleep.set_active(self.default_prevent_sleep)
         self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
-
-        # Check if optional features are available and enable/disable accordingly
-        self.mangohud_enabled = os.path.exists(mangohud_dir)
-        if not self.mangohud_enabled:
-            self.checkbox_mangohud.set_sensitive(False)
-            self.checkbox_mangohud.set_active(False)
-            self.checkbox_mangohud.set_tooltip_text(
-                _("Shows an overlay for monitoring FPS, temperatures, CPU/GPU load and more. NOT INSTALLED."))
-
-        self.gamemode_enabled = os.path.exists(gamemoderun) or os.path.exists("/usr/games/gamemoderun")
-        if not self.gamemode_enabled:
-            self.checkbox_gamemode.set_sensitive(False)
-            self.checkbox_gamemode.set_active(False)
-            self.checkbox_gamemode.set_tooltip_text(_("Tweaks your system to improve performance. NOT INSTALLED."))
 
         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
 
@@ -4901,8 +4811,6 @@ class AddGame(Gtk.Dialog):
             self.entry_game_arguments.set_text("")
             self.checkbox_addapp.set_active(False)
             self.entry_addapp.set_text("")
-            self.checkbox_mangohud.set_active(self.default_mangohud)
-            self.checkbox_gamemode.set_active(self.default_gamemode)
             self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
             self.checkbox_prevent_sleep.set_active(self.default_prevent_sleep)
             self.entry_title.get_style_context().remove_class("entry")
@@ -5017,8 +4925,6 @@ class AddGame(Gtk.Dialog):
 
         self.default_runner = cfg.config.get('default-runner', '')
         self.default_prefix = cfg.config.get('default-prefix', '')
-        self.default_mangohud = cfg.config.get('mangohud') == 'True'
-        self.default_gamemode = cfg.config.get('gamemode') == 'True'
         self.default_disable_hidraw = cfg.config.get('disable-hidraw') == 'True'
         self.default_prevent_sleep = cfg.config.get('prevent-sleep') == 'True'
 
@@ -5583,15 +5489,12 @@ def run_file(file_path):
     cfg = ConfigManager()
 
     default_prefix = cfg.config.get('default-prefix', '').strip('"')
-    mangohud = cfg.config.get('mangohud', 'False') == 'True'
-    gamemode = cfg.config.get('gamemode', 'False') == 'True'
     disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
     prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
     default_runner = cfg.config.get('default-runner', '').strip('"')
 
     if file_path.endswith(".reg"):
-        mangohud = False
-        gamemode = False
+
         disable_hidraw = False
         prevent_sleep = False
 
@@ -5606,10 +5509,6 @@ def run_file(file_path):
     command_parts.append("GAMEID=default")
     if default_runner:
         command_parts.append(f'PROTONPATH="{default_runner}"')
-    if gamemode:
-        command_parts.append("gamemoderun")
-    if mangohud:
-        command_parts.append("mangohud")
     command_parts.append(f'"{umu_run}"')
     if file_path.endswith(".reg"):
         command_parts.append(f'regedit "{file_path}"')
@@ -5650,8 +5549,6 @@ def update_games_and_config():
                 changed = True
             elif runner == "Steam":
                 for key in (
-                    "mangohud",
-                    "gamemode",
                     "disable_hidraw",
                     "addapp_checkbox",
                     "prevent_sleep",
