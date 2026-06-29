@@ -17,9 +17,7 @@ import unicodedata
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-gi.require_version('AyatanaAppIndicator3', '0.1')
-
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, AyatanaAppIndicator3, Gio, Pango
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango
 from PIL import Image
 from faugus.config_manager import *
 from faugus.dark_theme import *
@@ -38,11 +36,9 @@ config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 envar_dir = PathManager.user_config('faugus-launcher/envar.txt')
 share_dir = PathManager.user_data()
 backup_dir = PathManager.user_config("faugus-launcher/games-backup")
-faugus_mono_icon = PathManager.get_icon('faugus-mono.svg')
 
 app_dir = PathManager.user_data('applications')
 faugus_png = PathManager.get_icon('faugus-launcher.png')
-tray_icon = PathManager.get_icon('faugus-launcher.png')
 
 
 
@@ -148,8 +144,7 @@ class Main(Gtk.ApplicationWindow):
         self.start_fullscreen = False
         self.fullscreen_activated = False
 
-        self.system_tray = False
-        self.indicator = False
+
         self.start_boot = False
         self.mono_icon = False
 
@@ -254,100 +249,11 @@ class Main(Gtk.ApplicationWindow):
 
         self.flowbox.connect("button-press-event", self.on_item_right_click)
 
-        self.load_tray_icon()
-
         GLib.timeout_add_seconds(1, self.check_running_processes)
 
-    def load_tray_icon(self):
-        if not self.system_tray:
-            if self.indicator:
-                try:
-                    self.indicator.set_status(AyatanaAppIndicator3.IndicatorStatus.PASSIVE)
-                except:
-                    pass
-                self.indicator = None
-            return
-
-        menu = Gtk.Menu()
-        if os.path.exists(latest_games):
-            with open(latest_games, "r") as f:
-                for line in f:
-                    name = line.strip()
-                    if name:
-                        item = Gtk.MenuItem(label=name)
-                        item.connect("activate", self.on_game_selected, name)
-                        menu.append(item)
-
-        if menu.get_children():
-            menu.append(Gtk.SeparatorMenuItem())
-
-        restore_item = Gtk.MenuItem(label=_("Open Faugus Launcher"))
-        restore_item.connect("activate", self.restore_window)
-        menu.append(restore_item)
-
-        quit_item = Gtk.MenuItem(label=_("Quit"))
-        quit_item.connect("activate", self.on_quit)
-        menu.append(quit_item)
-
-        menu.show_all()
-
-        if self.indicator:
-            try:
-                old = self.indicator
-                self.indicator = None
-                old.set_status(AyatanaAppIndicator3.IndicatorStatus.PASSIVE)
-                del old
-            except:
-                pass
-            while Gtk.events_pending():
-                Gtk.main_iteration()
-
-        if not hasattr(self, "_tray_counter"):
-            self._tray_counter = 0
-        self._tray_counter += 1
-        unique_id = f"faugus-launcher-{self._tray_counter}"
-
-        icon = faugus_mono_icon if self.mono_icon else tray_icon
-
-        self.indicator = AyatanaAppIndicator3.Indicator.new(
-            unique_id, icon, AyatanaAppIndicator3.IndicatorCategory.APPLICATION_STATUS
-        )
-        self.indicator.set_menu(menu)
-        self.indicator.set_icon_full(icon, "Faugus Launcher")
-        self.indicator.set_status(AyatanaAppIndicator3.IndicatorStatus.ACTIVE)
-        self.indicator.set_icon_theme_path("")
-
     def on_close(self, *_):
-        if self.system_tray:
-            self.hide()
-            return True
-
-        if self.indicator:
-            self.indicator.set_status(
-                AyatanaAppIndicator3.IndicatorStatus.PASSIVE
-            )
         self.get_application().quit()
         return False
-
-    def restore_window(self, *_):
-        self.show_all()
-        if self.interface_mode != "List":
-            if self.fullscreen_activated:
-                self.fullscreen_activated = True
-                self.grid_corner.set_visible(True)
-                self.grid_left.set_margin_start(70)
-            else:
-                self.fullscreen_activated = False
-                self.grid_corner.set_visible(False)
-                self.grid_left.set_margin_start(0)
-        self.present()
-
-    def on_quit(self, *_):
-        if self.indicator:
-            self.indicator.set_status(
-                AyatanaAppIndicator3.IndicatorStatus.PASSIVE
-            )
-        self.get_application().quit()
 
     def select_first_child(self):
         if self.flowbox.get_children():
@@ -1325,7 +1231,6 @@ class Main(Gtk.ApplicationWindow):
     def load_config(self):
         cfg = ConfigManager()
 
-        self.system_tray = cfg.config.get('system-tray', 'False') == 'True'
         self.start_boot = cfg.config.get('start-boot', 'False') == 'True'
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         self.close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
@@ -1602,12 +1507,6 @@ class Main(Gtk.ApplicationWindow):
             settings_dialog.update_config_file()
             self.manage_autostart_file(settings_dialog.checkbox_start_boot.get_active())
 
-            if settings_dialog.checkbox_system_tray.get_active():
-                self.system_tray = True
-            else:
-                self.system_tray = False
-            GLib.timeout_add(1000, self.load_tray_icon)
-
             if validation_result:
                 combobox_language = settings_dialog.combobox_language.get_active_text()
                 if self.interface_mode != settings_dialog.combobox_interface.get_active_text():
@@ -1871,7 +1770,6 @@ class Main(Gtk.ApplicationWindow):
         # Write the updated list back to the file
         with open(latest_games, 'w') as f:
             f.write('\n'.join(games))
-        self.load_tray_icon()
 
     def on_button_kill_clicked(self, widget):
         # Handle kill button click event
@@ -2092,7 +1990,6 @@ class Main(Gtk.ApplicationWindow):
                 # Write the updated list back, maintaining max 5 entries
                 with open(latest_games, 'w') as f:
                     f.write("\n".join(recent_games[:5]))
-            self.load_tray_icon()
 
         except FileNotFoundError:
             pass  # Ignore if the file doesn't exist yet
@@ -2859,11 +2756,6 @@ class Settings(Gtk.Dialog):
         self.checkbox_close_after_launch = Gtk.CheckButton(label=_("Close when running a game/app"))
         self.checkbox_close_after_launch.set_active(False)
 
-        # Create checkbox for 'System tray' option
-        self.checkbox_system_tray = Gtk.CheckButton(label=_("System tray icon"))
-        self.checkbox_system_tray.set_active(False)
-        self.checkbox_system_tray.connect("toggled", self.on_checkbox_system_tray_toggled)
-
         # Create checkbox for 'Start on boot' option
         self.checkbox_start_boot = Gtk.CheckButton(label=_("Start on boot"))
         self.checkbox_start_boot.set_active(False)
@@ -3138,8 +3030,7 @@ class Settings(Gtk.Dialog):
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_splash_disable, 0, 3, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_system_tray, 0, 4, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_start_boot, 0, 5, 1, 1)
+        grid_miscellaneous.attach(self.checkbox_start_boot, 0, 4, 1, 1)
         grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
         grid_miscellaneous.attach(self.checkbox_close_after_launch, 0, 7, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 8, 1, 1)
@@ -3377,16 +3268,6 @@ class Settings(Gtk.Dialog):
             self.checkbox_show_labels.set_visible(True)
             self.checkbox_smaller_banners.set_visible(True)
 
-    def on_checkbox_system_tray_toggled(self, widget):
-        if not widget.get_active():
-            self.checkbox_start_boot.set_active(False)
-            self.checkbox_start_boot.set_sensitive(False)
-            self.checkbox_mono_icon.set_active(False)
-            self.checkbox_mono_icon.set_sensitive(False)
-        else:
-            self.checkbox_start_boot.set_sensitive(True)
-            self.checkbox_mono_icon.set_sensitive(True)
-
     def on_checkbox_wayland_driver_toggled(self, widget):
         if not widget.get_active():
             self.checkbox_enable_hdr.set_active(False)
@@ -3457,7 +3338,6 @@ class Settings(Gtk.Dialog):
         checkbox_prevent_sleep = self.checkbox_prevent_sleep.get_active()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_splash_disable = self.checkbox_splash_disable.get_active()
-        checkbox_system_tray = self.checkbox_system_tray.get_active()
         checkbox_start_boot = self.checkbox_start_boot.get_active()
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
         checkbox_close_after_launcher = self.checkbox_close_after_launch.get_active()
@@ -3486,7 +3366,6 @@ class Settings(Gtk.Dialog):
             combobox_default_runner,
             checkbox_discrete_gpu_state,
             checkbox_splash_disable,
-            checkbox_system_tray,
             checkbox_start_boot,
             checkbox_mono_icon,
             combobox_interface,
@@ -3578,11 +3457,6 @@ class Settings(Gtk.Dialog):
                     return
                 self.update_envar_file()
                 self.update_config_file()
-                if self.checkbox_system_tray.get_active():
-                    self.parent.system_tray = True
-                else:
-                    self.parent.system_tray = False
-                GLib.timeout_add(1000, self.parent.load_tray_icon)
                 self.modified = False
 
             else:
@@ -3950,7 +3824,6 @@ class Settings(Gtk.Dialog):
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
         discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
-        system_tray = cfg.config.get('system-tray', 'False') == 'True'
         self.start_boot = cfg.config.get('start-boot', 'False') == 'True'
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
@@ -3986,7 +3859,6 @@ class Settings(Gtk.Dialog):
         self.combobox_runner.set_active(index_runner)
         self.checkbox_discrete_gpu.set_active(discrete_gpu)
         self.checkbox_splash_disable.set_active(splash_disable)
-        self.checkbox_system_tray.set_active(system_tray)
         self.checkbox_start_boot.set_active(self.start_boot)
         self.checkbox_mono_icon.set_active(self.mono_icon)
         self.checkbox_start_maximized.set_active(start_maximized)

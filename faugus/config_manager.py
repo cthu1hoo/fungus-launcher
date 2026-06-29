@@ -15,7 +15,6 @@ class ConfigManager:
             'default-runner': 'GE-Proton',
             'discrete-gpu': 'False',
             'splash-disable': 'False',
-            'system-tray': 'False',
             'start-boot': 'False',
             'mono-icon': 'False',
             'interface-mode': 'List',
