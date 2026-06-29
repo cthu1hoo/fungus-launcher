@@ -14,7 +14,17 @@ Another minor addition is improving support for NVIDIA GPU offload: instead of s
 environment variables (` __NV_PRIME_RENDER_OFFLOAD`, etc.) which improves game startup time when offloading.
 
 This also removes a bunch of (subjectively) niche and/or badly designed features, reducing scope creep and bringing the application
-back to its description (i.e. a simple and lightweight app).
+back to its description (i.e. a simple and lightweight app):
+
+- Store launcher installers (Epic, Battle.net, Ubisoft Connect, EA App, Rockstar);
+- Steam library integration (`steam_setup.py` module deleted) - Steam is a launcher on its own;
+- Proton-Cachyos hardcoding;
+- Lossless Scaling (proprietary paid application) / LSFG-VK integration;
+- Flatpak support (all `IS_FLATPAK` branches collapsed to native);
+- System tray icon;
+- MangoHud / GameMode checkboxes;
+- Add App batch launcher (two-step `.bat` generation for secondary executables);
+- Minor nagware dialogs;
 
 ### Known issues:
 - The 'stop' button won't close games/apps
