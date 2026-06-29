@@ -21,7 +21,7 @@ back to its description (i.e. a simple and lightweight app):
 - Proton-Cachyos hardcoding;
 - Lossless Scaling (proprietary paid application) / LSFG-VK integration;
 - Flatpak support (all `IS_FLATPAK` branches collapsed to native);
-- System tray icon;
+- Run at startup / system tray icon;
 - MangoHud / GameMode checkboxes;
 - Add App batch launcher (two-step `.bat` generation for secondary executables);
 - Minor nagware dialogs;

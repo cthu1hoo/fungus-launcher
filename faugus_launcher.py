@@ -140,8 +140,6 @@ class Main(Gtk.ApplicationWindow):
         self.start_fullscreen = False
         self.fullscreen_activated = False
 
-
-        self.start_boot = False
         self.mono_icon = False
 
         self.current_prefix = None
@@ -1212,7 +1210,6 @@ class Main(Gtk.ApplicationWindow):
     def load_config(self):
         cfg = ConfigManager()
 
-        self.start_boot = cfg.config.get('start-boot', 'False') == 'True'
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         self.close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
@@ -1464,7 +1461,6 @@ class Main(Gtk.ApplicationWindow):
             subprocess.Popen([sys.executable, __file__])
             self.destroy()
             self.load_config()
-            self.manage_autostart_file(self.start_boot)
             settings_dialog.destroy()
             return
 
@@ -1481,7 +1477,6 @@ class Main(Gtk.ApplicationWindow):
                     settings_dialog.logging_warning = True
 
             settings_dialog.update_config_file()
-            self.manage_autostart_file(settings_dialog.checkbox_start_boot.get_active())
 
             if validation_result:
                 combobox_language = settings_dialog.combobox_language.get_active_text()
@@ -1524,33 +1519,6 @@ class Main(Gtk.ApplicationWindow):
             settings_dialog.entry_default_prefix.get_style_context().add_class("entry")
             return False
         return True
-
-    def manage_autostart_file(self, checkbox_start_boot):
-        # Define the path for the autostart file
-        autostart_path = os.path.expanduser('~/.config/autostart/faugus-launcher.desktop')
-        autostart_dir = os.path.dirname(autostart_path)
-
-        # Ensure the autostart directory exists
-        if not os.path.exists(autostart_dir):
-            os.makedirs(autostart_dir)
-
-        if checkbox_start_boot:
-            # Create the autostart file if it does not exist
-            if not os.path.exists(autostart_path):
-                with open(autostart_path, "w") as f:
-                    f.write(
-                        "[Desktop Entry]\n"
-                        "Categories=Utility;\n"
-                        "Exec=faugus-launcher --hide\n"
-                        "Icon=faugus-launcher\n"
-                        "MimeType=application/x-ms-dos-executable;application/x-msi;application/x-ms-shortcut;application/x-bat;text/x-ms-regedit\n"
-                        "Name=Faugus Launcher\n"
-                        "Type=Application\n"
-                    )
-        else:
-            # Delete the autostart file if it exists
-            if os.path.exists(autostart_path):
-                os.remove(autostart_path)
 
     def on_button_play_clicked(self, widget):
         selected_children = self.flowbox.get_selected_children()
@@ -2663,11 +2631,6 @@ class Settings(Gtk.Dialog):
         self.checkbox_close_after_launch = Gtk.CheckButton(label=_("Close when running a game/app"))
         self.checkbox_close_after_launch.set_active(False)
 
-        # Create checkbox for 'Start on boot' option
-        self.checkbox_start_boot = Gtk.CheckButton(label=_("Start on boot"))
-        self.checkbox_start_boot.set_active(False)
-        self.checkbox_start_boot.set_sensitive(False)
-
         self.checkbox_mono_icon = Gtk.CheckButton(label=_("Monochrome icon"))
         self.checkbox_mono_icon.set_active(False)
         self.checkbox_mono_icon.set_sensitive(False)
@@ -2929,7 +2892,6 @@ class Settings(Gtk.Dialog):
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_splash_disable, 0, 3, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_start_boot, 0, 4, 1, 1)
         grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
         grid_miscellaneous.attach(self.checkbox_close_after_launch, 0, 7, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 8, 1, 1)
@@ -3222,7 +3184,6 @@ class Settings(Gtk.Dialog):
         checkbox_prevent_sleep = self.checkbox_prevent_sleep.get_active()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_splash_disable = self.checkbox_splash_disable.get_active()
-        checkbox_start_boot = self.checkbox_start_boot.get_active()
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
         checkbox_close_after_launcher = self.checkbox_close_after_launch.get_active()
         checkbox_enable_logging = self.checkbox_enable_logging.get_active()
@@ -3248,7 +3209,6 @@ class Settings(Gtk.Dialog):
             combobox_default_runner,
             checkbox_discrete_gpu_state,
             checkbox_splash_disable,
-            checkbox_start_boot,
             checkbox_mono_icon,
             combobox_interface,
             checkbox_start_maximized,
@@ -3347,7 +3307,6 @@ class Settings(Gtk.Dialog):
         self.check_modified()
         self.set_sensitive(False)
 
-        self.parent.manage_autostart_file(self.checkbox_start_boot.get_active())
         default_runner = self.get_default_runner()
         command_parts = []
 
@@ -3373,7 +3332,6 @@ class Settings(Gtk.Dialog):
         self.check_modified()
         self.set_sensitive(False)
 
-        self.parent.manage_autostart_file(self.checkbox_start_boot.get_active())
         default_runner = self.get_default_runner()
         command_parts = []
 
@@ -3398,7 +3356,6 @@ class Settings(Gtk.Dialog):
         self.check_modified()
         self.set_sensitive(False)
 
-        self.parent.manage_autostart_file(self.checkbox_start_boot.get_active())
         default_runner = self.get_default_runner()
 
         filechooser = Gtk.FileChooserNative(
@@ -3702,7 +3659,6 @@ class Settings(Gtk.Dialog):
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
         discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
-        self.start_boot = cfg.config.get('start-boot', 'False') == 'True'
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
         self.interface_mode = cfg.config.get('interface-mode', '').strip('"')
@@ -3735,7 +3691,6 @@ class Settings(Gtk.Dialog):
         self.combobox_runner.set_active(index_runner)
         self.checkbox_discrete_gpu.set_active(discrete_gpu)
         self.checkbox_splash_disable.set_active(splash_disable)
-        self.checkbox_start_boot.set_active(self.start_boot)
         self.checkbox_mono_icon.set_active(self.mono_icon)
         self.checkbox_start_maximized.set_active(start_maximized)
         self.checkbox_start_fullscreen.set_active(start_fullscreen)
