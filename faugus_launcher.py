@@ -1,11 +1,7 @@
 #!/usr/bin/python3
 
-import gi # type: ignore
-import json
 import os
-import subprocess
 import sys
-from pathlib import Path
 
 IS_RPM_BUILD = "@IS_RPM_BUILD@"
 PYTHON_SITE_PACKAGES = "@PYTHON_SITE_PACKAGES@"

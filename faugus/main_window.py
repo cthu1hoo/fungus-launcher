@@ -1,7 +1,6 @@
 #!/usr/bin/python3
 """Main window — game list, sidebar, search, play/kill/edit/delete, context menus."""
 
-import gettext
 import json
 import os
 import re
@@ -9,13 +8,10 @@ import shutil
 import signal
 import subprocess
 import sys
-import threading
-import unicodedata
 
 import psutil
 
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango # type: ignore
-from PIL import Image
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from faugus.config_manager import ConfigManager
 from faugus.constants import (
@@ -26,12 +22,10 @@ from faugus.constants import (
     banners_dir,
     config_file_dir,
     desktop_dir,
-    envar_dir,
     faugus_banner,
     faugus_launcher_dir,
     faugus_notification,
     faugus_png,
-    faugus_proton_manager,
     faugus_run,
     icons_dir,
     latest_games,
@@ -1403,7 +1397,6 @@ class Main(Gtk.ApplicationWindow):
         return True
 
     def on_settings_dialog_response(self, dialog, response_id, settings_dialog):
-        from faugus.utils import run_file as _run_file  # avoid circular at top level
 
         if faugus_backup:
             subprocess.Popen([sys.executable, __file__])

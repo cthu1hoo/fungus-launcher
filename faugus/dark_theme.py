@@ -1,5 +1,4 @@
-import os
-from gi.repository import Gtk, Gio, GLib # type: ignore
+from gi.repository import Gtk, Gio # type: ignore
 
 def apply_dark_theme():
     desktop_env = Gio.Settings.new("org.gnome.desktop.interface")

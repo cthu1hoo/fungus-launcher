@@ -17,7 +17,7 @@ import threading
 import urllib.request
 import webbrowser
 
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango # type: ignore
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango # type: ignore
 from PIL import Image
 
 from faugus.config_manager import ConfigManager
@@ -39,7 +39,6 @@ from faugus.constants import (
 _ = setup_i18n()
 from faugus.utils import convert_runner, format_title, _validate_text
 
-from faugus.utils import run_file
 
 
 class AddGame(Gtk.Dialog):

@@ -1,6 +1,5 @@
 #!/usr/bin/python3
 
-import gettext
 import os
 import re
 import shutil
@@ -12,8 +11,6 @@ from gi.repository import Gtk, Gdk, Pango, GLib # type: ignore
 
 from faugus.constants import (
     VERSION,
-    backup_dir,
-    config_file_dir,
     envar_dir,
     faugus_launcher_dir,
     faugus_notification,
@@ -25,7 +22,7 @@ from faugus.constants import (
     setup_i18n,
     umu_run
 )
-from faugus.language_config import LOCALE_DIR, lang
+from faugus.language_config import LOCALE_DIR
 from faugus.config_manager import *
 
 from faugus.utils import (
