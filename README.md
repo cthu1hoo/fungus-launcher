@@ -63,7 +63,7 @@ Resulting RPM will be written into `~/rpmbuild/RPMS/noarch`.
 
 ### Dependencies:
 ```
-meson ninja pygobject requests pillow vdf psutil imagemagick icoextract libayatana-appindicator bubblewrap
+meson ninja pygobject requests pillow vdf psutil imagemagick icoextract bubblewrap
 ```
 
 # Information

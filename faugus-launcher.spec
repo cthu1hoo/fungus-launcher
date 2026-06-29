@@ -9,7 +9,7 @@ Source0:        https://gitlab.fakecake.org/git/faugus-launcher/-/archive/master
 
 BuildArch:      noarch
 BuildRequires:  meson gtk-update-icon-cache python3-devel
-Requires:       python3 python3-gobject python3-requests python3-icoextract python3-pillow python3-psutil ImageMagick libayatana-appindicator-gtk3 libcanberra-gtk3 vulkan-loader(x86-32) bubblewrap
+Requires:       python3 python3-gobject python3-requests python3-icoextract python3-pillow python3-psutil ImageMagick libcanberra-gtk3 vulkan-loader(x86-32) bubblewrap
 
 %description
 A simple and lightweight app for running Windows games using UMU-Launcher/UMU-Proton.
@@ -18,7 +18,7 @@ A simple and lightweight app for running Windows games using UMU-Launcher/UMU-Pr
 %autosetup -n %{name}-%{version}
 
 %build
-%meson
+%meson -Dpkg_version=%{pkg_version}
 %meson_build
 
 %install
