@@ -921,9 +921,13 @@ class Main(Gtk.ApplicationWindow):
                 break
 
     def on_context_menu_game(self, menu_item):
+        if not self.current_game:
+            return
         subprocess.run(["xdg-open", self.current_game], check=True)
 
     def on_context_menu_prefix(self, menu_item):
+        if not self.current_prefix:
+            return
         subprocess.run(["xdg-open", self.current_prefix], check=True)
 
     def on_context_show_logs(self, menu_item):
@@ -1253,13 +1257,11 @@ class Main(Gtk.ApplicationWindow):
                 temp_banner_path = add_game_dialog.banner_path_temp
                 try:
                     command_magick = shutil.which("magick") or shutil.which("convert")
+                    if not command_magick:
+                        raise FileNotFoundError("Neither 'magick' nor 'convert' found on system")
                     subprocess.run([command_magick, temp_banner_path, "-resize", "230x345!", banner], check=True)
-                except subprocess.CalledProcessError as e:
+                except (subprocess.CalledProcessError, FileNotFoundError) as e:
                     print(f"Error resizing banner: {e}")
-            else:
-                banner = ""
-
-            runner = convert_runner(runner)
             if add_game_dialog.combobox_launcher.get_active() == 1:
                 runner = "Linux-Native"
             if add_game_dialog.combobox_launcher.get_active() == 2:
@@ -1359,12 +1361,12 @@ class Main(Gtk.ApplicationWindow):
                 temp_banner_path = edit_game_dialog.banner_path_temp
                 try:
                     command_magick = shutil.which("magick") or shutil.which("convert")
+                    if not command_magick:
+                        raise FileNotFoundError("Neither 'magick' nor 'convert' found on system")
                     subprocess.run([command_magick, temp_banner_path, "-resize", "230x345!", banner], check=True)
                     game.banner = banner
-                except subprocess.CalledProcessError as e:
+                except (subprocess.CalledProcessError, FileNotFoundError) as e:
                     print(f"Error resizing banner: {e}")
-
-            game.runner = convert_runner(game.runner)
             if edit_game_dialog.combobox_launcher.get_active() == 1:
                 game.runner = "Linux-Native"
             if edit_game_dialog.combobox_launcher.get_active() == 2:
@@ -1527,6 +1529,9 @@ class Main(Gtk.ApplicationWindow):
         return True
 
     def find_pid(self, game):
+        if self.process is None:
+            return False
+
         try:
             psutil.Process(self.process.pid)
         except psutil.NoSuchProcess:

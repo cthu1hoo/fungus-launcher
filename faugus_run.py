@@ -446,7 +446,8 @@ class FaugusRun:
 
     def check_game_output(self, clean_line):
         if "Downloading" in clean_line or "Updating BattlEye..." in clean_line or "Updating Easy Anti-Cheat..." in clean_line or "Updating UMU-Launcher..." in clean_line:
-            self.warning_dialog.show_all()
+            if self.warning_dialog:
+                self.warning_dialog.show_all()
         if "Updating UMU-Launcher..." in clean_line:
             self.label.set_text(_("Updating UMU-Launcher..."))
         if "UMU-Launcher is up to date." in clean_line:
