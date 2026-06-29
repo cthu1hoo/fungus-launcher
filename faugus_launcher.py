@@ -322,9 +322,6 @@ class Main(Gtk.ApplicationWindow):
                 break
 
         if selected_child:
-            hbox = selected_child.get_children()[0]
-            game_label = hbox.get_children()[1]
-            selected_title = game_label.get_text()
             self.on_item_selected(self.flowbox, selected_child)
 
         return True
@@ -1082,8 +1079,6 @@ class Main(Gtk.ApplicationWindow):
         game_label = hbox.get_children()[1]
         title = game_label.get_text()
 
-        current_focus = self.get_focus()
-
         processos = self.load_processes_from_file()
         if title not in processos:
             self.on_button_play_clicked(selected_child)
@@ -1710,7 +1705,7 @@ class Main(Gtk.ApplicationWindow):
 
     def find_pid(self, game):
         try:
-            parent = psutil.Process(self.processo.pid)
+            psutil.Process(self.processo.pid)
         except psutil.NoSuchProcess:
             return False
 
@@ -1788,7 +1783,6 @@ class Main(Gtk.ApplicationWindow):
         selected_children = self.flowbox.get_selected_children()
         selected_child = selected_children[0]
         game = selected_child.game
-        title = game.title
 
         if game:
             processos = self.load_processes_from_file()
