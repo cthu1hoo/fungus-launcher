@@ -1403,7 +1403,7 @@ class Main(Gtk.ApplicationWindow):
         return True
 
     def on_settings_dialog_response(self, dialog, response_id, settings_dialog):
-        from faugus.app import run_file as _run_file  # avoid circular at top level
+        from faugus.utils import run_file as _run_file  # avoid circular at top level
 
         if faugus_backup:
             subprocess.Popen([sys.executable, __file__])

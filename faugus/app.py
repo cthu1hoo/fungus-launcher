@@ -12,7 +12,7 @@ from gi.repository import Gtk, Gio # type: ignore
 from faugus.config_manager import ConfigManager
 from faugus.constants import faugus_run
 from faugus.dark_theme import apply_dark_theme
-from faugus.utils import update_games_and_config
+from faugus.utils import update_games_and_config, run_file
 
 
 class FaugusApp(Gtk.Application):
@@ -41,44 +41,3 @@ class FaugusApp(Gtk.Application):
         self.do_activate()
         for file in files:
             run_file(file.get_path())
-
-
-def run_file(file_path):
-    """Launch a file (e.g. .reg) via faugus_run.
-
-    Called when the user double-clicks a file associated with the launcher.
-    """
-    cfg = ConfigManager()
-
-    default_prefix = cfg.config.get("default-prefix", "").strip('"')
-    disable_hidraw = cfg.config.get("disable-hidraw", "False") == "True"
-    prevent_sleep = cfg.config.get("prevent-sleep", "False") == "True"
-    default_runner = cfg.config.get("default-runner", "").strip('"')
-
-    if file_path.endswith(".reg"):
-        disable_hidraw = False
-        prevent_sleep = False
-
-    file_dir = os.path.dirname(os.path.abspath(file_path))
-    command_parts = []
-
-    if disable_hidraw:
-        command_parts.append("PROTON_DISABLE_HIDRAW=1")
-    if prevent_sleep:
-        command_parts.append("PREVENT_SLEEP=1")
-    command_parts.append(
-        os.path.expanduser(f'WINEPREFIX="{default_prefix}/default"')
-    )
-    command_parts.append("GAMEID=default")
-    if default_runner:
-        command_parts.append(f'PROTONPATH="{default_runner}"')
-    command_parts.append(f'"{faugus_run}"')
-    if file_path.endswith(".reg"):
-        command_parts.append(f'regedit "{file_path}"')
-    else:
-        command_parts.append(f'"{file_path}"')
-
-    command = " ".join(command_parts)
-    subprocess.run([faugus_run, command], cwd=file_dir, check=False)
-
-

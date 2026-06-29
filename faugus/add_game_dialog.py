@@ -39,7 +39,7 @@ from faugus.constants import (
 _ = setup_i18n()
 from faugus.utils import convert_runner, format_title, _validate_text
 
-from faugus.app import run_file
+from faugus.utils import run_file
 
 
 class AddGame(Gtk.Dialog):
