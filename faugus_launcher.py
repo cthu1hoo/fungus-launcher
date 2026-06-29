@@ -2983,7 +2983,7 @@ class Settings(Gtk.Dialog):
     def on_gamedirs_button_press(self, widget, event):
         if event.button == 3:  # right-click
             selection = widget.get_selection()
-            model, treeiter = selection.get_selected()
+            _, treeiter = selection.get_selected()
             if treeiter:
                 self.gamedirs_context_menu.popup_at_pointer(event)
                 return True
@@ -3025,7 +3025,7 @@ class Settings(Gtk.Dialog):
     def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         result = widget.get_path_at_pos(x, y)
         if result is not None:
-            path, column, cell_x, cell_y = result
+            path, *_ = result
             liststore = self.liststore
             try:
                 tree_iter = liststore.get_iter(path)

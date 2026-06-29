@@ -95,9 +95,7 @@ def validate_file(filepath: Path, all_classes: dict[str, set[str]],
     except SyntaxError as exc:
         return [f"{filepath}: syntax error — {exc}"]
 
-    file_classes = {}  # class_name -> set of method names
-    for cls_name, methods in _extract_classes(tree):
-        file_classes[cls_name] = methods
+    file_classes = {cls_name: methods for cls_name, methods in _extract_classes(tree)}
 
     for lineno, widget_attr, signal, handler_method in connect_calls:
         # Check: does the handler method exist on any class in this file?
