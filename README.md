@@ -31,16 +31,31 @@ back to its description (i.e. a simple and lightweight app):
 - Gamescope doesn't work
 - It may not use the system theme in some DEs
 
+### Dependencies:
+```
+meson ninja pygobject requests pillow vdf psutil imagemagick icoextract bubblewrap
+```
+
 ## Build from source
 
 ```sh
-meson setup builddir --prefix=`pwd`/build
-cd builddir
-ninja
-ninja install
-cd ..
+meson setup builddir --prefix=$(pwd)/build
+meson install -C builddir
 
 ./build/bin/faugus-launcher
+```
+
+## Run via Meson development mode
+
+The difference is that any changes in source files will be applied without explicit building step.
+
+```sh
+# this will open a shell
+meson devenv -C builddir
+
+# inside the shell
+python3 ./faugus-launcher
+
 ```
 
 ### Build RPM locally
@@ -61,10 +76,6 @@ rpmbuild -bb faugus-launcher.spec --define "dist $DIST" --define "pkg_version $V
 
 Resulting RPM will be written into `~/rpmbuild/RPMS/noarch`.
 
-### Dependencies:
-```
-meson ninja pygobject requests pillow vdf psutil imagemagick icoextract bubblewrap
-```
 
 # Information
 ### Default prefixes location

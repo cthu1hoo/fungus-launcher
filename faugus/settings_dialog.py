@@ -1377,8 +1377,3 @@ class SettingsDialog(Gtk.Dialog):
             self.liststore.append([line])
 
         self.liststore.append([""])
-
-# Game imported from faugus.game_model (Phase 3)
-# DuplicateDialog and ConfirmationDialog imported from faugus.dialogs (Phase 4)
-
-

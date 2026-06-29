@@ -31,6 +31,8 @@ class FaugusApp(Gtk.Application):
         )
         self.window = None
 
+        update_games_and_config()
+
     def do_startup(self):
         Gtk.Application.do_startup(self)
         os.environ["GTK_USE_PORTAL"] = "1"
