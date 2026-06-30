@@ -162,6 +162,29 @@ def has_proton_installed() -> bool:
     return False
 
 
+def is_executable_in_whitelist(exec_path: str, game_dirs: list[str]) -> bool:
+    """Check whether *exec_path* resides inside one of the whitelisted directories.
+
+    The executable directory (or the file itself) must be a prefix of, or equal
+    to, at least one whitelisted directory.
+
+    Returns ``True`` if *game_dirs* is empty (no whitelist configured) or if the
+    executable path falls within a whitelisted directory.
+    """
+    if not game_dirs:
+        return True  # no whitelist configured — allow everything
+
+    exec_dir = os.path.dirname(os.path.abspath(exec_path))
+
+    for whitelisted in game_dirs:
+        wl_real = os.path.realpath(whitelisted)
+        # Exact match or exec_dir is a subdirectory of the whitelist
+        if exec_dir == wl_real or exec_dir.startswith(wl_real + os.sep):
+            return True
+
+    return False
+
+
 def run_file(file_path):
     """Launch a file (e.g. .reg) via faugus_run.
 

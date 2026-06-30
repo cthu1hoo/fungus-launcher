@@ -9,6 +9,7 @@ __all__ = [
     "Game",
     "Main",
     "PathManager",
+    "SandboxWarningDialog",
     "SettingsDialog",
     "app_dir",
     "backup_dir",
@@ -54,7 +55,7 @@ from faugus.constants import (
     logs_dir,
     running_games,
 )
-from faugus.dialogs import ConfirmationDialog, DuplicateDialog
+from faugus.dialogs import ConfirmationDialog, DuplicateDialog, SandboxWarningDialog
 from faugus.game_model import Game, load_games_json, save_games_json
 from faugus.main_window import Main
 from faugus.path_manager import PathManager

@@ -29,7 +29,8 @@ from faugus.constants import (
     setup_i18n,
 )
 from faugus.path_manager import PathManager
-from faugus.utils import update_games_and_config, has_proton_installed
+from faugus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
+from faugus.dialogs import SandboxWarningDialog
 
 _ = setup_i18n()
 
@@ -172,6 +173,13 @@ class FaugusRun:
             # join by os.pathsep for bwrap script
             if valid_dirs:
                 run_env["GAME_DIRS"] = os.pathsep.join(valid_dirs)
+
+            # Check whether the game executable's directory is within the whitelist
+            exec_path = self._extract_executable_path(cmd)
+            if exec_path and not is_executable_in_whitelist(exec_path, valid_dirs):
+                GLib.idle_add(
+                    self._show_sandbox_warning, exec_path, valid_dirs
+                )
 
         self.process = subprocess.Popen(
             popen_cmd,
@@ -356,6 +364,36 @@ class FaugusRun:
         self.enable_wow64 = cfg.config.get("enable-wow64", "False") == "True"
         self.language = cfg.config.get("language", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
+
+    def _extract_executable_path(self, command: str) -> str | None:
+        """Extract the game executable path from the launch command string.
+
+        The command looks like:
+            ENV=val ENV2=val2 '/path/to/umu-run' '/path/to/game/exe' args...
+
+        We strip environment-variable assignments and return the last
+        path-like token (the game executable).
+        """
+        try:
+            tokens = shlex.split(command, posix=True)
+        except ValueError:
+            return None
+
+        # Filter out environment-variable assignments (KEY=value)
+        positional = [
+            t for t in tokens
+            if "=" not in t.split("/")[0] or t.startswith("/")
+        ]
+
+        # The last positional token should be the game executable
+        if positional:
+            return positional[-1]
+        return None
+
+    def _show_sandbox_warning(self, exec_path: str, valid_dirs: list[str]) -> bool:
+        """Show the sandbox whitelist warning dialog."""
+        SandboxWarningDialog(exec_path, valid_dirs)
+        return False  # do not repeat
 
     def show_warning_dialog(self):
         self.warning_dialog = Gtk.Window(title="Faugus Launcher")
