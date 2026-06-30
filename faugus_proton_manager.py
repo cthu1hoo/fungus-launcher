@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
 import os
+import re
+import threading
 import requests
 import gi # type: ignore
 import tarfile
@@ -10,7 +12,7 @@ import gettext
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk # type: ignore
+from gi.repository import Gtk, GLib # type: ignore
 from faugus.dark_theme import apply_dark_theme
 from faugus.language_config import LOCALE_DIR, lang
 from faugus.path_manager import PathManager
@@ -107,6 +109,10 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_ge.set_hexpand(True)
         self.grid_ge.set_row_spacing(5)
         self.grid_ge.set_column_spacing(10)
+        self._loading_label_ge = Gtk.Label(label=_("Loading..."))
+        self._loading_label_ge.set_halign(Gtk.Align.CENTER)
+        self._loading_label_ge.set_valign(Gtk.Align.CENTER)
+        self.grid_ge.attach(self._loading_label_ge, 0, 0, 2, 1)
         scroll_ge = Gtk.ScrolledWindow()
         scroll_ge.set_size_request(400, 400)
         scroll_ge.set_margin_top(10)
@@ -129,6 +135,10 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_em.set_hexpand(True)
         self.grid_em.set_row_spacing(5)
         self.grid_em.set_column_spacing(10)
+        self._loading_label_em = Gtk.Label(label=_("Loading..."))
+        self._loading_label_em.set_halign(Gtk.Align.CENTER)
+        self._loading_label_em.set_valign(Gtk.Align.CENTER)
+        self.grid_em.attach(self._loading_label_em, 0, 0, 2, 1)
         scroll_em = Gtk.ScrolledWindow()
         scroll_em.set_size_request(400, 400)
         scroll_em.set_margin_top(10)
@@ -147,32 +157,107 @@ class ProtonDownloader(Gtk.Dialog):
         self.notebook.append_page(scroll_em, tab_box_em)
 
         self.load_config()
-        self.get_releases()
         self.show_all()
         self.progress_bar.set_visible(False)
         self.progress_label.set_visible(False)
+
+        # Fetch releases in a background thread to avoid blocking the UI.
+        threading.Thread(target=self._fetch_releases_async, daemon=True).start()
 
     def load_config(self):
         cfg = ConfigManager()
         self.language = cfg.config.get('language', '')
 
+    def _fetch_releases_async(self):
+        """Fetch releases from GitHub in a background thread, then update the UI."""
+        print("[ProtonManager] Starting async fetch...")
+        try:
+            ge_releases = self._fetch_releases_from_url(
+                "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
+            )
+            em_releases = self._fetch_releases_from_url(
+                "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
+            )
+            print(f"[ProtonManager] GE-Proton: {len(ge_releases)}, Proton-EM: {len(em_releases)}")
+
+            # Schedule UI updates on the main thread.
+            result = GLib.idle_add(self._render_releases, ge_releases, em_releases)
+            print(f"[ProtonManager] GLib.idle_add returned: {result}")
+        except Exception as e:
+            print(f"[ProtonManager] Exception in fetch thread: {e}")
+            import traceback
+            traceback.print_exc()
+            GLib.idle_add(self._render_error, str(e))
+
+    def _render_releases(self, ge_releases, em_releases):
+        """Populate the grids with release buttons (called on the main thread)."""
+        print(f"[ProtonManager] _render_releases called: GE={len(ge_releases)}, EM={len(em_releases)}")
+        print(f"[ProtonManager] Grids: grid_ge children={len(self.grid_ge.get_children())}, grid_em children={len(self.grid_em.get_children())}")
+
+        # Remove loading labels.
+        if self._loading_label_ge.get_parent():
+            print("[ProtonManager] Removing GE loading label")
+            self.grid_ge.remove(self._loading_label_ge)
+        if self._loading_label_em.get_parent():
+            print("[ProtonManager] Removing EM loading label")
+            self.grid_em.remove(self._loading_label_em)
+
+        if not ge_releases and not em_releases:
+            print("[ProtonManager] No releases to show")
+            self._show_no_releases()
+            return False
+
+        for release in ge_releases:
+            print(f"[ProtonManager] Adding GE release: {release['tag_name']}")
+            self.add_release_to_grid(release, self.grid_ge)
+        for release in em_releases:
+            print(f"[ProtonManager] Adding EM release: {release['tag_name']}")
+            self.add_release_to_grid(release, self.grid_em)
+
+        print(f"[ProtonManager] After render: grid_ge children={len(self.grid_ge.get_children())}, grid_em children={len(self.grid_em.get_children())}")
+        return False  # do not repeat
+
+    def _render_error(self, error_msg):
+        """Show an error label in both grids (called on the main thread)."""
+        for grid, label in [(self.grid_ge, self._loading_label_ge),
+                            (self.grid_em, self._loading_label_em)]:
+            if label.get_parent():
+                grid.remove(label)
+            err_label = Gtk.Label(label=_(f"Error: {error_msg}"))
+            err_label.set_halign(Gtk.Align.CENTER)
+            err_label.set_valign(Gtk.Align.CENTER)
+            grid.attach(err_label, 0, 0, 2, 1)
+            err_label.show()
+        return False  # do not repeat
+
+    def _show_no_releases(self):
+        """Show a 'no releases found' message when filtering yields nothing."""
+        no_release_msg = Gtk.Label(label=_("No releases found."))
+        no_release_msg.set_halign(Gtk.Align.CENTER)
+        no_release_msg.set_valign(Gtk.Align.CENTER)
+        self.grid_ge.attach(no_release_msg, 0, 0, 2, 1)
+        self.grid_em.attach(no_release_msg, 0, 0, 2, 1)
+        no_release_msg.show()
+
     def get_releases(self):
-        self.fetch_releases_from_url(
+        """Synchronous version kept for backwards compatibility."""
+        self._fetch_releases_from_url(
             "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
-            self.grid_ge
         )
-        self.fetch_releases_from_url(
+        self._fetch_releases_from_url(
             "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
-            self.grid_em
         )
 
-    def fetch_releases_from_url(self, url, grid):
+    def _fetch_releases_from_url(self, url):
+        """Fetch and filter releases from a GitHub API URL. Returns a list of release dicts."""
         page = 1
         releases = []
         seen_tags = set()
 
         while True:
-            response = requests.get(url, params={"page": page, "per_page": 100})
+            response = requests.get(
+                url, params={"page": page, "per_page": 100}, timeout=15,
+            )
             if response.status_code == 200:
                 page_releases = response.json()
                 if not page_releases:
@@ -182,6 +267,9 @@ class ProtonDownloader(Gtk.Dialog):
             else:
                 break
 
+        print(f"[ProtonManager] Fetched {len(releases)} raw releases from {url}")
+
+        filtered = []
         for release in releases:
             tag_name = release["tag_name"]
             if tag_name in seen_tags:
@@ -190,17 +278,27 @@ class ProtonDownloader(Gtk.Dialog):
 
             if "GloriousEggroll" in url:
                 if not tag_name.startswith("GE-Proton"):
+                    print(f"[ProtonManager] Skipping {tag_name}: doesn't start with GE-Proton")
                     continue
                 try:
-                    version_str = tag_name.replace("GE-Proton", "")
-                    major, minor = map(int, version_str.split("-"))
-                    if (major, minor) < (9, 1):
+                    # Two formats: "GE-Proton-9.11-1" or "GE-Proton11-1"
+                    # Extract the first two numbers after "GE-Proton"
+                    after = tag_name[len("GE-Proton"):]
+                    nums = re.findall(r"\d+", after)
+                    if len(nums) < 2:
+                        print(f"[ProtonManager] Skipping {tag_name}: cannot parse version")
                         continue
-                except Exception:
+                    major, minor = int(nums[0]), int(nums[1])
+                    if (major, minor) < (9, 1):
+                        print(f"[ProtonManager] Skipping {tag_name}: version ({major}.{minor}) < 9.1")
+                        continue
+                except Exception as exc:
+                    print(f"[ProtonManager] Skipping {tag_name}: version parse error: {exc}")
                     continue
 
             elif "Etaash-mathamsetty" in url:
                 if not tag_name.startswith("EM-"):
+                    print(f"[ProtonManager] Skipping {tag_name}: doesn't start with EM-")
                     continue
 
             assets = release.get("assets", [])
@@ -209,20 +307,28 @@ class ProtonDownloader(Gtk.Dialog):
                 for asset in assets
             )
             if not has_valid_asset:
+                print(f"[ProtonManager] Skipping {tag_name}: no tar.gz/tar.xz asset")
                 continue
 
-            self.add_release_to_grid(release, grid)
+            filtered.append(release)
+
+        print(f"[ProtonManager] Filtered down to {len(filtered)} releases")
+        return filtered
 
     def add_release_to_grid(self, release, grid):
         tag_name = release["tag_name"]
         display_tag_name = f"proton-{tag_name}" if tag_name.startswith("EM-") else tag_name
 
+        print(f"[ProtonManager] add_release_to_grid: tag={tag_name}, display={display_tag_name}, grid_children={len(grid.get_children())}")
+
         row_index = len(grid.get_children()) // 2
+        print(f"[ProtonManager]   row_index={row_index}")
 
         label = Gtk.Label(label=display_tag_name, xalign=0)
         label.set_halign(Gtk.Align.START)
         label.set_hexpand(True)
         grid.attach(label, 0, row_index, 1, 1)
+        label.show()
 
         version_path = self.get_installed_path(display_tag_name)
         is_installed = os.path.exists(version_path)
@@ -231,6 +337,7 @@ class ProtonDownloader(Gtk.Dialog):
         button.connect("clicked", self.on_button_clicked, release)
         button.set_size_request(120, -1)
         grid.attach(button, 1, row_index, 1, 1)
+        button.show()
 
     def get_installed_path(self, tag_name):
         tag_lower = tag_name.lower()
