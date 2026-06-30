@@ -22,6 +22,7 @@ py.install_sources(
   'main_window.py',
   'path_manager.py',
   'process_manager.py',
+  'run_manager.py',
   'settings_dialog.py',
   'utils.py',
   subdir: 'faugus',
