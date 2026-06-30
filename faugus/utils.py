@@ -7,6 +7,8 @@ import subprocess
 import unicodedata
 from pathlib import Path
 
+from gi.repository import Pango  # type: ignore
+
 from faugus.config_manager import ConfigManager
 
 from faugus.constants import (
@@ -147,6 +149,45 @@ def update_games_and_config():
 
     if changed:
         config_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+def populate_combobox_with_runners(combobox):
+    """Populate a GTK ComboBoxText with available Proton/compatibility tool runners.
+
+    Scans ``<share_dir>/Steam/compatibilitytools.d/`` for directories,
+    sorts them by natural version ordering (newest first), and sets the
+    first item as active.  The cell renderer is configured for ellipsiation.
+    """
+    from faugus.constants import share_dir
+
+    runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
+    versions = []
+
+    try:
+        if os.path.exists(runner_path):
+            for entry in os.listdir(runner_path):
+                entry_path = os.path.join(runner_path, entry)
+                if os.path.isdir(entry_path) and entry != "LegacyRuntime":
+                    versions.append(entry)
+
+            def version_key(v):
+                parts = re.split(r'(\d+)', v)
+                return [int(p) if p.isdigit() else p for p in parts]
+
+            versions.sort(key=version_key, reverse=True)
+
+            for version in versions:
+                combobox.append_text(version)
+
+    except Exception as e:
+        print(f"Error accessing the directory: {e}")
+
+    if versions:
+        combobox.set_active(0)
+
+    cell_renderer = combobox.get_cells()[0]
+    cell_renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
+    cell_renderer.set_property("max-width-chars", 20)
+
 
 def has_proton_installed() -> bool:
     """Check whether any proton/compatibility tool directories exist on disk."""

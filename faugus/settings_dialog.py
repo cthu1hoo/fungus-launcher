@@ -1,13 +1,12 @@
 #!/usr/bin/python3
 
 import os
-import re
 import shutil
 import subprocess
 import sys
 import threading
 
-from gi.repository import Gtk, Gdk, Pango, GLib # type: ignore
+from gi.repository import Gtk, Gdk, GLib # type: ignore
 
 from faugus.constants import (
     VERSION,
@@ -18,7 +17,6 @@ from faugus.constants import (
     faugus_proton_manager,
     faugus_run,
     logs_dir,
-    share_dir,
     setup_i18n,
     umu_run
 )
@@ -161,20 +159,9 @@ class SettingsDialog(Gtk.Dialog):
         self.label_language.set_halign(Gtk.Align.START)
         self.combobox_language = Gtk.ComboBoxText()
 
-        # Widgets for Interface mode
-        self.label_interface = Gtk.Label(label=_("Interface Mode"))
-        self.label_interface.set_halign(Gtk.Align.START)
-        self.combobox_interface = Gtk.ComboBoxText()
-        self.combobox_interface.connect("changed", self.on_combobox_interface_changed)
-        self.combobox_interface.append_text("List")
-        self.combobox_interface.append_text("Blocks")
-        self.combobox_interface.append_text("Banners")
-
         # Create checkbox for 'Start maximized' option
         self.checkbox_start_maximized = Gtk.CheckButton(label=_("Start maximized"))
         self.checkbox_start_maximized.set_active(False)
-
-
 
         self.checkbox_show_labels = Gtk.CheckButton(label=_("Show labels"))
         self.checkbox_show_labels.set_active(False)
@@ -489,13 +476,6 @@ class SettingsDialog(Gtk.Dialog):
         grid_backup.set_margin_top(10)
         grid_backup.set_margin_bottom(10)
 
-        self.grid_big_interface = Gtk.Grid()
-        self.grid_big_interface.set_row_spacing(10)
-        self.grid_big_interface.set_column_spacing(10)
-        self.grid_big_interface.set_margin_start(10)
-        self.grid_big_interface.set_margin_end(10)
-        self.grid_big_interface.set_margin_bottom(10)
-
         grid_language.attach(self.label_language, 0, 0, 1, 1)
         grid_language.attach(self.combobox_language, 0, 1, 1, 1)
         self.combobox_language.set_hexpand(True)
@@ -538,20 +518,12 @@ class SettingsDialog(Gtk.Dialog):
         grid_miscellaneous.attach(self.checkbox_enable_hdr, 0, 10, 1, 1)
         grid_miscellaneous.attach(self.checkbox_enable_wow64, 0, 11, 1, 1)
 
-        grid_interface_mode.attach(self.label_interface, 0, 0, 1, 1)
-        grid_interface_mode.attach(self.combobox_interface, 0, 1, 1, 1)
-        self.combobox_interface.set_hexpand(True)
-
         grid_envar.attach(self.label_envar, 0, 0, 1, 1)
         grid_envar.attach(scrolled_window, 0, 1, 1, 1)
         scrolled_window.set_hexpand(True)
 
         grid_backup.attach(button_backup, 0, 1, 1, 1)
         grid_backup.attach(button_restore, 1, 1, 1, 1)
-
-        self.grid_big_interface.attach(self.checkbox_start_maximized, 0, 0, 1, 1)
-        self.grid_big_interface.attach(self.checkbox_show_labels, 0, 2, 1, 1)
-        self.grid_big_interface.attach(self.checkbox_smaller_banners, 0, 3, 1, 1)
 
         box_left.pack_start(grid_prefix, False, False, 0)
         box_left.pack_start(self.grid_game_dirs, False, False, 0)
@@ -565,8 +537,6 @@ class SettingsDialog(Gtk.Dialog):
         box_mid.pack_start(grid_logs, False, False, 0)
 
         box_right.pack_start(grid_envar, False, False, 0)
-        box_right.pack_start(grid_interface_mode, False, False, 0)
-        box_right.pack_start(self.grid_big_interface, False, False, 0)
         box_right.pack_end(grid_backup, False, False, 0)
         box_right.pack_end(self.label_settings, False, False, 0)
 
@@ -595,7 +565,6 @@ class SettingsDialog(Gtk.Dialog):
         self.load_config()
 
         self.show_all()
-        self.on_combobox_interface_changed(self.combobox_interface)
 
         self.track_modifications(self.box)
 
@@ -734,21 +703,6 @@ class SettingsDialog(Gtk.Dialog):
             tooltip.set_text(widget.get_tooltip_text())
         return True
 
-
-
-    def on_combobox_interface_changed(self, combobox):
-        active_index = combobox.get_active()
-        if active_index == 0:
-            self.grid_big_interface.set_visible(False)
-        if active_index == 1:
-            self.grid_big_interface.set_visible(True)
-            self.checkbox_show_labels.set_visible(False)
-            self.checkbox_smaller_banners.set_visible(False)
-        if active_index == 2:
-            self.grid_big_interface.set_visible(True)
-            self.checkbox_show_labels.set_visible(True)
-            self.checkbox_smaller_banners.set_visible(True)
-
     def on_checkbox_wayland_driver_toggled(self, widget):
         if not widget.get_active():
             self.checkbox_enable_hdr.set_active(False)
@@ -757,39 +711,8 @@ class SettingsDialog(Gtk.Dialog):
             self.checkbox_enable_hdr.set_sensitive(True)
 
     def populate_combobox_with_runners(self):
-        runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
-        versions = []
-
-        try:
-            if os.path.exists(runner_path):
-                for entry in os.listdir(runner_path):
-                    entry_path = os.path.join(runner_path, entry)
-                    # Skip non-directories and known system folders
-                    if (
-                        os.path.isdir(entry_path)
-                        and entry != "LegacyRuntime"
-                    ):
-                        versions.append(entry)
-
-                def version_key(v):
-                    parts = re.split(r'(\d+)', v)
-                    return [int(p) if p.isdigit() else p for p in parts]
-
-                versions.sort(key=version_key, reverse=True)
-
-                for version in versions:
-                    self.combobox_runner.append_text(version)
-
-        except Exception as e:
-            print(f"Error accessing the directory: {e}")
-
-        # Set first item active (newest version), or none if empty
-        if versions:
-            self.combobox_runner.set_active(0)
-
-        cell_renderer = self.combobox_runner.get_cells()[0]
-        cell_renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
-        cell_renderer.set_property("max-width-chars", 20)
+        from faugus.utils import populate_combobox_with_runners as _pop
+        _pop(self.combobox_runner)
 
     def on_entry_changed(self, widget, entry):
         if entry.get_text():
@@ -1278,7 +1201,6 @@ class SettingsDialog(Gtk.Dialog):
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        self.interface_mode = cfg.config.get('interface-mode', '').strip('"')
         show_labels = cfg.config.get('show-labels', 'False') == 'True'
         smaller_banners = cfg.config.get('smaller-banners', 'False') == 'True'
         enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
@@ -1315,15 +1237,6 @@ class SettingsDialog(Gtk.Dialog):
         self.checkbox_wayland_driver.set_active(wayland_driver)
         self.checkbox_enable_hdr.set_active(enable_hdr)
         self.checkbox_enable_wow64.set_active(enable_wow64)
-
-        model_interface = self.combobox_interface.get_model()
-        index_interface = 0
-        for i, row in enumerate(model_interface):
-            if row[0] == self.interface_mode:
-                index_interface = i
-                break
-
-        self.combobox_interface.set_active(index_interface)
 
         model_language = self.combobox_language.get_model()
         index_language = 0

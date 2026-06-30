@@ -18,7 +18,7 @@ A simple and lightweight app for running Windows games using UMU-Launcher/UMU-Pr
 %autosetup -n %{name}-%{version}
 
 %build
-%meson -Dpkg_version=%{pkg_version}
+%meson -Dpkg_version=%{pkg_version} -Drelease=%{ci_pipeline_iid}.%{ci_commit_short_sha}%{?dist}
 %meson_build
 
 %install
