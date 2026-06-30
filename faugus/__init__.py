@@ -4,7 +4,6 @@ __all__ = [
     "VERSION",
     "ConfigManager",
     "ConfirmationDialog",
-    "DuplicateDialog",
     "FaugusApp",
     "Game",
     "Main",
@@ -13,11 +12,9 @@ __all__ = [
     "SettingsDialog",
     "app_dir",
     "backup_dir",
-    "banners_dir",
     "config_file_dir",
     "desktop_dir",
     "envar_dir",
-    "faugus_banner",
     "faugus_launcher_dir",
     "faugus_notification",
     "faugus_png",
@@ -41,11 +38,9 @@ from faugus.constants import (
     VERSION,
     app_dir,
     backup_dir,
-    banners_dir,
     config_file_dir,
     desktop_dir,
     envar_dir,
-    faugus_banner,
     faugus_launcher_dir,
     faugus_notification,
     faugus_png,
@@ -55,7 +50,7 @@ from faugus.constants import (
     logs_dir,
     running_games,
 )
-from faugus.dialogs import ConfirmationDialog, DuplicateDialog, SandboxWarningDialog
+from faugus.dialogs import ConfirmationDialog, SandboxWarningDialog
 from faugus.game_model import Game, load_games_json, save_games_json
 from faugus.main_window import Main
 from faugus.path_manager import PathManager

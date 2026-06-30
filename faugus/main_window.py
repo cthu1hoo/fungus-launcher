@@ -34,7 +34,7 @@ from faugus.constants import (
     setup_i18n,
     VERSION,
 )
-from faugus.dialogs import DuplicateDialog, ConfirmationDialog
+from faugus.dialogs import ConfirmationDialog
 from faugus.game_model import (
     Game,
     backup_games_file,
@@ -114,10 +114,6 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_delete.connect("activate", self.on_context_menu_delete)
         self.context_menu.append(self.menu_item_delete)
 
-        self.menu_item_duplicate = Gtk.MenuItem(label=_("Duplicate"))
-        self.menu_item_duplicate.connect("activate", self.on_context_menu_duplicate)
-        self.context_menu.append(self.menu_item_duplicate)
-
         self.menu_item_hide = Gtk.MenuItem(label=_("Hide"))
         self.menu_item_hide.connect("activate", self.on_context_menu_hide)
         self.context_menu.append(self.menu_item_hide)
@@ -140,19 +136,7 @@ class Main(Gtk.ApplicationWindow):
 
         self.context_menu.show_all()
 
-        if self.interface_mode == "List":
-            self.small_interface()
-        elif self.interface_mode == "Blocks":
-            if self.start_maximized:
-                self.maximize()
-            self.big_interface()
-        elif self.interface_mode == "Banners":
-            if self.start_maximized:
-                self.maximize()
-            self.big_interface()
-        else:
-            self.interface_mode = "List"
-            self.small_interface()
+        self.small_interface()
 
         GLib.timeout_add_seconds(1, self.check_running_processes)
 
@@ -171,7 +155,6 @@ class Main(Gtk.ApplicationWindow):
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         self.close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        self.interface_mode = cfg.config.get('interface-mode', '').strip('"')
         self.show_labels = cfg.config.get('show-labels', 'False') == 'True'
         self.smaller_banners = cfg.config.get('smaller-banners', 'False') == 'True'
         self.enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
@@ -187,7 +170,6 @@ class Main(Gtk.ApplicationWindow):
     def small_interface(self):
         self.set_default_size(-1, 610)
         self.set_resizable(False)
-        self.big_interface_active = False
 
         # Create main box and its components
         self.box_main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -286,138 +268,6 @@ class Main(Gtk.ApplicationWindow):
         self.box_bottom.pack_end(button_kill, False, False, 0)
 
         # Pack top and bottom boxes into the main box
-        self.box_main.pack_start(self.box_top, True, True, 0)
-        self.box_main.pack_end(self.box_bottom, False, True, 0)
-        self.add(self.box_main)
-
-        self.menu_item_edit.set_sensitive(False)
-        self.menu_item_delete.set_sensitive(False)
-        self.menu_item_play.set_sensitive(False)
-        self.button_play.set_sensitive(False)
-
-        self.select_first_child()
-
-        self.flowbox.connect("button-press-event", self.on_item_right_click)
-        self.connect("key-press-event", self.on_key_press_event)
-        self.show_all()
-
-    def big_interface(self):
-        self.set_default_size(1280, 720)
-        self.set_resizable(True)
-        self.big_interface_active = True
-
-        # Create main box and its components
-        self.box_main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.box_top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        self.box_bottom = Gtk.Box()
-
-        # Create buttons for adding, editing, and deleting games
-        self.button_add = Gtk.Button()
-        self.button_add.connect("clicked", self.on_button_add_clicked)
-        self.button_add.set_can_focus(False)
-        self.button_add.set_size_request(50, 50)
-        self.button_add.set_image(Gtk.Image.new_from_icon_name("faugus-add-symbolic", Gtk.IconSize.BUTTON))
-        self.button_add.set_margin_top(10)
-        self.button_add.set_margin_start(10)
-        self.button_add.set_margin_bottom(10)
-
-        # Create button for killing processes
-        button_kill = Gtk.Button()
-        button_kill.connect("clicked", self.on_button_kill_clicked)
-        button_kill.set_can_focus(False)
-        button_kill.set_tooltip_text(_("Force close all running games"))
-        button_kill.set_size_request(50, 50)
-        button_kill.set_image(Gtk.Image.new_from_icon_name("faugus-kill-symbolic", Gtk.IconSize.BUTTON))
-        button_kill.set_margin_top(10)
-        button_kill.set_margin_bottom(10)
-
-        # Create button for settings
-        button_settings = Gtk.Button()
-        button_settings.connect("clicked", self.on_button_settings_clicked)
-        button_settings.set_can_focus(False)
-        button_settings.set_size_request(50, 50)
-        button_settings.set_image(Gtk.Image.new_from_icon_name("faugus-settings-symbolic", Gtk.IconSize.BUTTON))
-        button_settings.set_margin_top(10)
-        button_settings.set_margin_start(10)
-        button_settings.set_margin_bottom(10)
-
-        # Create button for launching games
-        self.button_play = Gtk.Button()
-        self.button_play.connect("clicked", self.on_button_play_clicked)
-        self.button_play.set_can_focus(False)
-        self.button_play.set_size_request(50, 50)
-        self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
-        self.button_play.set_margin_top(10)
-        self.button_play.set_margin_start(10)
-        self.button_play.set_margin_end(10)
-        self.button_play.set_margin_bottom(10)
-
-        self.entry_search = Gtk.Entry()
-        self.entry_search.set_placeholder_text(_("Search..."))
-        self.entry_search.connect("changed", self.on_search_changed)
-
-        self.entry_search.set_size_request(170, 50)
-        self.entry_search.set_margin_top(10)
-        self.entry_search.set_margin_start(10)
-        self.entry_search.set_margin_bottom(10)
-        self.entry_search.set_margin_end(10)
-
-        self.grid_left = Gtk.Grid()
-        self.grid_left.set_hexpand(True)
-        self.grid_left.set_halign(Gtk.Align.END)
-
-        self.grid_left.add(self.button_add)
-        self.grid_left.add(button_settings)
-
-        grid_middle = Gtk.Grid()
-        grid_middle.add(self.entry_search)
-
-        grid_right = Gtk.Grid()
-        grid_right.set_hexpand(True)
-        grid_right.set_halign(Gtk.Align.START)
-
-        grid_right.add(button_kill)
-        grid_right.add(self.button_play)
-
-        # Create scrolled window for game list
-        scroll_box = Gtk.ScrolledWindow()
-        scroll_box.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll_box.set_margin_top(10)
-        scroll_box.set_margin_end(10)
-        scroll_box.set_margin_start(10)
-        scroll_box.set_margin_bottom(10)
-
-        self.flowbox = Gtk.FlowBox()
-        self.flowbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        self.flowbox.set_halign(Gtk.Align.CENTER)
-        self.flowbox.set_valign(Gtk.Align.CENTER)
-        self.flowbox.set_min_children_per_line(2)
-        self.flowbox.set_max_children_per_line(20)
-        self.flowbox.connect('child-activated', self.on_item_selected)
-        self.flowbox.connect('button-release-event', self.on_item_release_event)
-
-        def sort_games(child1, child2, _):
-            g1 = child1.game
-            g2 = child2.game
-
-            if g1.favorite and not g2.favorite:
-                return -1
-            if not g1.favorite and g2.favorite:
-                return 1
-
-            return (g1.title > g2.title) - (g1.title < g2.title)
-
-        self.flowbox.set_sort_func(sort_games, None)
-
-        scroll_box.add(self.flowbox)
-        self.load_games()
-
-        self.box_top.pack_start(scroll_box, True, True, 0)
-
-        self.box_bottom.pack_start(self.grid_left, True, True, 0)
-        self.box_bottom.pack_start(grid_middle, False, False, 0)
-        self.box_bottom.pack_start(grid_right, True, True, 0)
-
         self.box_main.pack_start(self.box_top, True, True, 0)
         self.box_main.pack_end(self.box_bottom, False, True, 0)
         self.add(self.box_main)
@@ -553,7 +403,6 @@ class Main(Gtk.ApplicationWindow):
                     self.menu_item_favorite.get_child().set_text(_("Add to favorites"))
 
                 # All games use Proton variants now — always show game-related menu items
-                self.menu_item_duplicate.set_visible(True)
                 self.menu_item_game.set_visible(True)
                 self.menu_item_prefix.set_visible(True)
 
@@ -599,15 +448,7 @@ class Main(Gtk.ApplicationWindow):
             self.add_item_list(game)
 
     def add_item_list(self, game):
-        if self.interface_mode == "List":
-            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        elif self.interface_mode == "Blocks":
-            hbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            hbox.set_size_request(200, -1)
-        elif self.interface_mode == "Banners":
-            hbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        else:
-            hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
 
         if game.favorite:
             hbox.get_style_context().add_class("hbox-favorite")
@@ -617,11 +458,6 @@ class Main(Gtk.ApplicationWindow):
         game_icon = f'{icons_dir}/{game.gameid}.ico'
         game_label = Gtk.Label.new(game.title)
 
-        if self.interface_mode in ("Blocks", "Banners"):
-            game_label.set_line_wrap(True)
-            game_label.set_max_width_chars(1)
-            game_label.set_justify(Gtk.Justification.CENTER)
-
         if not os.path.isfile(game_icon):
             game_icon = faugus_png
 
@@ -629,87 +465,27 @@ class Main(Gtk.ApplicationWindow):
 
         pixbuf = GdkPixbuf.Pixbuf.new_from_file(game_icon)
 
-        if self.interface_mode == "List":
-            scaled_pixbuf = pixbuf.scale_simple(40, 40, GdkPixbuf.InterpType.BILINEAR)
-            image = Gtk.Image.new_from_file(game_icon)
-            image.set_from_pixbuf(scaled_pixbuf)
+        scaled_pixbuf = pixbuf.scale_simple(40, 40, GdkPixbuf.InterpType.BILINEAR)
+        image = Gtk.Image.new_from_file(game_icon)
+        image.set_from_pixbuf(scaled_pixbuf)
 
-            image.set_margin_start(10)
-            image.set_margin_end(10)
-            image.set_margin_top(10)
-            image.set_margin_bottom(10)
+        image.set_margin_start(10)
+        image.set_margin_end(10)
+        image.set_margin_top(10)
+        image.set_margin_bottom(10)
 
-            game_label.set_margin_start(10)
-            game_label.set_margin_end(10)
-            game_label.set_margin_top(10)
-            game_label.set_margin_bottom(10)
+        game_label.set_margin_start(10)
+        game_label.set_margin_end(10)
+        game_label.set_margin_top(10)
+        game_label.set_margin_bottom(10)
 
-            hbox.pack_start(image, False, False, 0)
-            hbox.pack_start(game_label, False, False, 0)
+        hbox.pack_start(image, False, False, 0)
+        hbox.pack_start(game_label, False, False, 0)
 
-            self.flowbox_child.set_size_request(300, -1)
-            self.flowbox.set_homogeneous(True)
-            self.flowbox_child.set_valign(Gtk.Align.START)
-            self.flowbox_child.set_halign(Gtk.Align.FILL)
-
-        if self.interface_mode == "Blocks":
-            self.flowbox_child.set_hexpand(True)
-            self.flowbox_child.set_vexpand(True)
-
-            scaled_pixbuf = pixbuf.scale_simple(100, 100, GdkPixbuf.InterpType.BILINEAR)
-            image = Gtk.Image.new_from_file(game_icon)
-            image.set_from_pixbuf(scaled_pixbuf)
-
-            image.set_margin_top(10)
-            game_label.set_margin_top(10)
-            game_label.set_margin_start(10)
-            game_label.set_margin_end(10)
-            game_label.set_margin_bottom(10)
-
-            hbox.pack_start(image, False, False, 0)
-            hbox.pack_start(game_label, True, False, 0)
-
-            self.flowbox_child.set_valign(Gtk.Align.FILL)
-            self.flowbox_child.set_halign(Gtk.Align.FILL)
-
-        if self.interface_mode == "Banners":
-            self.flowbox_child.set_hexpand(True)
-            self.flowbox_child.set_vexpand(True)
-
-            image2 = Gtk.Image()
-            game_label.set_size_request(-1, 50)
-            game_label.set_margin_start(10)
-            game_label.set_margin_end(10)
-
-            self.flowbox_child.set_margin_start(10)
-            self.flowbox_child.set_margin_end(10)
-            self.flowbox_child.set_margin_top(10)
-            self.flowbox_child.set_margin_bottom(10)
-
-            self.flowbox_child.set_valign(Gtk.Align.FILL)
-            self.flowbox_child.set_halign(Gtk.Align.FILL)
-
-            if game.banner == "" or not os.path.isfile(game.banner):
-                if self.smaller_banners:
-                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                        faugus_banner, 180, 270, False)
-                else:
-                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                        faugus_banner, 230, 345, False)
-            else:
-                if self.smaller_banners:
-                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                        game.banner, 180, 270, False)
-                else:
-                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
-                        game.banner, 230, 345, False)
-
-            image2.set_from_pixbuf(pixbuf)
-            hbox.pack_start(image2, False, False, 0)
-            hbox.pack_start(game_label, True, False, 0)
-
-            if not self.show_labels:
-                game_label.set_no_show_all(True)
+        self.flowbox_child.set_size_request(300, -1)
+        self.flowbox.set_homogeneous(True)
+        self.flowbox_child.set_valign(Gtk.Align.START)
+        self.flowbox_child.set_halign(Gtk.Align.FILL)
 
         self.flowbox_child.add(hbox)
         self.flowbox_child.game = game
@@ -843,10 +619,6 @@ class Main(Gtk.ApplicationWindow):
         selected_item = self.flowbox.get_selected_children()[0]
         self.on_button_delete_clicked(selected_item)
 
-    def on_context_menu_duplicate(self, menu_item):
-        selected_item = self.flowbox.get_selected_children()[0]
-        self.on_duplicate_clicked(selected_item)
-
     def on_context_menu_hide(self, menu_item):
         selected = self.flowbox.get_selected_children()
         if not selected:
@@ -934,7 +706,7 @@ class Main(Gtk.ApplicationWindow):
     def on_button_add_clicked(self, widget):
         file_path = ""
         from faugus.add_game_dialog import AddGame
-        add_game_dialog = AddGame(self, self.game_running, file_path, self.interface_mode)
+        add_game_dialog = AddGame(self, self.game_running, file_path)
         add_game_dialog.connect("response", self.on_dialog_response, add_game_dialog)
         add_game_dialog.show()
 
@@ -952,7 +724,7 @@ class Main(Gtk.ApplicationWindow):
                 self.game_running = True
             else:
                 self.game_running = False
-            edit_game_dialog = AddGame(self, self.game_running, file_path, self.interface_mode)
+            edit_game_dialog = AddGame(self, self.game_running, file_path)
             edit_game_dialog.connect("response", self.on_edit_dialog_response, edit_game_dialog, game)
 
             model_runner = edit_game_dialog.combobox_runner.get_model()
@@ -975,13 +747,6 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.set_title(_("Edit %s") % game.title)
             edit_game_dialog.entry_protonfix.set_text(game.protonfix)
             edit_game_dialog.grid_launcher.set_visible(False)
-
-            if not os.path.isfile(game.banner):
-                game.banner = faugus_banner
-            shutil.copyfile(game.banner, edit_game_dialog.banner_path_temp)
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(game.banner, 260, 390, True)
-            edit_game_dialog.image_banner.set_from_pixbuf(pixbuf)
-            edit_game_dialog.image_banner2.set_from_pixbuf(pixbuf)
 
             if game.disable_hidraw:
                 edit_game_dialog.checkbox_disable_hidraw.set_active(True)
@@ -1227,24 +992,12 @@ class Main(Gtk.ApplicationWindow):
 
             title_formatted = format_title(title)
 
-            banner = ""
-            if self.interface_mode == "Banners":
-                banner = os.path.join(banners_dir, f"{title_formatted}.png")
-                temp_banner_path = add_game_dialog.banner_path_temp
-                try:
-                    command_magick = shutil.which("magick") or shutil.which("convert")
-                    if not command_magick:
-                        raise FileNotFoundError("Neither 'magick' nor 'convert' found on system")
-                    subprocess.run([command_magick, temp_banner_path, "-resize", "230x345!", banner], check=True)
-                except (subprocess.CalledProcessError, FileNotFoundError) as e:
-                    print(f"Error resizing banner: {e}")
-
             # All games use Proton variants now — always apply hidraw setting when a runner is selected
             disable_hidraw = add_game_dialog.checkbox_disable_hidraw.get_active()
 
             game = Game(
                 title_formatted, title, path, prefix, launch_arguments,
-                game_arguments, disable_hidraw, protonfix, runner, banner,
+                game_arguments, disable_hidraw, protonfix, runner,
                 playtime, hidden, favorite,
             )
 
@@ -1264,7 +1017,6 @@ class Main(Gtk.ApplicationWindow):
                 "disable_hidraw": disable_hidraw,
                 "protonfix": protonfix,
                 "runner": runner,
-                "banner": banner,
                 "playtime": playtime,
                 "hidden": hidden,
                 "favorite": favorite,
@@ -1322,19 +1074,6 @@ class Main(Gtk.ApplicationWindow):
 
             title_formatted = format_title(game.title)
 
-            banner = ""
-            if self.interface_mode == "Banners":
-                banner = os.path.join(banners_dir, f"{title_formatted}.png")
-                temp_banner_path = edit_game_dialog.banner_path_temp
-                try:
-                    command_magick = shutil.which("magick") or shutil.which("convert")
-                    if not command_magick:
-                        raise FileNotFoundError("Neither 'magick' nor 'convert' found on system")
-                    subprocess.run([command_magick, temp_banner_path, "-resize", "230x345!", banner], check=True)
-                    game.banner = banner
-                except (subprocess.CalledProcessError, FileNotFoundError) as e:
-                    print(f"Error resizing banner: {e}")
-
             # Runner is already set from combobox_runner — no launcher-type switching needed
 
             icon_temp = os.path.expanduser(edit_game_dialog.icon_temp)
@@ -1355,7 +1094,7 @@ class Main(Gtk.ApplicationWindow):
 
         if os.path.isdir(edit_game_dialog.icon_directory):
             shutil.rmtree(edit_game_dialog.icon_directory)
-        os.remove(edit_game_dialog.banner_path_temp)
+
         edit_game_dialog.destroy()
         return True
 
@@ -1385,15 +1124,6 @@ class Main(Gtk.ApplicationWindow):
 
             if validation_result:
                 combobox_language = settings_dialog.combobox_language.get_active_text()
-                if self.interface_mode != settings_dialog.combobox_interface.get_active_text():
-                    subprocess.Popen([sys.executable, __file__])
-                    self.destroy()
-                if self.show_labels != settings_dialog.checkbox_show_labels.get_active():
-                    subprocess.Popen([sys.executable, __file__])
-                    self.destroy()
-                if self.smaller_banners != settings_dialog.checkbox_smaller_banners.get_active():
-                    subprocess.Popen([sys.executable, __file__])
-                    self.destroy()
                 if self.language != settings_dialog.lang_codes.get(combobox_language, "en_US"):
                     subprocess.Popen([sys.executable, __file__])
                     self.destroy()
@@ -1521,95 +1251,6 @@ class Main(Gtk.ApplicationWindow):
         self.button_play.set_sensitive(True)
         self.button_play.set_image(
             Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
-
-    # ── Duplicate Game ───────────────────────────────────────────────────
-
-    def on_duplicate_clicked(self, widget):
-        selected_children = self.flowbox.get_selected_children()
-        selected_child = selected_children[0]
-        game = selected_child.game
-        title = game.title
-
-        css_provider = Gtk.CssProvider()
-        css = ".entry { border-color: red; }"
-        css_provider.load_from_data(css.encode("utf-8"))
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), css_provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_USER)
-
-        duplicate_dialog = DuplicateDialog(self, title)
-
-        while True:
-            response = duplicate_dialog.run()
-
-            if response != Gtk.ResponseType.OK:
-                break
-
-            new_title = duplicate_dialog.entry_title.get_text().strip()
-
-            if not new_title:
-                duplicate_dialog.entry_title.get_style_context().add_class("entry")
-                continue
-
-            if any(new_title == g.title for g in self.games):
-                duplicate_dialog.show_warning_dialog(
-                    duplicate_dialog, _("%s already exists.") % new_title)
-                continue
-
-            title_formatted_old = format_title(game.title)
-            title_formatted = format_title(new_title)
-
-            icon = f"{icons_dir}/{title_formatted_old}.ico"
-            banner = game.banner
-
-            new_icon = f"{icons_dir}/{title_formatted}.ico"
-            new_banner = f"{banners_dir}/{title_formatted}.png"
-
-            if os.path.exists(icon):
-                shutil.copyfile(icon, new_icon)
-            if os.path.exists(banner):
-                shutil.copyfile(banner, new_banner)
-
-            game.title = new_title
-            game.banner = new_banner
-
-            game_info = {
-                "gameid": title_formatted,
-                "title": game.title,
-                "path": game.path,
-                "prefix": game.prefix,
-                "launch_arguments": game.launch_arguments,
-                "game_arguments": game.game_arguments,
-                "disable_hidraw": game.disable_hidraw,
-                "protonfix": game.protonfix,
-                "runner": game.runner,
-                "banner": game.banner,
-                "playtime": game.playtime,
-                "hidden": game.hidden,
-
-                "favorite": game.favorite,
-            }
-
-            games = []
-            if os.path.exists("games.json"):
-                try:
-                    with open("games.json", encoding="utf-8") as file:
-                        games = json.load(file)
-                except json.JSONDecodeError as e:
-                    print(f"Error reading the JSON file: {e}")
-
-            games.append(game_info)
-
-            with open("games.json", "w", encoding="utf-8") as file:
-                json.dump(games, file, ensure_ascii=False, indent=4)
-
-            self.games.append(game)
-            self.add_item_list(game)
-            self.update_list()
-            self.select_game_by_title(new_title)
-            break
-
-        duplicate_dialog.destroy()
 
     # ── Keyboard Events ──────────────────────────────────────────────────
 

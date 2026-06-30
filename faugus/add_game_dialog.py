@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""AddGame dialog — add/edit game with banner loading, runner selection,
+"""AddGame dialog — add/edit game with runner selection,
 protonfix search, winecfg/winetricks, prefix search, shortcut creation."""
 
 import gi # type: ignore
@@ -23,9 +23,7 @@ from PIL import Image
 from faugus.config_manager import ConfigManager
 from faugus.constants import (
     app_dir,
-    banners_dir,
     desktop_dir,
-    faugus_banner,
     faugus_notification,
     faugus_png,
     faugus_run,
@@ -42,21 +40,13 @@ from faugus.utils import format_title, _validate_text
 
 
 class AddGame(Gtk.Dialog):
-    def __init__(self, parent, game_running2, file_path, interface_mode):
+    def __init__(self, parent, game_running2, file_path):
         # Initialize the AddGame dialog
         super().__init__(title=_("New Game/App"), parent=parent)
         self.set_resizable(False)
         self.set_modal(True)
         self.parent_window = parent
         self.set_icon_from_file(faugus_png)
-        self.interface_mode = interface_mode
-
-
-        if not os.path.exists(banners_dir):
-            os.makedirs(banners_dir)
-
-        self.banner_path_temp = os.path.join(banners_dir, "banner_temp.png")
-        shutil.copyfile(faugus_banner, self.banner_path_temp)
         self.icon_directory = f"{icons_dir}/icon_temp/"
 
         if not os.path.exists(self.icon_directory):
@@ -181,16 +171,12 @@ class AddGame(Gtk.Dialog):
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css_provider,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER)
 
-        self.combobox_launcher = Gtk.ComboBoxText()
-
         # Widgets for title
         self.label_title = Gtk.Label(label=_("Title"))
         self.label_title.set_halign(Gtk.Align.START)
         self.entry_title = Gtk.Entry()
         self.entry_title.connect("changed", self.on_entry_changed, self.entry_title)
         self.entry_title.connect("changed", _validate_text)
-        if interface_mode == "Banners":
-            self.entry_title.connect("focus-out-event", self.on_entry_focus_out)
         self.entry_title.set_tooltip_text(_("Game Title"))
         self.entry_title.set_has_tooltip(True)
         self.entry_title.connect("query-tooltip", self.on_entry_query_tooltip)
@@ -320,46 +306,6 @@ class AddGame(Gtk.Dialog):
 
         self.box.add(self.notebook)
 
-        self.image_banner = Gtk.Image()
-        self.image_banner.set_margin_top(10)
-        self.image_banner.set_margin_bottom(10)
-        self.image_banner.set_margin_start(10)
-        self.image_banner.set_margin_end(10)
-        self.image_banner.set_vexpand(True)
-        self.image_banner.set_valign(Gtk.Align.CENTER)
-
-        self.image_banner2 = Gtk.Image()
-        self.image_banner2.set_margin_top(10)
-        self.image_banner2.set_margin_bottom(10)
-        self.image_banner2.set_margin_start(10)
-        self.image_banner2.set_margin_end(10)
-        self.image_banner2.set_vexpand(True)
-        self.image_banner2.set_valign(Gtk.Align.CENTER)
-
-        event_box = Gtk.EventBox()
-        event_box.add(self.image_banner)
-        event_box.connect("button-press-event", self.on_image_clicked)
-
-        event_box2 = Gtk.EventBox()
-        event_box2.add(self.image_banner2)
-        event_box2.connect("button-press-event", self.on_image_clicked)
-
-        self.menu = Gtk.Menu()
-
-        refresh_item = Gtk.MenuItem(label=_("Refresh"))
-        refresh_item.connect("activate", self.on_refresh)
-        self.menu.append(refresh_item)
-
-        load_item = Gtk.MenuItem(label=_("Load from file"))
-        load_item.connect("activate", self.on_load_file)
-        self.menu.append(load_item)
-
-        load_url = Gtk.MenuItem(label=_("Load from URL"))
-        load_url.connect("activate", self.on_load_url)
-        self.menu.append(load_url)
-
-        self.menu.show_all()
-
         page1 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.tab_box1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         tab_label1 = Gtk.Label(label=_("Game/App"))
@@ -369,10 +315,7 @@ class AddGame(Gtk.Dialog):
         self.tab_box1.set_hexpand(True)
 
         self.grid_page1.attach(page1, 0, 0, 1, 1)
-        if interface_mode == "Banners":
-            self.grid_page1.attach(event_box, 1, 0, 1, 1)
         page1.set_hexpand(True)
-        event_box.set_hexpand(True)
 
         self.notebook.append_page(self.grid_page1, self.tab_box1)
 
@@ -385,16 +328,9 @@ class AddGame(Gtk.Dialog):
         self.tab_box2.set_hexpand(True)
 
         self.grid_page2.attach(page2, 0, 0, 1, 1)
-        if interface_mode == "Banners":
-            self.grid_page2.attach(event_box2, 1, 0, 1, 1)
         page2.set_hexpand(True)
-        event_box2.set_hexpand(True)
 
         self.notebook.append_page(self.grid_page2, self.tab_box2)
-
-        self.grid_launcher.attach(self.combobox_launcher, 1, 0, 1, 1)
-        self.combobox_launcher.set_hexpand(True)
-        self.combobox_launcher.set_valign(Gtk.Align.CENTER)
 
         self.grid_title.attach(self.label_title, 0, 0, 4, 1)
         self.grid_title.attach(self.entry_title, 0, 1, 4, 1)
@@ -470,10 +406,6 @@ class AddGame(Gtk.Dialog):
 
         self.box.add(bottom_box)
 
-        self.populate_combobox_with_launchers()
-        self.combobox_launcher.set_active(0)
-        self.combobox_launcher.connect("changed", self.on_combobox_changed)
-
         self.populate_combobox_with_runners()
 
         model = self.combobox_runner.get_model()
@@ -492,12 +424,6 @@ class AddGame(Gtk.Dialog):
         self.tab_box1.show_all()
         self.tab_box2.show_all()
         self.show_all()
-        if interface_mode != "Banners":
-            self.image_banner.set_visible(False)
-            self.image_banner2.set_visible(False)
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(self.banner_path_temp, 260, 390, True)
-        self.image_banner.set_from_pixbuf(pixbuf)
-        self.image_banner2.set_from_pixbuf(pixbuf)
 
     def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         current_text = widget.get_text()
@@ -509,131 +435,6 @@ class AddGame(Gtk.Dialog):
 
     def on_image_clicked(self, widget, event):
         self.menu.popup_at_pointer(event)
-
-    def on_refresh(self, widget):
-        if self.entry_title.get_text() != "":
-            self.get_banner()
-        else:
-            shutil.copyfile(faugus_banner, self.banner_path_temp)
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(self.banner_path_temp, 260, 390, True)
-            self.image_banner.set_from_pixbuf(pixbuf)
-            self.image_banner2.set_from_pixbuf(pixbuf)
-
-    def on_load_file(self, widget):
-        self.set_sensitive(False)
-
-        def is_valid_image(file_path):
-            try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file(file_path)
-                return pixbuf is not None
-            except Exception:
-                return False
-
-        filechooser = Gtk.FileChooserNative(
-            title=_("Select an image for the banner"),
-            transient_for=self,
-            action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
-        )
-
-        filter_ico = Gtk.FileFilter()
-        filter_ico.set_name(_("Image files"))
-        filter_ico.add_pattern("*.png")
-        filter_ico.add_pattern("*.jpg")
-        filter_ico.add_pattern("*.jpeg")
-        filter_ico.add_pattern("*.jxl")
-        filter_ico.add_pattern("*.bmp")
-        filter_ico.add_pattern("*.gif")
-        filter_ico.add_pattern("*.svg")
-        filechooser.add_filter(filter_ico)
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            file_path = filechooser.get_filename()
-            if not file_path or not is_valid_image(file_path):
-                self.show_invalid_image_dialog()
-            else:
-                shutil.copyfile(file_path, self.banner_path_temp)
-                self.update_image_banner()
-
-        filechooser.destroy()
-        self.set_sensitive(True)
-
-    def on_load_url(self, widget):
-        self.set_sensitive(False)
-
-        dialog = Gtk.Dialog(
-            title=_("Enter the image URL"),
-            transient_for=self,
-            modal=True
-        )
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-
-        entry = Gtk.Entry()
-        entry.set_tooltip_text("https://example.com/banner.png")
-
-        button_ok = Gtk.Button(label=_("Ok"))
-        button_ok.set_size_request(120, -1)
-        button_ok.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.OK))
-
-        button_cancel = Gtk.Button(label=_("Cancel"))
-        button_cancel.set_size_request(120, -1)
-        button_cancel.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.CANCEL))
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(10)
-        box_top.set_margin_end(10)
-        box_top.set_margin_top(10)
-        box_top.set_margin_bottom(10)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(entry, False, False, 0)
-
-        box_bottom.pack_start(button_cancel, True, True, 0)
-        box_bottom.pack_start(button_ok, True, True, 0)
-
-        dialog.get_content_area().add(box_top)
-        dialog.get_content_area().add(box_bottom)
-
-        dialog.show_all()
-
-        while True:
-            response = dialog.run()
-
-            if response == Gtk.ResponseType.CANCEL:
-                break
-
-            if response == Gtk.ResponseType.OK:
-                url = entry.get_text().strip().replace(" ", "%20")
-                valid_exts = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".svg")
-
-                if not url.lower().endswith(valid_exts):
-                    self.show_invalid_image_dialog()
-                    dialog.show_all()
-                    continue
-
-                try:
-                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                    with urllib.request.urlopen(req) as r, open(self.banner_path_temp, "wb") as f:
-                        f.write(r.read())
-
-                    self.update_image_banner()
-                    break
-
-                except Exception:
-                    self.show_invalid_image_dialog()
-                    dialog.show_all()
-                    continue
-
-        dialog.destroy()
-        self.set_sensitive(True)
 
     def show_invalid_image_dialog(self):
         dialog_image = Gtk.Dialog(title="Faugus Launcher", transient_for=self, modal=True)
@@ -679,43 +480,6 @@ class AddGame(Gtk.Dialog):
         dialog_image.show_all()
         dialog_image.run()
         dialog_image.destroy()
-
-    def get_banner(self):
-        def fetch_banner():
-            game_name = self.entry_title.get_text().strip()
-            if not game_name:
-                return
-
-            api_url = f"https://steamgrid.usebottles.com/api/search/{game_name}"
-            try:
-                response = requests.get(api_url)
-                response.raise_for_status()
-                image_url = response.text.strip('"')
-
-                with open(self.banner_path_temp, "wb") as image_file:
-                    image_file.write(requests.get(image_url).content)
-
-                GLib.idle_add(self.update_image_banner)
-
-            except requests.RequestException as e:
-                print(f"Error fetching the banner: {e}")
-
-        # Start the thread
-        threading.Thread(target=fetch_banner, daemon=True).start()
-
-    def update_image_banner(self):
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(self.banner_path_temp, 260, 390, True)
-        self.image_banner.set_from_pixbuf(pixbuf)
-        self.image_banner2.set_from_pixbuf(pixbuf)
-
-    def on_entry_focus_out(self, entry_title, event):
-        if entry_title.get_text() != "":
-            self.get_banner()
-        else:
-            shutil.copyfile(faugus_banner, self.banner_path_temp)
-            pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(self.banner_path_temp, 260, 390, True)
-            self.image_banner.set_from_pixbuf(pixbuf)
-            self.image_banner2.set_from_pixbuf(pixbuf)
 
     def on_combobox_changed(self, combobox):
         active_index = combobox.get_active()
@@ -767,19 +531,7 @@ class AddGame(Gtk.Dialog):
             self.tab_box2.set_visible(True)
             self.notebook.set_show_tabs(True)
 
-
-        if self.interface_mode == "Banners":
-            if self.entry_title.get_text() != "":
-                self.get_banner()
-            else:
-                shutil.copyfile(faugus_banner, self.banner_path_temp)
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(self.banner_path_temp, 260, 390, True)
-                self.image_banner.set_from_pixbuf(pixbuf)
-                self.image_banner2.set_from_pixbuf(pixbuf)
-
-    def populate_combobox_with_launchers(self):
-        self.combobox_launcher.append_text(_("Windows Game"))
-
+    # TODO copypasta
     def populate_combobox_with_runners(self):
         runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
         versions = []

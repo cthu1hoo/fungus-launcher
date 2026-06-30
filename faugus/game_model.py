@@ -20,7 +20,6 @@ class Game:
     disable_hidraw: bool = False
     protonfix: str = ""
     runner: str = ""
-    banner: str = ""
     playtime: int | str = 0
     hidden: bool = False
     favorite: bool = False
@@ -37,7 +36,6 @@ class Game:
             "disable_hidraw": True if self.disable_hidraw else "",
             "protonfix": self.protonfix,
             "runner": self.runner,
-            "banner": self.banner,
             "playtime": self.playtime,
             "hidden": self.hidden,
             "favorite": self.favorite,
@@ -56,7 +54,6 @@ class Game:
             disable_hidraw=data.get("disable_hidraw", False),
             protonfix=data.get("protonfix", ""),
             runner=data.get("runner", ""),
-            banner=data.get("banner", ""),
             playtime=data.get("playtime", 0),
             hidden=data.get("hidden", False),
             favorite=data.get("favorite", False),
