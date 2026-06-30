@@ -9,4 +9,6 @@ def apply_dark_theme():
     except Exception:
         is_dark_theme = "-dark" in desktop_env.get_string("gtk-theme")
     if is_dark_theme:
-        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            settings.set_property("gtk-application-prefer-dark-theme", True)

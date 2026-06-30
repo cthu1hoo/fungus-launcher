@@ -314,6 +314,8 @@ class FaugusRun:
         sys.exit()
 
     def extract_env_from_message(self):
+        if not self.message:
+            return
         tokens = shlex.split(self.message, posix=True)
         new_tokens = []
 
@@ -694,6 +696,10 @@ class FaugusRun:
 
 
 def handle_command(message, command=None):
+    if not message:
+        print("Error: no command message provided.", file=sys.stderr)
+        sys.exit(1)
+
     updater = FaugusRun(message)
     updater.show_warning_dialog()
     if command == "winetricks":
@@ -788,9 +794,19 @@ def main():
     if args.game:
         game = load_game_from_json(args.game)
         if not game:
-            return
+            print(
+                f'Error: game "{args.game}" not found in games.json.',
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
         launch_options = build_launch_command(game)
         handle_command(launch_options, None)
-    else:
+    elif args.message:
         handle_command(args.message, args.command)
+    else:
+        print(
+            "Error: no command provided. Use --game <gameid> or pass a message.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
