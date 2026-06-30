@@ -13,8 +13,8 @@ into prefix or game binaries if using portable games).
 Another minor addition is improving support for NVIDIA GPU offload: instead of setting `DRI_PRIME=1` only, we also set several other
 environment variables (` __NV_PRIME_RENDER_OFFLOAD`, etc.) which improves game startup time when offloading.
 
-This also removes a bunch of (subjectively) niche and/or badly designed features, reducing scope creep and bringing the application
-back to its description (i.e. a simple and lightweight app):
+This also removes a bunch of (subjectively) niche and/or badly designed features and a lot of copypasta, reducing scope creep and
+bringing the application back to its description (i.e. a simple and lightweight app):
 
 - Store launcher installers (Epic, Battle.net, Ubisoft Connect, EA App, Rockstar);
 - Steam library integration (`steam_setup.py` module deleted) - Steam is a launcher on its own;
