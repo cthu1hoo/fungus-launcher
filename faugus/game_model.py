@@ -3,9 +3,8 @@
 import json
 import os
 import shutil
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path
 
 # ── Game data model ─────────────────────────────────────────────────────
 
@@ -24,7 +23,6 @@ class Game:
     banner: str = ""
     playtime: int | str = 0
     hidden: bool = False
-    prevent_sleep: bool = False
     favorite: bool = False
 
     def to_dict(self):
@@ -42,7 +40,6 @@ class Game:
             "banner": self.banner,
             "playtime": self.playtime,
             "hidden": self.hidden,
-            "prevent_sleep": self.prevent_sleep,
             "favorite": self.favorite,
         }
 
@@ -62,7 +59,6 @@ class Game:
             banner=data.get("banner", ""),
             playtime=data.get("playtime", 0),
             hidden=data.get("hidden", False),
-            prevent_sleep=data.get("prevent_sleep", False),
             favorite=data.get("favorite", False),
         )
 

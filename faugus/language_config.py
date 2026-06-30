@@ -1,6 +1,9 @@
 import locale
+import os
 
-from faugus.path_manager import *
+from faugus.path_manager import PathManager
+
+__all__ = ["LOCALE_DIR", "lang"]
 
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 

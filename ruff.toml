@@ -8,8 +8,6 @@ line-length = 120
 # (PLR09xx) and opinionated rules that require structural refactoring.
 select = ["E", "W", "F", "RET", "F841", "UP", "PERF", "RUF", "PLW"]
 ignore = [
-    "F401",   # imported but unused (gi imports, star-imports are intentional)
-    "F403",   # from module import * (used intentionally for convenience)
     "F405",   # name may be undefined or from star-import (common with GTK patterns)
     "F541",   # f-string without placeholders (cosmetic, pre-existing in codebase)
 

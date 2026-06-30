@@ -1,4 +1,10 @@
-from faugus.language_config import *
+import os
+from pathlib import Path
+
+from faugus.language_config import config_file_dir, lang
+from faugus.path_manager import PathManager
+
+__all__ = ["ConfigManager", "faugus_launcher_dir", "prefixes_dir"]
 
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
 prefixes_dir = str(Path.home() / 'Faugus')

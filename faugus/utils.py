@@ -19,20 +19,6 @@ def format_title(title):
     return re.sub(r"\s+", "-", title)
 
 
-def convert_runner(runner):
-    if runner == "Proton-GE Latest":
-        return "GE-Proton Latest (default)"
-
-    if runner == "GE-Proton Latest (default)":
-        return "Proton-GE Latest"
-
-    if runner == "UMU-Proton Latest":
-        return ""
-
-    if runner == "":
-        return "UMU-Proton Latest"
-
-    return runner
 
 
 def _validate_text(entry):
@@ -43,6 +29,50 @@ def _validate_text(entry):
             entry.set_text(new_text)
             entry.set_position(i)
             break
+
+
+def _resolve_runner_to_directory(runner):
+    """Resolve an old-style runner name to the actual directory on disk.
+
+    If a matching directory exists in compatibilitytools.d, return it.
+    Otherwise fall back to the newest installed version of that family,
+    or None if nothing is available.
+    """
+    from faugus.constants import share_dir
+
+    compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
+    if not compat_path.exists():
+        return None
+
+    # Direct directory names pass through unchanged
+    if (compat_path / runner).is_dir():
+        return runner
+
+    old_aliases = {
+        "Proton-GE Latest": "GE-Proton",
+        "GE-Proton Latest (default)": "GE-Proton",
+        "Proton-EM Latest": "Proton-EM",
+        "UMU-Proton Latest": None,  # no directory equivalent
+    }
+
+    family = old_aliases.get(runner)
+    if family is None:
+        return None  # Linux-Native, Steam, or unknown — caller handles
+
+    # Find matching directories in compatibilitytools.d
+    matches = [
+        d for d in compat_path.iterdir()
+        if d.is_dir() and d.name.startswith(family)
+    ]
+    if not matches:
+        return None  # user hasn't installed any version yet
+
+    def sort_key(d):
+        parts = re.split(r'(\d+)', d.name.replace(family, ''))
+        return [int(p) if p.isdigit() else p for p in parts]
+
+    matches.sort(key=sort_key, reverse=True)
+    return matches[0].name
 
 
 def update_games_and_config():
@@ -76,17 +106,18 @@ def update_games_and_config():
                 changed = True
 
             runner = game.get("runner")
-            if runner == "Proton-EM":
-                game["runner"] = "Proton-EM Latest"
-                changed = True
-            elif runner == "GE-Proton":
-                game["runner"] = "Proton-GE Latest"
-                changed = True
-            elif runner == "Steam":
+            # Migrate old-style runner names to actual directory names
+            if runner in ("Linux-Native", "Steam"):
+                del game["runner"]
                 for key in ("disable_hidraw", "prevent_sleep"):
                     if game.get(key, "") != "":
                         game[key] = ""
                         changed = True
+            elif runner is not None:
+                resolved = _resolve_runner_to_directory(runner)
+                if resolved and resolved != runner:
+                    game["runner"] = resolved
+                    changed = True
 
         if changed:
             with open(games_json, "w", encoding="utf-8") as f:
@@ -104,19 +135,55 @@ def update_games_and_config():
         if raw_line.startswith("default-runner="):
             value = raw_line.split("=", 1)[1].strip('"')
 
-            if value == "GE-Proton":
-                new_lines.append('default-runner="Proton-GE Latest"')
-                changed = True
-            elif value == "Proton-EM":
-                new_lines.append('default-runner="Proton-EM Latest"')
+            resolved = _resolve_runner_to_directory(value)
+            if resolved and resolved != value:
+                new_lines.append(f'default-runner="{resolved}"')
                 changed = True
             else:
+                # Keep as-is (including empty, Linux-Native, Steam — they pass through)
                 new_lines.append(raw_line)
         else:
             new_lines.append(raw_line)
 
     if changed:
         config_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+
+def has_proton_installed() -> bool:
+    """Check whether any proton/compatibility tool directories exist on disk."""
+    from faugus.constants import share_dir
+
+    compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
+    if not compat_path.exists():
+        return False
+
+    for entry in compat_path.iterdir():
+        if entry.is_dir() and entry.name not in ("LegacyRuntime",):
+            return True
+    return False
+
+
+def is_executable_in_whitelist(exec_path: str, game_dirs: list[str]) -> bool:
+    """Check whether *exec_path* resides inside one of the whitelisted directories.
+
+    The executable directory (or the file itself) must be a prefix of, or equal
+    to, at least one whitelisted directory.
+
+    Returns ``True`` if *game_dirs* is empty (no whitelist configured) or if the
+    executable path falls within a whitelisted directory.
+    """
+    if not game_dirs:
+        return True  # no whitelist configured — allow everything
+
+    exec_dir = os.path.dirname(os.path.abspath(exec_path))
+
+    for whitelisted in game_dirs:
+        wl_real = os.path.realpath(whitelisted)
+        # Exact match or exec_dir is a subdirectory of the whitelist
+        if exec_dir == wl_real or exec_dir.startswith(wl_real + os.sep):
+            return True
+
+    return False
+
 
 def run_file(file_path):
     """Launch a file (e.g. .reg) via faugus_run.

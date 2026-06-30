@@ -1,6 +1,5 @@
 #!/usr/bin/python3
 
-import gettext
 import os
 import re
 import shutil
@@ -12,8 +11,6 @@ from gi.repository import Gtk, Gdk, Pango, GLib # type: ignore
 
 from faugus.constants import (
     VERSION,
-    backup_dir,
-    config_file_dir,
     envar_dir,
     faugus_launcher_dir,
     faugus_notification,
@@ -25,12 +22,10 @@ from faugus.constants import (
     setup_i18n,
     umu_run
 )
-from faugus.language_config import LOCALE_DIR, lang
-from faugus.config_manager import *
+from faugus.language_config import LOCALE_DIR
+from faugus.config_manager import ConfigManager
 
-from faugus.utils import (
-    convert_runner,
-)
+
 
 _ = setup_i18n()
 
@@ -762,49 +757,35 @@ class SettingsDialog(Gtk.Dialog):
             self.checkbox_enable_hdr.set_sensitive(True)
 
     def populate_combobox_with_runners(self):
-        # List of default entries
-        self.combobox_runner.append_text("GE-Proton Latest (default)")
-        self.combobox_runner.append_text("UMU-Proton Latest")
-        self.combobox_runner.append_text("Proton-EM Latest")
-
-        # Path to the directory containing the folders
         runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
+        versions = []
 
         try:
-            # Check if the directory exists
             if os.path.exists(runner_path):
-                # List to hold version directories
-                versions = []
-                # Iterate over the folders in the directory
                 for entry in os.listdir(runner_path):
                     entry_path = os.path.join(runner_path, entry)
-                    # Add to list only if it's a directory and not "UMU-Latest"
+                    # Skip non-directories and known system folders
                     if (
                         os.path.isdir(entry_path)
-                        and entry not in ("UMU-Latest", "LegacyRuntime")
-                        and not entry.startswith("Proton-GE Latest")
-                        and not entry.startswith("Proton-EM Latest")
+                        and entry != "LegacyRuntime"
                     ):
                         versions.append(entry)
 
-                # Sort versions in descending order
                 def version_key(v):
-                    # Remove 'GE-Proton' and split the remaining part into segments of digits and non-digits
-                    v_parts = re.split(r'(\d+)', v.replace('GE-Proton', ''))
-                    # Convert numeric parts to integers for proper sorting
-                    return [int(part) if part.isdigit() else part for part in v_parts]
+                    parts = re.split(r'(\d+)', v)
+                    return [int(p) if p.isdigit() else p for p in parts]
 
                 versions.sort(key=version_key, reverse=True)
 
-                # Add sorted versions to ComboBox
                 for version in versions:
                     self.combobox_runner.append_text(version)
 
         except Exception as e:
             print(f"Error accessing the directory: {e}")
 
-        # Set the active item, if desired
-        self.combobox_runner.set_active(0)
+        # Set first item active (newest version), or none if empty
+        if versions:
+            self.combobox_runner.set_active(0)
 
         cell_renderer = self.combobox_runner.get_cells()[0]
         cell_renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
@@ -868,7 +849,7 @@ class SettingsDialog(Gtk.Dialog):
         self.set_sensitive(False)
 
     def get_default_runner(self):
-        return convert_runner(self.combobox_runner.get_active_text())
+        return self.combobox_runner.get_active_text()
 
     def update_envar_file(self):
         if hasattr(self, "liststore"):
@@ -1315,7 +1296,6 @@ class SettingsDialog(Gtk.Dialog):
         self.checkbox_disable_hidraw.set_active(disable_hidraw)
         self.checkbox_prevent_sleep.set_active(prevent_sleep)
 
-        self.default_runner = convert_runner(self.default_runner)
         model_runner = self.combobox_runner.get_model()
         index_runner = 0
         for i, row in enumerate(model_runner):

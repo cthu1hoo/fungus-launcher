@@ -2,15 +2,11 @@
 
 import gi # type: ignore
 import os
-import subprocess
-import sys
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gio # type: ignore
 
-from faugus.config_manager import ConfigManager
-from faugus.constants import faugus_run
 from faugus.dark_theme import apply_dark_theme
 from faugus.utils import update_games_and_config, run_file
 

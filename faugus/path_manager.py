@@ -1,5 +1,7 @@
 #!/usr/bin/python3
 
+__all__ = ["PathManager"]
+
 import os
 from pathlib import Path
 

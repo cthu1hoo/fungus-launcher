@@ -17,7 +17,7 @@ import threading
 import urllib.request
 import webbrowser
 
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango # type: ignore
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango # type: ignore
 from PIL import Image
 
 from faugus.config_manager import ConfigManager
@@ -37,9 +37,8 @@ from faugus.constants import (
 
 # ── i18n (must happen before any UI code) ─────────────────────────────
 _ = setup_i18n()
-from faugus.utils import convert_runner, format_title, _validate_text
+from faugus.utils import format_title, _validate_text
 
-from faugus.utils import run_file
 
 
 class AddGame(Gtk.Dialog):
@@ -262,7 +261,6 @@ class AddGame(Gtk.Dialog):
         self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
         self.checkbox_disable_hidraw.set_tooltip_text(
             _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
-        self.checkbox_prevent_sleep = Gtk.CheckButton(label=_("Prevent Sleep"))
 
         # Button for Winecfg
         self.button_winecfg = Gtk.Button(label="Winecfg")
@@ -451,8 +449,6 @@ class AddGame(Gtk.Dialog):
         box_buttons.pack_start(self.button_winecfg, True, True, 0)
         box_buttons.pack_start(self.button_run, True, True, 0)
 
-        self.grid_tools.attach(self.checkbox_prevent_sleep, 0, 0, 1, 1)
-        self.checkbox_prevent_sleep.set_hexpand(True)
         self.grid_tools.attach(self.checkbox_disable_hidraw, 0, 3, 1, 1)
         self.checkbox_disable_hidraw.set_hexpand(True)
         self.grid_tools.attach(box_buttons, 2, 0, 1, 4)
@@ -483,15 +479,12 @@ class AddGame(Gtk.Dialog):
         model = self.combobox_runner.get_model()
         index_to_activate = 0
 
-        self.default_runner = convert_runner(self.default_runner)
-
         for i, row in enumerate(model):
             if row[0] == self.default_runner:
                 index_to_activate = i
                 break
         self.combobox_runner.set_active(index_to_activate)
 
-        self.checkbox_prevent_sleep.set_active(self.default_prevent_sleep)
         self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
 
         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
@@ -738,7 +731,6 @@ class AddGame(Gtk.Dialog):
             self.entry_launch_arguments.set_text("")
             self.entry_game_arguments.set_text("")
             self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
-            self.checkbox_prevent_sleep.set_active(self.default_prevent_sleep)
             self.entry_title.get_style_context().remove_class("entry")
             self.entry_prefix.get_style_context().remove_class("entry")
             self.entry_path.get_style_context().remove_class("entry")
@@ -755,7 +747,6 @@ class AddGame(Gtk.Dialog):
             self.button_run.set_visible(True)
             self.grid_protonfix.set_visible(True)
             self.checkbox_disable_hidraw.set_visible(True)
-            self.checkbox_prevent_sleep.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
             self.grid_page2.set_visible(True)
             self.tab_box2.set_visible(True)
@@ -771,7 +762,6 @@ class AddGame(Gtk.Dialog):
             self.grid_protonfix.set_visible(False)
             self.checkbox_disable_hidraw.set_visible(False)
             self.checkbox_disable_hidraw.set_active(False)
-            self.checkbox_prevent_sleep.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
             self.grid_page2.set_visible(True)
             self.tab_box2.set_visible(True)
@@ -789,52 +779,37 @@ class AddGame(Gtk.Dialog):
 
     def populate_combobox_with_launchers(self):
         self.combobox_launcher.append_text(_("Windows Game"))
-        self.combobox_launcher.append_text(_("Linux Game"))
 
     def populate_combobox_with_runners(self):
-        # List of default entries
-        self.combobox_runner.append_text("GE-Proton Latest (default)")
-        self.combobox_runner.append_text("UMU-Proton Latest")
-        self.combobox_runner.append_text("Proton-EM Latest")
-
-        # Path to the directory containing the folders
         runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
+        versions = []
 
         try:
-            # Check if the directory exists
             if os.path.exists(runner_path):
-                # List to hold version directories
-                versions = []
-                # Iterate over the folders in the directory
                 for entry in os.listdir(runner_path):
                     entry_path = os.path.join(runner_path, entry)
-                    # Add to list only if it's a directory and not "UMU-Latest"
+                    # Skip non-directories and known system folders
                     if (
                         os.path.isdir(entry_path)
-                        and entry not in ("UMU-Latest", "LegacyRuntime")
-                        and not entry.startswith("Proton-GE Latest")
-                        and not entry.startswith("Proton-EM Latest")
+                        and entry != "LegacyRuntime"
                     ):
                         versions.append(entry)
 
-                # Sort versions in descending order
                 def version_key(v):
-                    # Remove 'GE-Proton' and split the remaining part into segments of digits and non-digits
-                    v_parts = re.split(r'(\d+)', v.replace('GE-Proton', ''))
-                    # Convert numeric parts to integers for proper sorting
-                    return [int(part) if part.isdigit() else part for part in v_parts]
+                    parts = re.split(r'(\d+)', v)
+                    return [int(p) if p.isdigit() else p for p in parts]
 
                 versions.sort(key=version_key, reverse=True)
 
-                # Add sorted versions to ComboBox
                 for version in versions:
                     self.combobox_runner.append_text(version)
 
         except Exception as e:
             print(f"Error accessing the directory: {e}")
 
-        # Set the active item, if desired
-        self.combobox_runner.set_active(0)
+        # Set first item active (newest version), or none if empty
+        if versions:
+            self.combobox_runner.set_active(0)
 
         cell_renderer = self.combobox_runner.get_cells()[0]
         cell_renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
@@ -850,7 +825,6 @@ class AddGame(Gtk.Dialog):
         self.default_runner = cfg.config.get('default-runner', '')
         self.default_prefix = cfg.config.get('default-prefix', '')
         self.default_disable_hidraw = cfg.config.get('disable-hidraw') == 'True'
-        self.default_prevent_sleep = cfg.config.get('prevent-sleep') == 'True'
 
     def on_button_run_clicked(self, widget):
         self.set_sensitive(False)
@@ -894,8 +868,6 @@ class AddGame(Gtk.Dialog):
             runner = self.combobox_runner.get_active_text()
 
             escaped_file_run = file_run.replace("'", "'\\''")
-            runner = convert_runner(runner)
-
             command_parts = []
 
             if title_formatted:
@@ -1161,8 +1133,6 @@ class AddGame(Gtk.Dialog):
         title_formatted = format_title(title)
         runner = self.combobox_runner.get_active_text()
 
-        runner = convert_runner(runner)
-
         command_parts = []
 
         # Add command parts if they are not empty
@@ -1214,8 +1184,6 @@ class AddGame(Gtk.Dialog):
         prefix = self.entry_prefix.get_text()
         title_formatted = format_title(title)
         runner = self.combobox_runner.get_active_text()
-
-        runner = convert_runner(runner)
 
         command_parts = []
 

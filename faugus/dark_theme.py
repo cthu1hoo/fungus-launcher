@@ -1,5 +1,6 @@
-import os
-from gi.repository import Gtk, Gio, GLib # type: ignore
+__all__ = ["apply_dark_theme"]
+
+from gi.repository import Gtk, Gio # type: ignore
 
 def apply_dark_theme():
     desktop_env = Gio.Settings.new("org.gnome.desktop.interface")
@@ -8,4 +9,6 @@ def apply_dark_theme():
     except Exception:
         is_dark_theme = "-dark" in desktop_env.get_string("gtk-theme")
     if is_dark_theme:
-        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme", True)
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            settings.set_property("gtk-application-prefer-dark-theme", True)

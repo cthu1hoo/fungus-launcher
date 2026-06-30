@@ -1,7 +1,6 @@
 #!/usr/bin/python3
 """Main window — game list, sidebar, search, play/kill/edit/delete, context menus."""
 
-import gettext
 import json
 import os
 import re
@@ -9,13 +8,10 @@ import shutil
 import signal
 import subprocess
 import sys
-import threading
-import unicodedata
 
 import psutil
 
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Gio, Pango # type: ignore
-from PIL import Image
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from faugus.config_manager import ConfigManager
 from faugus.constants import (
@@ -26,12 +22,10 @@ from faugus.constants import (
     banners_dir,
     config_file_dir,
     desktop_dir,
-    envar_dir,
     faugus_banner,
     faugus_launcher_dir,
     faugus_notification,
     faugus_png,
-    faugus_proton_manager,
     faugus_run,
     icons_dir,
     latest_games,
@@ -53,7 +47,7 @@ from faugus.process_manager import (
     save_process_to_file,
 )
 from faugus.settings_dialog import SettingsDialog
-from faugus.utils import convert_runner, format_title
+from faugus.utils import format_title
 
 _ = setup_i18n()
 
@@ -148,19 +142,17 @@ class Main(Gtk.ApplicationWindow):
 
         if self.interface_mode == "List":
             self.small_interface()
-        if self.interface_mode == "Blocks":
+        elif self.interface_mode == "Blocks":
             if self.start_maximized:
                 self.maximize()
             self.big_interface()
-        if self.interface_mode == "Banners":
+        elif self.interface_mode == "Banners":
             if self.start_maximized:
                 self.maximize()
             self.big_interface()
-        if not self.interface_mode:
+        else:
             self.interface_mode = "List"
             self.small_interface()
-
-        self.flowbox.connect("button-press-event", self.on_item_right_click)
 
         GLib.timeout_add_seconds(1, self.check_running_processes)
 
@@ -305,6 +297,7 @@ class Main(Gtk.ApplicationWindow):
 
         self.select_first_child()
 
+        self.flowbox.connect("button-press-event", self.on_item_right_click)
         self.connect("key-press-event", self.on_key_press_event)
         self.show_all()
 
@@ -436,6 +429,7 @@ class Main(Gtk.ApplicationWindow):
 
         self.select_first_child()
 
+        self.flowbox.connect("button-press-event", self.on_item_right_click)
         self.connect("key-press-event", self.on_key_press_event)
         self.show_all()
 
@@ -558,20 +552,10 @@ class Main(Gtk.ApplicationWindow):
                 else:
                     self.menu_item_favorite.get_child().set_text(_("Add to favorites"))
 
-                if game.runner == "Steam":
-                    self.menu_item_duplicate.set_visible(False)
-                    self.menu_item_game.set_visible(False)
-                    self.menu_item_prefix.set_visible(False)
-                    self.menu_show_logs.set_visible(False)
-                elif game.runner == "Linux-Native":
-                    self.menu_item_duplicate.set_visible(True)
-                    self.menu_item_game.set_visible(True)
-                    self.menu_item_prefix.set_visible(False)
-                    self.menu_show_logs.set_visible(False)
-                else:
-                    self.menu_item_duplicate.set_visible(True)
-                    self.menu_item_game.set_visible(True)
-                    self.menu_item_prefix.set_visible(True)
+                # All games use Proton variants now — always show game-related menu items
+                self.menu_item_duplicate.set_visible(True)
+                self.menu_item_game.set_visible(True)
+                self.menu_item_prefix.set_visible(True)
 
                 processes = load_processes_from_file(running_games)
                 if title in processes:
@@ -975,12 +959,6 @@ class Main(Gtk.ApplicationWindow):
             index_runner = 0
             game_runner = game.runner
 
-            game_runner = convert_runner(game.runner)
-            if game_runner == "Linux-Native":
-                edit_game_dialog.combobox_launcher.set_active(1)
-            if game_runner == "Steam":
-                edit_game_dialog.combobox_launcher.set_active(2)
-
             for i, row in enumerate(model_runner):
                 if row[0] == game_runner:
                     index_runner = i
@@ -1009,11 +987,6 @@ class Main(Gtk.ApplicationWindow):
                 edit_game_dialog.checkbox_disable_hidraw.set_active(True)
             else:
                 edit_game_dialog.checkbox_disable_hidraw.set_active(False)
-
-            if game.prevent_sleep:
-                edit_game_dialog.checkbox_prevent_sleep.set_active(True)
-            else:
-                edit_game_dialog.checkbox_prevent_sleep.set_active(False)
 
             image = self.set_image_shortcut_icon(game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp)
             edit_game_dialog.button_shortcut_icon.set_image(image)
@@ -1171,10 +1144,6 @@ class Main(Gtk.ApplicationWindow):
                 settings_dialog.show()
             return
 
-        if game.runner == "Steam":
-            subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
-            return
-
         processes = load_processes_from_file(running_games)
         self.button_locked[title] = True
 
@@ -1269,22 +1238,14 @@ class Main(Gtk.ApplicationWindow):
                     subprocess.run([command_magick, temp_banner_path, "-resize", "230x345!", banner], check=True)
                 except (subprocess.CalledProcessError, FileNotFoundError) as e:
                     print(f"Error resizing banner: {e}")
-            if add_game_dialog.combobox_launcher.get_active() == 1:
-                runner = "Linux-Native"
-            if add_game_dialog.combobox_launcher.get_active() == 2:
-                runner = "Steam"
 
-            disable_hidraw = False
-            prevent_sleep = False
-
-            if runner != "Steam":
-                disable_hidraw = True if add_game_dialog.checkbox_disable_hidraw.get_active() else False
-                prevent_sleep = True if add_game_dialog.checkbox_prevent_sleep.get_active() else False
+            # All games use Proton variants now — always apply hidraw setting when a runner is selected
+            disable_hidraw = add_game_dialog.checkbox_disable_hidraw.get_active()
 
             game = Game(
                 title_formatted, title, path, prefix, launch_arguments,
                 game_arguments, disable_hidraw, protonfix, runner, banner,
-                playtime, hidden, prevent_sleep, favorite,
+                playtime, hidden, favorite,
             )
 
             desktop_shortcut_state = add_game_dialog.checkbox_shortcut_desktop.get_active()
@@ -1306,7 +1267,6 @@ class Main(Gtk.ApplicationWindow):
                 "banner": banner,
                 "playtime": playtime,
                 "hidden": hidden,
-                "prevent_sleep": prevent_sleep,
                 "favorite": favorite,
             }
 
@@ -1359,7 +1319,6 @@ class Main(Gtk.ApplicationWindow):
             game.disable_hidraw = edit_game_dialog.checkbox_disable_hidraw.get_active()
             game.protonfix = edit_game_dialog.entry_protonfix.get_text()
             game.runner = edit_game_dialog.combobox_runner.get_active_text()
-            game.prevent_sleep = edit_game_dialog.checkbox_prevent_sleep.get_active()
 
             title_formatted = format_title(game.title)
 
@@ -1375,10 +1334,8 @@ class Main(Gtk.ApplicationWindow):
                     game.banner = banner
                 except (subprocess.CalledProcessError, FileNotFoundError) as e:
                     print(f"Error resizing banner: {e}")
-            if edit_game_dialog.combobox_launcher.get_active() == 1:
-                game.runner = "Linux-Native"
-            if edit_game_dialog.combobox_launcher.get_active() == 2:
-                game.runner = "Steam"
+
+            # Runner is already set from combobox_runner — no launcher-type switching needed
 
             icon_temp = os.path.expanduser(edit_game_dialog.icon_temp)
             icon_final = f'{edit_game_dialog.icons_path}/{title_formatted}.ico'
@@ -1403,7 +1360,6 @@ class Main(Gtk.ApplicationWindow):
         return True
 
     def on_settings_dialog_response(self, dialog, response_id, settings_dialog):
-        from faugus.utils import run_file as _run_file  # avoid circular at top level
 
         if faugus_backup:
             subprocess.Popen([sys.executable, __file__])
@@ -1630,7 +1586,7 @@ class Main(Gtk.ApplicationWindow):
                 "banner": game.banner,
                 "playtime": game.playtime,
                 "hidden": game.hidden,
-                "prevent_sleep": game.prevent_sleep,
+
                 "favorite": game.favorite,
             }
 

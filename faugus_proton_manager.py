@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 
+import os
 import requests
 import gi # type: ignore
 import tarfile
 import shutil
+from pathlib import Path
 import gettext
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk, Gio, GLib # type: ignore
-from faugus.language_config import *
-from faugus.dark_theme import *
+from gi.repository import Gtk # type: ignore
+from faugus.dark_theme import apply_dark_theme
+from faugus.language_config import LOCALE_DIR, lang
+from faugus.path_manager import PathManager
 
 faugus_png = PathManager.get_icon('faugus-launcher.png')
 STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data("Steam/compatibilitytools.d"))

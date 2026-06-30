@@ -3,7 +3,6 @@
 import os
 import requests
 import tarfile
-import shutil
 
 
 UMU_URL_TEMPLATE = "https://github.com/Faugus/umu-launcher/releases/download/{}/umu-run"
