@@ -9,7 +9,7 @@ from pathlib import Path
 from faugus.language_config import LOCALE_DIR, lang
 from faugus.path_manager import PathManager
 
-VERSION = "@VERSION@"
+VERSION = "@VERSION@ @RELEASE@"
 
 def get_desktop_dir():
     try:

@@ -1,5 +1,6 @@
 conf_data = configuration_data()
 conf_data.set('VERSION', pkg_version)
+conf_data.set('RELEASE', release)
 
 configure_file(
   input: 'constants.py',

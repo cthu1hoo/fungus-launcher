@@ -15,6 +15,7 @@ prefix = get_option('prefix')
 is_rpm = (prefix == '/usr' or prefix == '/usr/local') ? 'true' : 'false'
 
 pkg_version = get_option('pkg_version')
+release = get_option('release')
 
 py = import('python').find_installation()
 python_site_packages = py.get_install_dir()
@@ -40,6 +41,7 @@ conf_data = configuration_data()
 conf_data.set('IS_RPM_BUILD', is_rpm)
 conf_data.set('PYTHON_SITE_PACKAGES', python_site_packages)
 conf_data.set('VERSION', pkg_version)
+conf_data.set('RELEASE', release)
 
 python_executables = {
   'faugus_launcher.py': 'faugus-launcher',

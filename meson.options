@@ -1,1 +1,2 @@
 option('pkg_version', type: 'string', value: 'dev')
+option('release', type: 'string', value: 'git')
