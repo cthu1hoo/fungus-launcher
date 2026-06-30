@@ -142,19 +142,17 @@ class Main(Gtk.ApplicationWindow):
 
         if self.interface_mode == "List":
             self.small_interface()
-        if self.interface_mode == "Blocks":
+        elif self.interface_mode == "Blocks":
             if self.start_maximized:
                 self.maximize()
             self.big_interface()
-        if self.interface_mode == "Banners":
+        elif self.interface_mode == "Banners":
             if self.start_maximized:
                 self.maximize()
             self.big_interface()
-        if not self.interface_mode:
+        else:
             self.interface_mode = "List"
             self.small_interface()
-
-        self.flowbox.connect("button-press-event", self.on_item_right_click)
 
         GLib.timeout_add_seconds(1, self.check_running_processes)
 
@@ -299,6 +297,7 @@ class Main(Gtk.ApplicationWindow):
 
         self.select_first_child()
 
+        self.flowbox.connect("button-press-event", self.on_item_right_click)
         self.connect("key-press-event", self.on_key_press_event)
         self.show_all()
 
@@ -430,6 +429,7 @@ class Main(Gtk.ApplicationWindow):
 
         self.select_first_child()
 
+        self.flowbox.connect("button-press-event", self.on_item_right_click)
         self.connect("key-press-event", self.on_key_press_event)
         self.show_all()
 
