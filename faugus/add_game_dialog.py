@@ -8,12 +8,10 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 
 import os
-import requests
 import shutil
 import subprocess
 import sys
 import threading
-import urllib.request
 import webbrowser
 
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore

@@ -22,7 +22,6 @@ from faugus.constants import (
     banners_dir,
     config_file_dir,
     desktop_dir,
-    faugus_banner,
     faugus_launcher_dir,
     faugus_notification,
     faugus_png,

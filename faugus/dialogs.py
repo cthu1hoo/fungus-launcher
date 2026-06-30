@@ -9,7 +9,6 @@ from gi.repository import Gtk # type: ignore
 _ = gettext.gettext
 
 from faugus.constants import faugus_notification, faugus_png
-from faugus.utils import _validate_text
 
 class SandboxWarningDialog(Gtk.Dialog):
     """Warn the user that the game executable's directory is not in the sandbox whitelist."""
