@@ -1,13 +1,12 @@
 #!/usr/bin/python3
 
 import os
-import re
 import shutil
 import subprocess
 import sys
 import threading
 
-from gi.repository import Gtk, Gdk, Pango, GLib # type: ignore
+from gi.repository import Gtk, Gdk, GLib # type: ignore
 
 from faugus.constants import (
     VERSION,
@@ -18,7 +17,6 @@ from faugus.constants import (
     faugus_proton_manager,
     faugus_run,
     logs_dir,
-    share_dir,
     setup_i18n,
     umu_run
 )
@@ -712,41 +710,9 @@ class SettingsDialog(Gtk.Dialog):
         else:
             self.checkbox_enable_hdr.set_sensitive(True)
 
-    # TODO copypasta
     def populate_combobox_with_runners(self):
-        runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
-        versions = []
-
-        try:
-            if os.path.exists(runner_path):
-                for entry in os.listdir(runner_path):
-                    entry_path = os.path.join(runner_path, entry)
-                    # Skip non-directories and known system folders
-                    if (
-                        os.path.isdir(entry_path)
-                        and entry != "LegacyRuntime"
-                    ):
-                        versions.append(entry)
-
-                def version_key(v):
-                    parts = re.split(r'(\d+)', v)
-                    return [int(p) if p.isdigit() else p for p in parts]
-
-                versions.sort(key=version_key, reverse=True)
-
-                for version in versions:
-                    self.combobox_runner.append_text(version)
-
-        except Exception as e:
-            print(f"Error accessing the directory: {e}")
-
-        # Set first item active (newest version), or none if empty
-        if versions:
-            self.combobox_runner.set_active(0)
-
-        cell_renderer = self.combobox_runner.get_cells()[0]
-        cell_renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
-        cell_renderer.set_property("max-width-chars", 20)
+        from faugus.utils import populate_combobox_with_runners as _pop
+        _pop(self.combobox_runner)
 
     def on_entry_changed(self, widget, entry):
         if entry.get_text():

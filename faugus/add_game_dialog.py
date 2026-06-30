@@ -8,7 +8,6 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 
 import os
-import re
 import requests
 import shutil
 import subprocess
@@ -17,7 +16,7 @@ import threading
 import urllib.request
 import webbrowser
 
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango # type: ignore
+from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 from PIL import Image
 
 from faugus.config_manager import ConfigManager
@@ -29,7 +28,6 @@ from faugus.constants import (
     faugus_run,
     icons_dir,
      setup_i18n,
-    share_dir,
     umu_run,
 )
 
@@ -531,41 +529,9 @@ class AddGame(Gtk.Dialog):
             self.tab_box2.set_visible(True)
             self.notebook.set_show_tabs(True)
 
-    # TODO copypasta
     def populate_combobox_with_runners(self):
-        runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
-        versions = []
-
-        try:
-            if os.path.exists(runner_path):
-                for entry in os.listdir(runner_path):
-                    entry_path = os.path.join(runner_path, entry)
-                    # Skip non-directories and known system folders
-                    if (
-                        os.path.isdir(entry_path)
-                        and entry != "LegacyRuntime"
-                    ):
-                        versions.append(entry)
-
-                def version_key(v):
-                    parts = re.split(r'(\d+)', v)
-                    return [int(p) if p.isdigit() else p for p in parts]
-
-                versions.sort(key=version_key, reverse=True)
-
-                for version in versions:
-                    self.combobox_runner.append_text(version)
-
-        except Exception as e:
-            print(f"Error accessing the directory: {e}")
-
-        # Set first item active (newest version), or none if empty
-        if versions:
-            self.combobox_runner.set_active(0)
-
-        cell_renderer = self.combobox_runner.get_cells()[0]
-        cell_renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
-        cell_renderer.set_property("max-width-chars", 20)
+        from faugus.utils import populate_combobox_with_runners as _pop
+        _pop(self.combobox_runner)
 
     def on_entry_changed(self, widget, entry):
         if entry.get_text():
