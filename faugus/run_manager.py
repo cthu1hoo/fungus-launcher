@@ -29,7 +29,7 @@ from faugus.constants import (
     setup_i18n,
 )
 from faugus.path_manager import PathManager
-from faugus.utils import update_games_and_config
+from faugus.utils import update_games_and_config, has_proton_installed
 
 _ = setup_i18n()
 
@@ -101,7 +101,10 @@ class FaugusRun:
             protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
             if not protonpath_path.is_dir():
                 self.close_warning_dialog()
-                self.show_error_dialog(protonpath)
+                if not has_proton_installed():
+                    self.show_error_dialog_no_proton()
+                else:
+                    self.show_error_dialog(protonpath)
 
         env_from_file = self.load_env_from_file(envar_dir)
         if env_from_file:
@@ -197,6 +200,56 @@ class FaugusRun:
             self.process.pid,
             self.on_process_exit,
         )
+
+    def show_error_dialog_no_proton(self):
+        """Show error when no proton versions are installed at all."""
+        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog.set_resizable(False)
+        dialog.set_icon_from_file(faugus_png)
+        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
+
+        content_area = dialog.get_content_area()
+        content_area.set_border_width(0)
+        content_area.set_halign(Gtk.Align.CENTER)
+        content_area.set_valign(Gtk.Align.CENTER)
+        content_area.set_vexpand(True)
+        content_area.set_hexpand(True)
+
+        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box_top.set_margin_start(20)
+        box_top.set_margin_end(20)
+        box_top.set_margin_top(20)
+        box_top.set_margin_bottom(20)
+
+        label = Gtk.Label(label=_("No Proton version is installed."))
+        label.set_halign(Gtk.Align.CENTER)
+
+        label2 = Gtk.Label(
+            label=_("Please install one via Settings → Proton Manager."),
+        )
+        label2.set_halign(Gtk.Align.CENTER)
+
+        box_top.pack_start(label, True, True, 0)
+        box_top.pack_start(label2, True, True, 0)
+
+        button_ok = Gtk.Button(label=_("Ok"))
+        button_ok.set_size_request(150, -1)
+        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
+
+        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        box_bottom.set_margin_start(10)
+        box_bottom.set_margin_end(10)
+        box_bottom.set_margin_bottom(10)
+        box_bottom.pack_start(button_ok, True, True, 0)
+
+        content_area.add(box_top)
+        content_area.add(box_bottom)
+
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
+        Gtk.main_quit()
+        sys.exit()
 
     def show_error_dialog(self, protonpath=None, network_error=False):
         dialog = Gtk.Dialog(title="Faugus Launcher")

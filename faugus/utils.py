@@ -148,6 +148,20 @@ def update_games_and_config():
     if changed:
         config_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 
+def has_proton_installed() -> bool:
+    """Check whether any proton/compatibility tool directories exist on disk."""
+    from faugus.constants import share_dir
+
+    compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
+    if not compat_path.exists():
+        return False
+
+    for entry in compat_path.iterdir():
+        if entry.is_dir() and entry.name not in ("LegacyRuntime",):
+            return True
+    return False
+
+
 def run_file(file_path):
     """Launch a file (e.g. .reg) via faugus_run.
 
