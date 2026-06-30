@@ -6,7 +6,9 @@ sudo dnf builddep faugus-launcher.spec
 
 mkdir -p ~/rpmbuild/SOURCES
 
+# need to commit changes first
 git archive --format=tar.gz --prefix=faugus-launcher-${VERSION}/ -o ~/rpmbuild/SOURCES/faugus-launcher-${VERSION}.tar.gz HEAD
 
 rpmbuild -bb faugus-launcher.spec --define "dist $DIST" --define "pkg_version $VERSION" --define "ci_pipeline_iid 1" --define "ci_commit_short_sha abcdef"
 
+echo sudo rpm -Uvh --oldpackage --force ~/rpmbuild/RPMS/noarch/faugus-launcher-1.2.3-1.abcdef.fc43.noarch.rpm
