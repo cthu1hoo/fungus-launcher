@@ -155,19 +155,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_tools.set_margin_top(10)
         self.grid_tools.set_margin_bottom(10)
 
-        css_provider = Gtk.CssProvider()
-        css = """
-        .entry {
-            border-color: Red;
-        }
-        .combobox {
-            border: 1px solid red;
-        }
-        """
-        css_provider.load_from_data(css.encode('utf-8'))
-        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css_provider,
-                                                 Gtk.STYLE_PROVIDER_PRIORITY_USER)
-
         # Widgets for title
         self.label_title = Gtk.Label(label=_("Title"))
         self.label_title.set_halign(Gtk.Align.START)
