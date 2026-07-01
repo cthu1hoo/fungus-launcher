@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -12,10 +13,12 @@ from gi.repository import Gtk, Gdk, GLib, Pango # type: ignore
 from faugus.constants import (
     VERSION,
     envar_dir,
+    share_dir,
 
     faugus_png,
     faugus_proton_manager,
     setup_i18n,
+    umu_run,
 )
 from faugus.config_manager import ConfigManager
 from faugus.dialogs import show_warning_dialog
@@ -143,6 +146,24 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.progress_umu = Gtk.ProgressBar()
         self.progress_umu.set_visible(False)
         self.progress_umu.set_hexpand(True)
+
+        # ── Steam Runtime section ─────────────────────────────────────────
+        self.label_umu_runtime = Gtk.Label(label=_("Steam Runtime"))
+        self.label_umu_runtime.set_halign(Gtk.Align.START)
+
+        self.label_umu_runtime_status = Gtk.Label(label=_("Not checked"))
+        self.label_umu_runtime_status.set_halign(Gtk.Align.START)
+        self.label_umu_runtime_status.set_margin_start(10)
+        self.label_umu_runtime_status.set_max_width_chars(20)
+        self.label_umu_runtime_status.set_ellipsize(Pango.EllipsizeMode.END)
+
+        self.button_umu_runtime = Gtk.Button(label=_("Update Runtime"))
+        self.button_umu_runtime.connect("clicked", self.on_button_umu_runtime_clicked)
+        self.button_umu_runtime.set_size_request(140, -1)
+
+        self.progress_umu_runtime = Gtk.ProgressBar()
+        self.progress_umu_runtime.set_visible(False)
+        self.progress_umu_runtime.set_hexpand(True)
 
         self.label_miscellaneous = Gtk.Label(label=_("Miscellaneous"))
         self.label_miscellaneous.set_halign(Gtk.Align.START)
@@ -283,6 +304,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_umu.attach(self.button_umu_check, 0, 3, 1, 1)
         grid_umu.attach(self.button_umu_download, 1, 3, 1, 1)
         grid_umu.attach(self.progress_umu, 0, 4, 2, 1)
+
+        # Steam Runtime section
+        grid_umu.attach(self.label_umu_runtime, 0, 5, 1, 1)
+        grid_umu.attach(self.label_umu_runtime_status, 0, 6, 1, 1)
+        grid_umu.attach(self.button_umu_runtime, 0, 7, 1, 1)
+        grid_umu.attach(self.progress_umu_runtime, 0, 8, 2, 1)
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
@@ -612,6 +639,111 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             )
             error_dialog.run()
             error_dialog.destroy()
+
+    def on_button_umu_runtime_clicked(self, widget):
+        """Trigger Steam Runtime download/update in a background thread."""
+        widget.set_sensitive(False)
+        self.progress_umu_runtime.set_visible(True)
+        self.progress_umu_runtime.set_fraction(0.0)
+        self.progress_umu_runtime.set_text(_("0%"))
+        self.label_umu_runtime_status.set_text(_("Updating…"))
+
+        def runtime_thread():
+            runner = self.get_default_runner()
+            if not runner:
+                GLib.idle_add(self._on_runtime_done, False, _("No Proton selected"))
+                return
+
+            protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / runner
+            if not protonpath_path.is_dir():
+                GLib.idle_add(
+                    self._on_runtime_done, False,
+                    _("Proton path not found: %s") % runner,
+                )
+                return
+
+            cmd = [str(umu_run), "wineprefixcreate", "/usr/bin/true"]
+            env = os.environ.copy()
+            env["GAMEID"] = "umu-update-handshake"
+            env["PROTONPATH"] = str(protonpath_path)
+
+            def update_progress(line):
+                GLib.idle_add(self.progress_umu_runtime.set_text, line.strip())
+
+            try:
+                proc = subprocess.Popen(
+                    cmd,
+                    env=env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    bufsize=1,
+                    text=True,
+                )
+
+                if proc.stdout is None:
+                    proc.wait()
+                    GLib.idle_add(
+                        self._on_runtime_done, False,
+                        _("No output from umu-run"),
+                    )
+                    return
+
+                for raw_line in proc.stdout:
+                    line = raw_line.strip()
+                    if line:
+                        print(f"[Runtime] {line}")
+                        if "Downloading" in line or "Extracting" in line:
+                            GLib.idle_add(
+                                self.progress_umu_runtime.set_fraction,
+                                0.5,
+                            )
+                            GLib.idle_add(update_progress, line)
+                        elif "up to date" in line.lower():
+                            GLib.idle_add(
+                                self._on_runtime_done, True,
+                                _("Already up to date"),
+                            )
+                            return
+
+                proc.wait()
+
+                if proc.returncode == 0:
+                    GLib.idle_add(
+                        self._on_runtime_done, True,
+                        _("Runtime updated successfully"),
+                    )
+                else:
+                    GLib.idle_add(
+                        self._on_runtime_done, False,
+                        _("Update failed (exit code %d)") % proc.returncode,
+                    )
+            except Exception as e:
+                print(f"[Runtime] Error: {e}")
+                GLib.idle_add(self._on_runtime_done, False, str(e))
+
+        threading.Thread(target=runtime_thread, daemon=True).start()
+
+    def _on_runtime_done(self, success: bool, message: str) -> bool:
+        """Callback after Steam Runtime update completes."""
+        self.button_umu_runtime.set_sensitive(True)
+        self.progress_umu_runtime.set_visible(False)
+        self.label_umu_runtime_status.set_text(message)
+
+        if success:
+            self.progress_umu_runtime.set_fraction(1.0)
+        else:
+            error_dialog = Gtk.MessageDialog(
+                parent=self.parent,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text=_("Runtime update failed"),
+            )
+            error_dialog.format_secondary_text(message)
+            error_dialog.run()
+            error_dialog.destroy()
+
+        return False
 
     def track_modifications(self, container):
         for child in container.get_children():
