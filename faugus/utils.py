@@ -1,11 +1,14 @@
 #!/usr/bin/python3
 
+import gettext
 import json
 import os
 import re
 import subprocess
 import unicodedata
 from pathlib import Path
+
+_ = gettext.gettext
 
 from gi.repository import Pango  # type: ignore
 
@@ -224,6 +227,45 @@ def is_executable_in_whitelist(exec_path: str, game_dirs: list[str]) -> bool:
             return True
 
     return False
+
+
+def pick_folder(title: str, transient_for, current_folder: str | None = None) -> str | None:
+    """Open a GTK folder picker and return the selected path (or ``None``).
+
+    Parameters
+    ----------
+    title : str
+        Dialog window title.
+    transient_for : Gtk.Window
+        Transient parent window.
+    current_folder : str, optional
+        Folder to open by default.  Falls back to ``~/`` if omitted or
+        the path does not exist.
+    """
+    from gi.repository import Gtk  # type: ignore
+
+    chooser = Gtk.FileChooserNative(
+        title=title,
+        transient_for=transient_for,
+        action=Gtk.FileChooserAction.SELECT_FOLDER,
+        accept_label=_("Open"),
+        cancel_label=_("Cancel"),
+    )
+
+    if current_folder and os.path.isdir(current_folder):
+        chooser.set_current_folder(current_folder)
+    else:
+        chooser.set_current_folder(os.path.expanduser("~"))
+
+    response = chooser.run()
+
+    if response == Gtk.ResponseType.ACCEPT:
+        result = chooser.get_filename()
+    else:
+        result = None
+
+    chooser.destroy()
+    return result
 
 
 def run_file(file_path):

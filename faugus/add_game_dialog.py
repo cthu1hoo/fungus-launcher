@@ -31,7 +31,7 @@ from faugus.constants import (
 
 # ── i18n (must happen before any UI code) ─────────────────────────────
 _ = setup_i18n()
-from faugus.utils import format_title, _validate_text
+from faugus.utils import format_title, pick_folder, _validate_text
 
 
 
@@ -1009,27 +1009,15 @@ class AddGame(Gtk.Dialog):
         filechooser.destroy()
 
     def on_button_search_prefix_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
+        current = self.entry_prefix.get_text()
+        folder = pick_folder(
             title=_("Select a prefix location"),
             transient_for=self,
-            action=Gtk.FileChooserAction.SELECT_FOLDER,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
+            current_folder=current if current else os.path.expanduser(self.default_prefix),
         )
-
-        if not self.entry_prefix.get_text():
-            filechooser.set_current_folder(os.path.expanduser(self.default_prefix))
-        else:
-            filechooser.set_current_folder(self.entry_prefix.get_text())
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            new_prefix = filechooser.get_filename()
-            self.default_prefix = new_prefix
-            self.entry_prefix.set_text(self.default_prefix)
-
-        filechooser.destroy()
+        if folder:
+            self.default_prefix = folder
+            self.entry_prefix.set_text(folder)
 
     def validate_fields(self, entry):
         # Validate the input fields for title, prefix and path

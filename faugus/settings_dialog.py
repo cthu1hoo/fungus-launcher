@@ -21,6 +21,7 @@ from faugus.constants import (
 from faugus.language_config import LOCALE_DIR
 from faugus.config_manager import ConfigManager
 from faugus.dialogs import show_warning_dialog
+from faugus.utils import pick_folder
 
 
 
@@ -1021,27 +1022,13 @@ class SettingsDialog(Gtk.Dialog):
         return show_warning_dialog(parent, title, confirm=True)
 
     def on_button_search_prefix_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
+        folder = pick_folder(
             title=_("Select a prefix location"),
             transient_for=self,
-            action=Gtk.FileChooserAction.SELECT_FOLDER,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
+            current_folder=self.default_prefix,
         )
-
-        if os.path.isdir(self.default_prefix):
-            filechooser.set_current_folder(self.default_prefix)
-        else:
-            filechooser.set_current_folder(os.path.expanduser("~"))
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            folder = filechooser.get_filename()
-            if folder:
-                self.entry_default_prefix.set_text(folder)
-
-        filechooser.destroy()
+        if folder:
+            self.entry_default_prefix.set_text(folder)
 
     def load_config(self):
         cfg = ConfigManager()
