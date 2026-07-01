@@ -870,22 +870,21 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         filechooser.set_current_folder(initial_folder)
 
-        if self.combobox_launcher.get_active() != 1:
-            windows_filter = Gtk.FileFilter()
-            windows_filter.set_name(_("Windows files"))
-            windows_filter.add_pattern("*.exe")
-            windows_filter.add_pattern("*.msi")
-            windows_filter.add_pattern("*.bat")
-            windows_filter.add_pattern("*.lnk")
-            windows_filter.add_pattern("*.reg")
+        windows_filter = Gtk.FileFilter()
+        windows_filter.set_name(_("Windows files"))
+        windows_filter.add_pattern("*.exe")
+        windows_filter.add_pattern("*.msi")
+        windows_filter.add_pattern("*.bat")
+        windows_filter.add_pattern("*.lnk")
+        windows_filter.add_pattern("*.reg")
 
-            all_files_filter = Gtk.FileFilter()
-            all_files_filter.set_name(_("All files"))
-            all_files_filter.add_pattern("*")
+        all_files_filter = Gtk.FileFilter()
+        all_files_filter.set_name(_("All files"))
+        all_files_filter.add_pattern("*")
 
-            filechooser.add_filter(windows_filter)
-            filechooser.add_filter(all_files_filter)
-            filechooser.set_filter(windows_filter)
+        filechooser.add_filter(windows_filter)
+        filechooser.add_filter(all_files_filter)
+        filechooser.set_filter(windows_filter)
 
         response = filechooser.run()
 

@@ -977,10 +977,7 @@ class Main(Gtk.ApplicationWindow):
                 return True
 
             prefix = os.path.normpath(add_game_dialog.entry_prefix.get_text())
-            if add_game_dialog.combobox_launcher.get_active() in (0, 1, 2):
-                title = add_game_dialog.entry_title.get_text()
-            else:
-                title = add_game_dialog.combobox_launcher.get_active_text()
+            title = add_game_dialog.entry_title.get_text()
 
             if os.path.exists(games_json):
                 existing = load_games_json(games_json)
@@ -1018,13 +1015,12 @@ class Main(Gtk.ApplicationWindow):
             save_games_json(games_json, [*self.games, game])
             self.games.append(game)
 
-            if add_game_dialog.combobox_launcher.get_active() in (0, 1, 2):
-                self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
-                self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
+            self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
+            self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
 
-                self.add_item_list(game)
-                self.update_list()
-                self.select_game_by_title(title)
+            self.add_item_list(game)
+            self.update_list()
+            self.select_game_by_title(title)
 
         else:
             if os.path.isfile(add_game_dialog.icon_temp):
