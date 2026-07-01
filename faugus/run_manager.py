@@ -8,6 +8,7 @@ import re
 import shlex
 import signal
 import subprocess
+import psutil  # type: ignore
 import sys
 import time
 from pathlib import Path
@@ -46,7 +47,8 @@ class FaugusRun:
         self.text_view = None
         self._env_set = set()
         self.load_config()
-        signal.signal(signal.SIGUSR1, self.on_process_exit)
+        signal.signal(signal.SIGUSR1, self.on_sigusr1)
+        signal.signal(signal.SIGTERM, self.on_sigterm)
 
     def start_process(self, command):
         if self.discrete_gpu:
@@ -548,19 +550,26 @@ class FaugusRun:
     def on_log_window_delete_event(self, widget, event):
         return True
 
+    def on_sigusr1(self, signum, frame):
+        """Handle SIGUSR1: kill children, then terminate ourselves via SIGTERM."""
+        self._kill_children()
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    def on_sigterm(self, signum, frame):
+        """Handle SIGTERM: perform full cleanup and exit."""
+        self.do_process_exit()
+
     def on_process_exit(self, pid, condition):
-        import psutil
+        """GLib child watch callback — fires when bwrap exits."""
+        self.do_process_exit()
+        return False
 
-        def kill_child_proc():
-            if self.process and self.process.poll() is None:
-                try:
-                    parent = psutil.Process(self.process.pid)
-                    for child in parent.children(recursive=True):
-                        child.kill()
-                    parent.kill()
-                except psutil.NoSuchProcess:
-                    pass
+    def do_process_exit(self):
+        """Shared cleanup: kill children, save playtime, close UI, quit."""
+        # Kill any remaining child processes (bwrap + descendants)
+        self._kill_children()
 
+        # Save playtime
         end_time = time.time()
         runtime = int(end_time - getattr(self, "start_time", end_time))
 
@@ -580,9 +589,17 @@ class FaugusRun:
         GLib.idle_add(self.close_splash_window)
         GLib.idle_add(self.close_log_window)
         GLib.idle_add(Gtk.main_quit)
-        kill_child_proc()
 
-        return False
+    def _kill_children(self):
+        """Kill the bwrap process and all its descendants."""
+        if self.process and self.process.poll() is None:
+            try:
+                parent = psutil.Process(self.process.pid)
+                for child in parent.children(recursive=True):
+                    child.kill()
+                parent.kill()
+            except psutil.NoSuchProcess:
+                pass
 
 
 def handle_command(message, command=None):
