@@ -268,10 +268,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_show_hidden.set_active(False)
         self.checkbox_show_hidden.set_tooltip_text(_("Press Ctrl+H to show/hide games."))
 
-        self.checkbox_wayland_driver = Gtk.CheckButton(label=_("Use Wayland driver (experimental)"))
-        self.checkbox_wayland_driver.set_active(False)
-        self.checkbox_wayland_driver.set_tooltip_text(_("Only works with GE-Proton10 or Proton-EM-10."))
-
         # Checkboxes for optional features
         # Button Cancel
         self.button_cancel = Gtk.Button(label=_("Cancel"))
@@ -438,7 +434,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_miscellaneous.attach(self.checkbox_splash_disable, 0, 3, 1, 1)
         grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 8, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_wayland_driver, 0, 9, 1, 1)
 
         grid_envar.attach(self.label_envar, 0, 0, 1, 1)
         grid_envar.attach(scrolled_window, 0, 1, 1, 1)
@@ -615,7 +610,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         checkbox_splash_disable = self.checkbox_splash_disable.get_active()
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
-        checkbox_wayland_driver = self.checkbox_wayland_driver.get_active()
         checkbox_start_maximized = self.checkbox_start_maximized.get_active()
 
         language = self.lang_codes.get(combobox_language, "en_US")
@@ -627,7 +621,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             checkbox_splash_disable,
             checkbox_mono_icon,
             checkbox_start_maximized,
-            checkbox_wayland_driver,
             language,
             checkbox_show_hidden
         )
@@ -921,7 +914,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
         show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
-        wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
         self.language = cfg.config.get('language', '')
         game_dirs_str = cfg.config.get('game-directories', '').strip()
 
@@ -938,7 +930,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_mono_icon.set_active(self.mono_icon)
         self.checkbox_start_maximized.set_active(start_maximized)
         self.checkbox_show_hidden.set_active(show_hidden)
-        self.checkbox_wayland_driver.set_active(wayland_driver)
 
         model_language = self.combobox_language.get_model()
         index_language = 0

@@ -53,10 +53,6 @@ class FaugusRun:
             os.environ["DRI_PRIME"] = "1"
             self._env_set.add("DRI_PRIME")
 
-        if self.wayland_driver:
-            os.environ["PROTON_ENABLE_WAYLAND"] = "1"
-            self._env_set.add("PROTON_ENABLE_WAYLAND")
-
         self.extract_env_from_message()
 
         self.start_time = time.time()
@@ -333,7 +329,6 @@ class FaugusRun:
         self.discrete_gpu = cfg.config.get("discrete-gpu", "False") == "True"
         self.splash_disable = cfg.config.get("splash-disable", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
-        self.wayland_driver = cfg.config.get("wayland-driver", "False") == "True"
         self.language = cfg.config.get("language", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
 

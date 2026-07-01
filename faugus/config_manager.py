@@ -17,7 +17,6 @@ class ConfigManager:
             'start-boot': 'False',
             'mono-icon': 'False',
             'start-maximized': 'False',
-            'wayland-driver': 'False',
             'language': lang,
             'show-hidden': 'False',
             'game-directories': '',

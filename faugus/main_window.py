@@ -155,7 +155,6 @@ class Main(Gtk.ApplicationWindow):
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
 
-        self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
         self.language = cfg.config.get('language', '')
         self.show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         self.game_directories = cfg.config.get('game-directories', '').strip()
