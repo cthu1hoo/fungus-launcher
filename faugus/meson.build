@@ -14,7 +14,6 @@ py.install_sources(
   '__init__.py',
   'add_game_dialog.py',
   'app.py',
-  'components.py',
   'config_manager.py',
   'dark_theme.py',
   'dialogs.py',
@@ -25,6 +24,7 @@ py.install_sources(
   'process_manager.py',
   'run_manager.py',
   'settings_dialog.py',
+  'umu_manager.py',
   'utils.py',
   subdir: 'faugus',
 )
