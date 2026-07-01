@@ -20,6 +20,27 @@ def format_title(title):
     return re.sub(r"\s+", "-", title)
 
 
+def is_safe_prefix_path(path: str) -> bool:
+    """Check whether *path* is a safe target for recursive deletion.
+
+    Returns ``False`` if the path resolves to the user's home directory,
+    the filesystem root, or any direct parent of the home directory.
+    """
+    expanded = os.path.expanduser(path)
+    resolved = os.path.realpath(expanded)
+    home = os.path.realpath(os.path.expanduser("~"))
+
+    # Exact match with home or root
+    if resolved == home or resolved == "/":
+        return False
+
+    # Direct parent of home (e.g. "/" is parent of "/home/user")
+    if resolved == os.path.dirname(home):
+        return False
+
+    return True
+
+
 
 
 def _validate_text(entry):

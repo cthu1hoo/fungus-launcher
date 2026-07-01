@@ -47,7 +47,7 @@ from faugus.process_manager import (
     save_process_to_file,
 )
 from faugus.settings_dialog import SettingsDialog
-from faugus.utils import format_title
+from faugus.utils import format_title, is_safe_prefix_path
 from faugus.umu_manager import (
     check_and_install_if_needed,
     is_umu_installed,
@@ -705,6 +705,13 @@ class Main(Gtk.ApplicationWindow):
 
                 # Remove game and Wine prefix
                 prefix_path = os.path.expanduser(game.prefix)
+
+                if not is_safe_prefix_path(prefix_path):
+                    self.show_warning_dialog(
+                        self,
+                        _("Cannot delete prefix: the path is too broad and would remove important files."),
+                    )
+                    return
 
                 try:
                     shutil.rmtree(prefix_path)

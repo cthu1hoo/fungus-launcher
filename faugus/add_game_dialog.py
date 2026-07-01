@@ -32,7 +32,7 @@ from faugus.constants import (
 
 # ── i18n (must happen before any UI code) ─────────────────────────────
 _ = setup_i18n()
-from faugus.utils import EntryTooltipMixin, format_title, pick_folder, _validate_text
+from faugus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, pick_folder, _validate_text
 
 
 
@@ -977,6 +977,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
                 return False
 
+            if not is_safe_prefix_path(prefix):
+                self.entry_prefix.get_style_context().add_class("entry")
+                self.notebook.set_current_page(0)
+                return False
+
         if entry == "path":
             if not title or not path:
                 if not title:
@@ -1003,6 +1008,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                     self.entry_prefix.get_style_context().add_class("entry")
                     self.notebook.set_current_page(0)
 
+                return False
+
+            if not is_safe_prefix_path(prefix):
+                self.entry_prefix.get_style_context().add_class("entry")
+                self.notebook.set_current_page(0)
                 return False
 
         return True
