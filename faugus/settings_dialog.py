@@ -102,7 +102,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.grid_game_dirs.set_margin_top(10)
         self.grid_game_dirs.set_margin_bottom(10)
 
-        self.label_game_dirs = Gtk.Label(label=_("Game Directories (bubblewrap)"))
+        self.label_game_dirs = Gtk.Label(label=_("Game Directories"))
         self.label_game_dirs.set_halign(Gtk.Align.START)
         self.label_game_dirs.set_tooltip_text(_("Directories passed into the sandboxed environment"))
 
