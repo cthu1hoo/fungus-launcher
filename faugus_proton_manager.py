@@ -10,6 +10,7 @@ import requests
 import gi # type: ignore
 import tarfile
 import shutil
+import platform
 from pathlib import Path
 import gettext
 
@@ -22,6 +23,9 @@ from faugus.path_manager import PathManager
 
 faugus_png = PathManager.get_icon('faugus-launcher.png')
 STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data("Steam/compatibilitytools.d"))
+
+# Determine the machine's native architecture for asset filtering.
+MACHINE_ARCH = platform.machine().lower()  # e.g. "x86_64", "aarch64"
 
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
@@ -401,6 +405,56 @@ class ProtonDownloader(Gtk.Dialog):
             "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
         )
 
+    def _get_arch_asset(self, assets):
+        """Find the best asset for the machine's architecture.
+
+        GE-Proton naming conventions:
+        - Default (x86_64) build: ``GE-Proton11-1.tar.gz`` (no arch suffix)
+        - Explicit x86_64 build: ``GE-Proton11-1-x86_64.tar.gz``
+        - aarch64 build:         ``GE-Proton11-1-aarch64.tar.gz``
+
+        On x86_64 machines we want the default or ``-x86_64`` variant.
+        On aarch64 machines we want the ``-aarch64`` variant.
+        """
+        # First pass: look for an exact arch match (e.g. ``-aarch64.tar.gz``).
+        for asset in assets:
+            name = asset["name"]
+            if not name.endswith((".tar.gz", ".tar.xz")):
+                continue
+            for ext in (".tar.xz", ".tar.gz"):
+                if name.endswith(ext):
+                    stem = name[: -len(ext)]
+                    break
+            else:
+                continue
+            if stem.endswith(MACHINE_ARCH):
+                print(f"[ProtonManager] Selected asset for arch {MACHINE_ARCH}: {name}")
+                return asset
+
+        # Second pass (x86_64 only): the default build has no arch suffix.
+        if MACHINE_ARCH == "x86_64":
+            for asset in assets:
+                name = asset["name"]
+                if not name.endswith((".tar.gz", ".tar.xz")):
+                    continue
+                # Avoid picking up ``-aarch64.tar.gz`` by checking stem.
+                for ext in (".tar.xz", ".tar.gz"):
+                    if name.endswith(ext):
+                        stem = name[: -len(ext)]
+                        break
+                else:
+                    continue
+                if not stem.endswith(MACHINE_ARCH) and not stem.endswith("aarch64"):
+                    print(f"[ProtonManager] Selected default (x86_64) asset: {name}")
+                    return asset
+
+        # Fallback: return the first tar archive.
+        for asset in assets:
+            if asset["name"].endswith((".tar.gz", ".tar.xz")):
+                print(f"[ProtonManager] No arch-specific asset found for {MACHINE_ARCH}, falling back to: {asset['name']}")
+                return asset
+        return None
+
     def _fetch_releases_from_url(self, url):
         """Fetch and filter releases from a GitHub API URL. Returns a list of release dicts."""
         page = 1
@@ -543,15 +597,18 @@ class ProtonDownloader(Gtk.Dialog):
 
     def on_download_clicked(self, widget, release):
         self.disable_all_buttons()
-        for asset in release["assets"]:
-            if asset["name"].endswith((".tar.gz", ".tar.xz")):
-                self.download_and_extract(
-                    asset["browser_download_url"],
-                    asset["name"],
-                    release["tag_name"],
-                    widget
-                )
-                break
+        asset = self._get_arch_asset(release["assets"])
+        if asset:
+            self.download_and_extract(
+                asset["browser_download_url"],
+                asset["name"],
+                release["tag_name"],
+                widget
+            )
+        else:
+            print(f"[ProtonManager] No suitable asset found for {release['tag_name']}")
+            self.update_button(widget, _("Download"))
+            self.enable_all_buttons()
 
     def download_and_extract(self, url, filename, tag_name, button):
         button.set_label(_("Downloading..."))
