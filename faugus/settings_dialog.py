@@ -543,13 +543,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 GLib.idle_add(self.progress_umu.set_fraction, percent / 100.0)
                 GLib.idle_add(self.progress_umu.set_text, _("{}%").format(percent))
 
-            success = check_and_install_if_needed(progress_callback=progress_cb)
+            success, status = check_and_install_if_needed(progress_callback=progress_cb)
             GLib.idle_add(self.progress_umu.set_visible, False)
-            GLib.idle_add(self._on_umu_download_done, success)
+            GLib.idle_add(self._on_umu_download_done, success, status)
 
         threading.Thread(target=download_thread, daemon=True).start()
 
-    def _on_umu_download_done(self, success):
+    def _on_umu_download_done(self, success, status):
         """Callback after UMU download completes."""
         self.button_umu_check.set_sensitive(True)
         self.button_umu_download.set_sensitive(False)
@@ -558,6 +558,46 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             installed = get_installed_umu_version()
             self.label_umu_installed.set_text(installed)
             self.button_umu_download.hide()
+
+            if status == "up_to_date":
+                info_dialog = Gtk.MessageDialog(
+                    parent=self.parent,
+                    flags=Gtk.DialogFlags.MODAL,
+                    message_type=Gtk.MessageType.INFO,
+                    buttons=Gtk.ButtonsType.OK,
+                    text=_("UMU-Launcher is up to date"),
+                )
+                info_dialog.format_secondary_text(
+                    _("The UMU-Launcher is already at the latest version."),
+                )
+                info_dialog.run()
+                info_dialog.destroy()
+            elif status == "updated":
+                info_dialog = Gtk.MessageDialog(
+                    parent=self.parent,
+                    flags=Gtk.DialogFlags.MODAL,
+                    message_type=Gtk.MessageType.INFO,
+                    buttons=Gtk.ButtonsType.OK,
+                    text=_("UMU-Launcher updated"),
+                )
+                info_dialog.format_secondary_text(
+                    _("The UMU-Launcher has been updated successfully."),
+                )
+                info_dialog.run()
+                info_dialog.destroy()
+            elif status == "installed":
+                info_dialog = Gtk.MessageDialog(
+                    parent=self.parent,
+                    flags=Gtk.DialogFlags.MODAL,
+                    message_type=Gtk.MessageType.INFO,
+                    buttons=Gtk.ButtonsType.OK,
+                    text=_("UMU-Launcher installed"),
+                )
+                info_dialog.format_secondary_text(
+                    _("The UMU-Launcher has been installed successfully."),
+                )
+                info_dialog.run()
+                info_dialog.destroy()
         else:
             error_dialog = Gtk.MessageDialog(
                 parent=self.parent,

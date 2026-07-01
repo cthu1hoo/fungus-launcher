@@ -33,6 +33,7 @@ bwrap \
 	--unshare-cgroup \
 	--unshare-pid \
 	--unshare-uts \
+	--unshare-net \
 	--new-session \
 	--setenv DRI_PRIME "${DRI_PRIME}" \
 	--setenv __NV_PRIME_RENDER_OFFLOAD "${__NV_PRIME_RENDER_OFFLOAD}" \

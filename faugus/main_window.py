@@ -811,14 +811,14 @@ class Main(Gtk.ApplicationWindow):
             GLib.idle_add(self._umu_progress.set_text, _("{}%").format(percent))
 
         def download_thread():
-            success = check_and_install_if_needed(progress_callback=on_download_progress)
+            success, status = check_and_install_if_needed(progress_callback=on_download_progress)
             GLib.idle_add(progress_window.destroy)
-            GLib.idle_add(self._on_umu_download_done, success, game)
+            GLib.idle_add(self._on_umu_download_done, success, status, game)
 
         thread = threading.Thread(target=download_thread, daemon=True)
         thread.start()
 
-    def _on_umu_download_done(self, success, game):
+    def _on_umu_download_done(self, success, status, game):
         """Callback when UMU download completes."""
         if success:
             # Continue with game launch

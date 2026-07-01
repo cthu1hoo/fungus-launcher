@@ -158,24 +158,42 @@ def download_umu_run(version: str, progress_callback=None) -> bool:
     return True
 
 
-def check_and_install_if_needed(progress_callback=None) -> bool:
-    """Install the latest UMU-Launcher if it is not already present.
+def check_and_install_if_needed(progress_callback=None) -> tuple[bool, str]:
+    """Install or update the UMU-Launcher to the latest version.
+
+    If the binary is not installed, it will be downloaded. If the installed
+    version differs from the latest, it will be updated.
 
     Args:
         progress_callback: Optional callable receiving ``percent: int``.
 
     Returns:
-        ``True`` if UMU is now available (was already installed or just
-        downloaded), ``False`` if the download failed.
+        A tuple ``(success, status)`` where ``status`` is one of:
+        ``"up_to_date"``, ``"updated"``, ``"installed"``, ``"failed"``.
     """
     installed = is_umu_installed()
     print(f"[UMU] Already installed: {installed}")
+
     if installed:
-        return True
+        installed_version = get_installed_umu_version()
+        latest = get_latest_umu_version()
+        print(f"[UMU] Installed version: {installed_version}")
+        print(f"[UMU] Latest version: {latest}")
+        if latest is None:
+            return (False, "failed")
+        if installed_version == latest:
+            print("[UMU] Already up to date")
+            return (True, "up_to_date")
+        print(f"[UMU] Outdated: {installed_version} < {latest}, updating...")
+        if download_umu_run(latest, progress_callback):
+            return (True, "updated")
+        return (False, "failed")
 
     latest = get_latest_umu_version()
     print(f"[UMU] Latest version result: {latest}")
     if latest is None:
-        return False
+        return (False, "failed")
 
-    return download_umu_run(latest, progress_callback)
+    if download_umu_run(latest, progress_callback):
+        return (True, "installed")
+    return (False, "failed")
