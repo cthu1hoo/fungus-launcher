@@ -221,7 +221,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.entry_protonfix.connect("query-tooltip", self.on_entry_query_tooltip)
         self.button_search_protonfix = Gtk.Button()
         self.button_search_protonfix.set_image(
-            Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
+            Gtk.Image.new_from_icon_name("emblem-web-symbolic", Gtk.IconSize.BUTTON))
         self.button_search_protonfix.connect("clicked", self.on_button_search_protonfix_clicked)
         self.button_search_protonfix.set_size_request(50, -1)
 
