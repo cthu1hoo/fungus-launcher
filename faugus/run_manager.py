@@ -22,7 +22,7 @@ from faugus.constants import (
     envar_dir,
     faugus_notification,
     faugus_png,
-    games_json as games_dir,
+    games_json,
     share_dir,
     umu_run,
     setup_i18n,
@@ -638,9 +638,9 @@ class FaugusRun:
 
         game_id = os.environ.get("GAMEID")
 
-        if game_id and os.path.exists(games_dir):
+        if game_id and os.path.exists(games_json):
             try:
-                with open(games_dir, encoding="utf-8") as f:
+                with open(games_json, encoding="utf-8") as f:
                     games = json.load(f)
 
                 for game in games:
@@ -649,7 +649,7 @@ class FaugusRun:
                         game["playtime"] = old_time + runtime
                         break
 
-                with open(games_dir, "w", encoding="utf-8") as f:
+                with open(games_json, "w", encoding="utf-8") as f:
                     json.dump(games, f, indent=4)
 
             except Exception:
@@ -731,11 +731,11 @@ def build_launch_command(game):
 
 
 def load_game_from_json(gameid):
-    if not os.path.exists(games_dir):
+    if not os.path.exists(games_json):
         return None
 
     try:
-        with open(games_dir, encoding="utf-8") as f:
+        with open(games_json, encoding="utf-8") as f:
             games = json.load(f)
     except json.JSONDecodeError:
         return None
