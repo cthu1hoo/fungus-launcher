@@ -1,4 +1,4 @@
-#!/usr/bin/bash -x
+#!/usr/bin/bash -e
 
 # we only set those if DRI_PRIME is set (use discrete gpu is checked)
 # DRI_PRIME=1 is not enough for nvidia, it works but handoff is slow
