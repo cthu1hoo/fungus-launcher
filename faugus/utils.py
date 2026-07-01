@@ -216,13 +216,22 @@ def is_executable_in_whitelist(exec_path: str, game_dirs: list[str]) -> bool:
         return True  # no whitelist configured — allow everything
 
     exec_dir = os.path.dirname(os.path.abspath(exec_path))
+    print(f"[sandbox-check] exec_path={exec_path!r}")
+    print(f"[sandbox-check] exec_dir={exec_dir!r}")
+    print(f"[sandbox-check] game_dirs={game_dirs!r}")
 
     for whitelisted in game_dirs:
         wl_real = os.path.realpath(whitelisted)
-        # Exact match or exec_dir is a subdirectory of the whitelist
-        if exec_dir == wl_real or exec_dir.startswith(wl_real + os.sep):
+        match_exact = exec_dir == wl_real
+        match_prefix = exec_dir.startswith(wl_real + os.sep)
+        print(f"[sandbox-check]   wl={whitelisted!r} -> realpath={wl_real!r}")
+        print(f"[sandbox-check]     exact match: {match_exact}")
+        print(f"[sandbox-check]     prefix match: {match_prefix}")
+        if match_exact or match_prefix:
+            print(f"[sandbox-check]   => MATCH")
             return True
 
+    print(f"[sandbox-check]   => NO MATCH")
     return False
 
 

@@ -146,6 +146,7 @@ class FaugusRun:
 
             # Check whether the game executable's directory is within the whitelist
             exec_path = self._extract_executable_path(cmd)
+            print(f"[sandbox-check] raw exec_path from command: {exec_path!r}")
             if exec_path and not is_executable_in_whitelist(exec_path, valid_dirs):
                 GLib.idle_add(
                     self._show_sandbox_warning, exec_path, valid_dirs
@@ -345,11 +346,16 @@ class FaugusRun:
         except ValueError:
             return None
 
+        print(f"[sandbox-check] raw command: {command!r}")
+        print(f"[sandbox-check] shlex tokens: {tokens!r}")
+
         # Filter out environment-variable assignments (KEY=value)
         positional = [
             t for t in tokens
             if "=" not in t.split("/")[0] or t.startswith("/")
         ]
+
+        print(f"[sandbox-check] positional tokens: {positional!r}")
 
         # The last positional token should be the game executable
         if positional:
