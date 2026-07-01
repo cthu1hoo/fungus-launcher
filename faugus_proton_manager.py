@@ -176,6 +176,8 @@ class ProtonDownloader(Gtk.Dialog):
         self._refresh_button.set_tooltip_text(_("Refresh releases list"))
         self._refresh_button.connect("clicked", self._on_refresh_clicked)
         self._refresh_button.set_sensitive(False)
+        self._refresh_button.set_margin_end(10)
+        self._refresh_button.set_margin_bottom(10)
         action_area.pack_start(self._refresh_button, False, False, 0)
         self._refresh_button.show()
 
@@ -214,6 +216,14 @@ class ProtonDownloader(Gtk.Dialog):
 
     CACHE_TTL = 300  # 5 minutes
 
+    class RateLimitError(Exception):
+        """Raised when GitHub API returns a rate-limit response."""
+        pass
+
+    class RateLimited(Exception):
+        """Raised when all sources are rate-limited and no cache is available."""
+        pass
+
     def _cache_key(self, url):
         """Generate a safe cache filename from a URL."""
         h = hashlib.sha256(url.encode()).hexdigest()[:16]
@@ -241,7 +251,20 @@ class ProtonDownloader(Gtk.Dialog):
 
         # Fetch fresh data.
         print(f"[ProtonManager] Fetching: {url}")
-        releases = self._fetch_releases_from_url(url)
+        try:
+            releases = self._fetch_releases_from_url(url)
+        except self.RateLimitError as exc:
+            print(f"[ProtonManager] Rate limited: {exc}")
+            # Fall back to cached data if available.
+            if cache_path.exists():
+                try:
+                    with open(cache_path) as f:
+                        entry = json.load(f)
+                    print(f"[ProtonManager] Using stale cache due to rate limit")
+                    return entry["data"]
+                except (json.JSONDecodeError, KeyError):
+                    pass
+            raise self.RateLimited()
 
         # Save to cache.
         try:
@@ -289,6 +312,9 @@ class ProtonDownloader(Gtk.Dialog):
             # Schedule UI updates on the main thread.
             result = GLib.idle_add(self._render_releases, ge_releases, em_releases)
             print(f"[ProtonManager] GLib.idle_add returned: {result}")
+        except self.RateLimited:
+            print("[ProtonManager] Rate limited on all sources, no cache available")
+            GLib.idle_add(self._render_rate_limited)
         except Exception as e:
             print(f"[ProtonManager] Exception in fetch thread: {e}")
             import traceback
@@ -340,6 +366,23 @@ class ProtonDownloader(Gtk.Dialog):
             err_label.show()
         return False  # do not repeat
 
+    def _render_rate_limited(self):
+        """Show a rate-limit message in both grids (called on the main thread)."""
+        self._hide_loading_state()
+        self._refresh_button.set_sensitive(True)
+        msg = _("GitHub API rate limit reached. Please try again later or use the refresh button.")
+        for grid, label in [(self.grid_ge, self._loading_label_ge),
+                            (self.grid_em, self._loading_label_em)]:
+            if label.get_parent():
+                grid.remove(label)
+            rate_label = Gtk.Label(label=msg)
+            rate_label.set_halign(Gtk.Align.CENTER)
+            rate_label.set_valign(Gtk.Align.CENTER)
+            rate_label.set_margin_top(20)
+            grid.attach(rate_label, 0, 0, 2, 1)
+            rate_label.show()
+        return False  # do not repeat
+
     def _show_no_releases(self):
         """Show a 'no releases found' message when filtering yields nothing."""
         no_release_msg = Gtk.Label(label=_("No releases found."))
@@ -374,6 +417,11 @@ class ProtonDownloader(Gtk.Dialog):
                     break
                 releases.extend(page_releases)
                 page += 1
+            elif response.status_code == 403:
+                body = response.json()
+                if isinstance(body, dict) and "rate limit" in body.get("message", "").lower():
+                    raise self.RateLimitError("GitHub API rate limit exceeded")
+                break
             else:
                 break
 
