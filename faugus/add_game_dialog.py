@@ -275,11 +275,17 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         # Button Cancel
         self.button_cancel = Gtk.Button(label="Cancel")
+        self.button_cancel.set_image(
+            Gtk.Image.new_from_icon_name("process-stop-symbolic", Gtk.IconSize.BUTTON))
+        self.button_cancel.set_image_position(Gtk.PositionType.LEFT)
         self.button_cancel.connect("clicked", lambda widget: self.response(Gtk.ResponseType.CANCEL))
         self.button_cancel.set_size_request(150, -1)
 
         # Button Ok
         self.button_ok = Gtk.Button(label="Ok")
+        self.button_ok.set_image(
+            Gtk.Image.new_from_icon_name("dialog-ok-symbolic", Gtk.IconSize.BUTTON))
+        self.button_ok.set_image_position(Gtk.PositionType.LEFT)
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 

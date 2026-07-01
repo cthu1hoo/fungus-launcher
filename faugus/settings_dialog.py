@@ -70,7 +70,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         scrolled_window_game_dirs.set_min_content_height(130)
         scrolled_window_game_dirs.add(self.treeview_game_dirs)
 
-        self.button_add_gamedir = Gtk.Button(label="Add Directory")
+        self.button_add_gamedir = Gtk.Button()
+        self.button_add_gamedir.set_image(
+            Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON))
+        self.button_add_gamedir.set_tooltip_text("Add a game directory")
         self.button_add_gamedir.connect("clicked", self.on_button_add_gamedir_clicked)
 
         self.box_gamedirs_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
@@ -95,6 +98,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.combobox_runner = Gtk.ComboBoxText()
 
         self.button_proton_manager = Gtk.Button(label="Proton Manager")
+        self.button_proton_manager.set_image(
+            Gtk.Image.new_from_icon_name("system-run-symbolic", Gtk.IconSize.BUTTON))
+        self.button_proton_manager.set_image_position(Gtk.PositionType.LEFT)
         self.button_proton_manager.connect("clicked", self.on_button_proton_manager_clicked)
 
         # ── UMU-Launcher section ────────────────────────────────────────────
@@ -114,10 +120,16 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.label_umu_latest.set_ellipsize(Pango.EllipsizeMode.END)
 
         self.button_umu_check = Gtk.Button(label="Check for Updates")
+        self.button_umu_check.set_image(
+            Gtk.Image.new_from_icon_name("view-refresh-symbolic", Gtk.IconSize.BUTTON))
+        self.button_umu_check.set_image_position(Gtk.PositionType.LEFT)
         self.button_umu_check.connect("clicked", self.on_button_umu_check_clicked)
         self.button_umu_check.set_size_request(140, -1)
 
         self.button_umu_download = Gtk.Button(label="Download UMU")
+        self.button_umu_download.set_image(
+            Gtk.Image.new_from_icon_name("system-run-symbolic", Gtk.IconSize.BUTTON))
+        self.button_umu_download.set_image_position(Gtk.PositionType.LEFT)
         self.button_umu_download.connect("clicked", self.on_button_umu_download_clicked)
         self.button_umu_download.set_size_request(140, -1)
         self.button_umu_download.set_sensitive(False)
@@ -138,6 +150,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.label_umu_runtime_status.set_ellipsize(Pango.EllipsizeMode.END)
 
         self.button_umu_runtime = Gtk.Button(label="Update Runtime")
+        self.button_umu_runtime.set_image(
+            Gtk.Image.new_from_icon_name("system-run-symbolic", Gtk.IconSize.BUTTON))
+        self.button_umu_runtime.set_image_position(Gtk.PositionType.LEFT)
         self.button_umu_runtime.connect("clicked", self.on_button_umu_runtime_clicked)
         self.button_umu_runtime.set_size_request(140, -1)
 
@@ -162,11 +177,17 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         # Checkboxes for optional features
         # Button Cancel
         self.button_cancel = Gtk.Button(label="Cancel")
+        self.button_cancel.set_image(
+            Gtk.Image.new_from_icon_name("process-stop-symbolic", Gtk.IconSize.BUTTON))
+        self.button_cancel.set_image_position(Gtk.PositionType.LEFT)
         self.button_cancel.connect("clicked", lambda widget: self.response(Gtk.ResponseType.CANCEL))
         self.button_cancel.set_size_request(150, -1)
 
         # Button Ok
         self.button_ok = Gtk.Button(label="Ok")
+        self.button_ok.set_image(
+            Gtk.Image.new_from_icon_name("dialog-ok-symbolic", Gtk.IconSize.BUTTON))
+        self.button_ok.set_image_position(Gtk.PositionType.LEFT)
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 
