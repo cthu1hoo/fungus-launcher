@@ -32,7 +32,7 @@ from faugus.constants import (
     setup_i18n,
     VERSION,
 )
-from faugus.dialogs import ConfirmationDialog, show_warning_dialog
+from faugus.dialogs import show_warning_dialog
 from faugus.game_model import (
     Game,
     backup_games_file,
@@ -685,10 +685,11 @@ class Main(Gtk.ApplicationWindow):
         title = game.title
 
         if game:
-            confirmation_dialog = ConfirmationDialog(self, title, game.prefix, game.runner)
-            response = confirmation_dialog.run()
-
-            if response == Gtk.ResponseType.YES:
+            if show_warning_dialog(
+                self,
+                _("Are you sure you want to delete %s? This will also remove its Wine prefix.") % title,
+                confirm=True,
+            ):
                 processes = load_processes_from_file(running_games)
                 if title in processes:
                     data = processes[title]
@@ -702,24 +703,23 @@ class Main(Gtk.ApplicationWindow):
 
                         parent.terminate()
 
-                # Remove game and associated files if required
-                if confirmation_dialog.get_remove_prefix_state():
-                    prefix_path = os.path.expanduser(game.prefix)
+                # Remove game and Wine prefix
+                prefix_path = os.path.expanduser(game.prefix)
 
+                try:
+                    shutil.rmtree(prefix_path)
+                except PermissionError:
                     try:
+                        os.system(f'chmod -R u+rwX "{prefix_path}"')
                         shutil.rmtree(prefix_path)
-                    except PermissionError:
-                        try:
-                            os.system(f'chmod -R u+rwX "{prefix_path}"')
-                            shutil.rmtree(prefix_path)
-                        except Exception as e2:
-                            self.show_warning_dialog(
-                                self,
-                                _("Failed to remove prefix."),
-                                str(e2)
-                            )
-                    except FileNotFoundError:
-                        pass
+                    except Exception as e2:
+                        self.show_warning_dialog(
+                            self,
+                            _("Failed to remove prefix."),
+                            str(e2)
+                        )
+                except FileNotFoundError:
+                    pass
 
                 # Remove the shortcut
                 self.remove_shortcut(game, "both")
@@ -732,8 +732,6 @@ class Main(Gtk.ApplicationWindow):
                 remove_game_from_latest_games_file(latest_games, title)
                 self.button_play.set_sensitive(False)
                 self.select_first_child()
-
-            confirmation_dialog.destroy()
 
     # ── UMU-Launcher Install ──────────────────────────────────────────────
 
