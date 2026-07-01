@@ -1,12 +1,10 @@
 #!/usr/bin/python3
 
-import gettext
 import os
 import subprocess
 
 from pathlib import Path
 
-from faugus.language_config import LOCALE_DIR, lang
 from faugus.path_manager import PathManager
 
 VERSION = "@VERSION@-@RELEASE@"
@@ -48,24 +46,6 @@ desktop_dir = get_desktop_dir()
 
 # ── Flags & defaults ────────────────────────────────────────────────────
 faugus_backup = False
-
-def setup_i18n():
-    """Set up gettext translation and expose ``_`` as a module-level symbol.
-
-    The caller can access it via ``from faugus.constants import _`` or by
-    importing the whole package.
-    """
-    try:
-        translation = gettext.translation(
-            'faugus-launcher',
-            localedir=LOCALE_DIR,
-            languages=[lang] if lang else ['en_US'],
-        )
-        translation.install()
-        return translation.gettext
-    except FileNotFoundError:
-        gettext.install('faugus-launcher', localedir=LOCALE_DIR)
-        return gettext.gettext
 
 
 # ── Ensure required directories exist ───────────────────────────────────

@@ -1,13 +1,10 @@
 #!/usr/bin/python3
 
-import gettext
 import subprocess
 
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk # type: ignore
-
-_ = gettext.gettext
 
 from faugus.constants import faugus_notification, faugus_png
 
@@ -74,7 +71,7 @@ class SandboxWarningDialog(Gtk.MessageDialog):
     """Warn the user that the game executable's directory is not in the sandbox whitelist."""
 
     def __init__(self, exec_path: str, game_dirs: list[str]):
-        secondary = _(
+        secondary = (
             'The executable "{exec_path}" is outside the sandbox whitelist. '
             'The game may fail to launch or may not access its required files.\n\n'
             'Whitelisted directories: {game_dirs}\n\n'
@@ -88,9 +85,32 @@ class SandboxWarningDialog(Gtk.MessageDialog):
             flags=Gtk.DialogFlags.MODAL,
             message_type=Gtk.MessageType.WARNING,
             buttons=Gtk.ButtonsType.OK,
-            text=_("Executable directory not in sandbox whitelist"),
+            text="Executable directory not in sandbox whitelist",
         )
         self.format_secondary_text(secondary)
+        self.set_resizable(False)
+        self.set_icon_from_file(faugus_png)
+        subprocess.Popen(["canberra-gtk-play", "-i", "dialog-warning"])
+        self.run()
+        self.destroy()
+
+
+class SteamRuntimeWarningDialog(Gtk.MessageDialog):
+    """Warn the user that the UMU Steam Runtime is not available."""
+
+    def __init__(self):
+        super().__init__(
+            parent=None,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.OK,
+            text="Steam Runtime not available",
+        )
+        self.format_secondary_text(
+            "The UMU Steam Runtime directory was not found. "
+            "Games using UMU-Launcher will not be able to run.\n\n"
+            "Please open Settings → UMU-Launcher and update the runtime."
+        )
         self.set_resizable(False)
         self.set_icon_from_file(faugus_png)
         subprocess.Popen(["canberra-gtk-play", "-i", "dialog-warning"])

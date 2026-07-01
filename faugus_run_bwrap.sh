@@ -1,4 +1,4 @@
-#!/usr/bin/bash -x
+#!/usr/bin/bash -e
 
 # we only set those if DRI_PRIME is set (use discrete gpu is checked)
 # DRI_PRIME=1 is not enough for nvidia, it works but handoff is slow
@@ -33,6 +33,7 @@ bwrap \
 	--unshare-cgroup \
 	--unshare-pid \
 	--unshare-uts \
+	--unshare-net \
 	--new-session \
 	--setenv DRI_PRIME "${DRI_PRIME}" \
 	--setenv __NV_PRIME_RENDER_OFFLOAD "${__NV_PRIME_RENDER_OFFLOAD}" \

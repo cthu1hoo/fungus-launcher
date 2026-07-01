@@ -2,40 +2,35 @@
 
 import os
 import re
+import json
+import hashlib
 import threading
+import time
 import requests
 import gi # type: ignore
 import tarfile
 import shutil
+import platform
 from pathlib import Path
-import gettext
 
 gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gtk, GLib # type: ignore
 from faugus.dark_theme import apply_dark_theme
-from faugus.language_config import LOCALE_DIR, lang
 from faugus.path_manager import PathManager
 
 faugus_png = PathManager.get_icon('faugus-launcher.png')
 STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data("Steam/compatibilitytools.d"))
 
+# Determine the machine's native architecture for asset filtering.
+MACHINE_ARCH = platform.machine().lower()  # e.g. "x86_64", "aarch64"
+
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
 
-try:
-    translation = gettext.translation('faugus-proton-manager', localedir=LOCALE_DIR, languages=[lang])
-    translation.install()
-    _ = translation.gettext
-except FileNotFoundError:
-    gettext.install('faugus-proton-manager', localedir=LOCALE_DIR)
-    _ = gettext.gettext
-
 class ConfigManager:
     def __init__(self):
-        self.default_config = {
-            'language': lang,
-        }
+        self.default_config = {}
         self.config = {}
         self.load_config()
 
@@ -66,7 +61,7 @@ class ConfigManager:
 
 class ProtonDownloader(Gtk.Dialog):
     def __init__(self):
-        super().__init__(title=_("Faugus Proton Manager (fork)"))
+        super().__init__(title="Faugus Proton Manager (fork)")
         self.set_resizable(False)
         self.set_modal(True)
         self.set_icon_from_file(faugus_png)
@@ -109,7 +104,7 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_ge.set_hexpand(True)
         self.grid_ge.set_row_spacing(5)
         self.grid_ge.set_column_spacing(10)
-        self._loading_label_ge = Gtk.Label(label=_("Loading..."))
+        self._loading_label_ge = Gtk.Label(label="Loading...")
         self._loading_label_ge.set_halign(Gtk.Align.CENTER)
         self._loading_label_ge.set_valign(Gtk.Align.CENTER)
         self.grid_ge.attach(self._loading_label_ge, 0, 0, 2, 1)
@@ -135,7 +130,7 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_em.set_hexpand(True)
         self.grid_em.set_row_spacing(5)
         self.grid_em.set_column_spacing(10)
-        self._loading_label_em = Gtk.Label(label=_("Loading..."))
+        self._loading_label_em = Gtk.Label(label="Loading...")
         self._loading_label_em.set_halign(Gtk.Align.CENTER)
         self._loading_label_em.set_valign(Gtk.Align.CENTER)
         self.grid_em.attach(self._loading_label_em, 0, 0, 2, 1)
@@ -164,18 +159,140 @@ class ProtonDownloader(Gtk.Dialog):
         # Fetch releases in a background thread to avoid blocking the UI.
         threading.Thread(target=self._fetch_releases_async, daemon=True).start()
 
-    def load_config(self):
-        cfg = ConfigManager()
-        self.language = cfg.config.get('language', '')
+        # Show the bottom progress bar during the initial fetch.
+        GLib.idle_add(self._show_loading_state)
+
+        # Add a refresh button to the action area.
+        action_area = self.get_action_area()
+        self._refresh_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic", Gtk.IconSize.BUTTON)
+        self._refresh_button.set_tooltip_text("Refresh releases list")
+        self._refresh_button.connect("clicked", self._on_refresh_clicked)
+        self._refresh_button.set_sensitive(False)
+        self._refresh_button.set_margin_end(10)
+        self._refresh_button.set_margin_bottom(10)
+        action_area.pack_start(self._refresh_button, False, False, 0)
+        self._refresh_button.show()
+
+    def _clear_cache(self):
+        """Remove cached release data for both upstreams."""
+        urls = [
+            "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
+            "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
+        ]
+        for url in urls:
+            cache_path = self._cache_dir / self._cache_key(url)
+            try:
+                cache_path.unlink(missing_ok=True)
+                print(f"[ProtonManager] Cache removed: {url}")
+            except OSError as exc:
+                print(f"[ProtonManager] Cache removal failed: {exc}")
+
+    def _on_refresh_clicked(self, widget):
+        """Clear cache and re-fetch releases."""
+        if self._refresh_button.get_sensitive():
+            self._clear_cache()
+            self._show_loading_state()
+            self._refresh_button.set_sensitive(False)
+            threading.Thread(target=self._fetch_releases_async, daemon=True).start()
+
+    @property
+    def _cache_dir(self):
+        """Return the cache directory for proton release data."""
+        cache = Path(faugus_launcher_dir) / "cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        return cache
+
+    CACHE_TTL = 3600  # 1 hour
+
+    class RateLimitError(Exception):
+        """Raised when GitHub API returns a rate-limit response."""
+        pass
+
+    class RateLimited(Exception):
+        """Raised when all sources are rate-limited and no cache is available."""
+        pass
+
+    def _cache_key(self, url):
+        """Generate a safe cache filename from a URL."""
+        h = hashlib.sha256(url.encode()).hexdigest()[:16]
+        return f"proton-releases-{h}.json"
+
+    def _fetch_with_cache(self, url):
+        """Fetch releases from a URL, using cached data if still valid.
+
+        Falls back to cache on network errors so the UI never stays blank.
+        """
+        cache_path = self._cache_dir / self._cache_key(url)
+        now = time.time()
+
+        # Try to load valid cached data first.
+        if cache_path.exists():
+            try:
+                with open(cache_path) as f:
+                    entry = json.load(f)
+                if now - entry["time"] < self.CACHE_TTL:
+                    print(f"[ProtonManager] Cache hit: {url}")
+                    return entry["data"]
+                print(f"[ProtonManager] Cache expired: {url}")
+            except (json.JSONDecodeError, KeyError) as exc:
+                print(f"[ProtonManager] Corrupt cache, ignoring: {exc}")
+
+        # Fetch fresh data.
+        print(f"[ProtonManager] Fetching: {url}")
+        try:
+            releases = self._fetch_releases_from_url(url)
+        except self.RateLimitError as exc:
+            print(f"[ProtonManager] Rate limited: {exc}")
+            # Fall back to cached data if available.
+            if cache_path.exists():
+                try:
+                    with open(cache_path) as f:
+                        entry = json.load(f)
+                    print(f"[ProtonManager] Using stale cache due to rate limit")
+                    return entry["data"]
+                except (json.JSONDecodeError, KeyError):
+                    pass
+            raise self.RateLimited()
+
+        # Save to cache.
+        try:
+            with open(cache_path, "w") as f:
+                json.dump({"time": now, "data": releases}, f)
+            print(f"[ProtonManager] Cached: {url} ({len(releases)} releases)")
+        except OSError as exc:
+            print(f"[ProtonManager] Cache write failed: {exc}")
+
+        return releases
+
+    def _show_loading_state(self):
+        """Show the bottom progress bar with pulsing animation during the initial fetch."""
+        self.progress_label.set_text("Loading...")
+        self.progress_label.set_visible(True)
+        self.progress_bar.set_visible(True)
+        self.progress_bar.set_fraction(0)
+        GLib.timeout_add(50, self._pulse_loading_bar)
+        return False
+
+    def _hide_loading_state(self):
+        """Hide the bottom progress bar and label."""
+        self.progress_bar.set_visible(False)
+        self.progress_label.set_visible(False)
+
+    def _pulse_loading_bar(self):
+        """Pulse the loading progress bar and reschedule."""
+        if self.progress_bar.get_visible():
+            self.progress_bar.pulse()
+            return True
+        return False
 
     def _fetch_releases_async(self):
         """Fetch releases from GitHub in a background thread, then update the UI."""
         print("[ProtonManager] Starting async fetch...")
         try:
-            ge_releases = self._fetch_releases_from_url(
+            ge_releases = self._fetch_with_cache(
                 "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
             )
-            em_releases = self._fetch_releases_from_url(
+            em_releases = self._fetch_with_cache(
                 "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
             )
             print(f"[ProtonManager] GE-Proton: {len(ge_releases)}, Proton-EM: {len(em_releases)}")
@@ -183,6 +300,9 @@ class ProtonDownloader(Gtk.Dialog):
             # Schedule UI updates on the main thread.
             result = GLib.idle_add(self._render_releases, ge_releases, em_releases)
             print(f"[ProtonManager] GLib.idle_add returned: {result}")
+        except self.RateLimited:
+            print("[ProtonManager] Rate limited on all sources, no cache available")
+            GLib.idle_add(self._render_rate_limited)
         except Exception as e:
             print(f"[ProtonManager] Exception in fetch thread: {e}")
             import traceback
@@ -194,13 +314,15 @@ class ProtonDownloader(Gtk.Dialog):
         print(f"[ProtonManager] _render_releases called: GE={len(ge_releases)}, EM={len(em_releases)}")
         print(f"[ProtonManager] Grids: grid_ge children={len(self.grid_ge.get_children())}, grid_em children={len(self.grid_em.get_children())}")
 
-        # Remove loading labels.
+        # Remove loading labels and hide the bottom progress bar.
         if self._loading_label_ge.get_parent():
             print("[ProtonManager] Removing GE loading label")
             self.grid_ge.remove(self._loading_label_ge)
         if self._loading_label_em.get_parent():
             print("[ProtonManager] Removing EM loading label")
             self.grid_em.remove(self._loading_label_em)
+        self._hide_loading_state()
+        self._refresh_button.set_sensitive(True)
 
         if not ge_releases and not em_releases:
             print("[ProtonManager] No releases to show")
@@ -219,20 +341,39 @@ class ProtonDownloader(Gtk.Dialog):
 
     def _render_error(self, error_msg):
         """Show an error label in both grids (called on the main thread)."""
+        self._hide_loading_state()
+        self._refresh_button.set_sensitive(True)
         for grid, label in [(self.grid_ge, self._loading_label_ge),
                             (self.grid_em, self._loading_label_em)]:
             if label.get_parent():
                 grid.remove(label)
-            err_label = Gtk.Label(label=_(f"Error: {error_msg}"))
+            err_label = Gtk.Label(label=f"Error: {error_msg}")
             err_label.set_halign(Gtk.Align.CENTER)
             err_label.set_valign(Gtk.Align.CENTER)
             grid.attach(err_label, 0, 0, 2, 1)
             err_label.show()
         return False  # do not repeat
 
+    def _render_rate_limited(self):
+        """Show a rate-limit message in both grids (called on the main thread)."""
+        self._hide_loading_state()
+        self._refresh_button.set_sensitive(True)
+        msg = "GitHub API rate limit reached. Please try again later or use the refresh button."
+        for grid, label in [(self.grid_ge, self._loading_label_ge),
+                            (self.grid_em, self._loading_label_em)]:
+            if label.get_parent():
+                grid.remove(label)
+            rate_label = Gtk.Label(label=msg)
+            rate_label.set_halign(Gtk.Align.CENTER)
+            rate_label.set_valign(Gtk.Align.CENTER)
+            rate_label.set_margin_top(20)
+            grid.attach(rate_label, 0, 0, 2, 1)
+            rate_label.show()
+        return False  # do not repeat
+
     def _show_no_releases(self):
         """Show a 'no releases found' message when filtering yields nothing."""
-        no_release_msg = Gtk.Label(label=_("No releases found."))
+        no_release_msg = Gtk.Label(label="No releases found.")
         no_release_msg.set_halign(Gtk.Align.CENTER)
         no_release_msg.set_valign(Gtk.Align.CENTER)
         self.grid_ge.attach(no_release_msg, 0, 0, 2, 1)
@@ -247,6 +388,56 @@ class ProtonDownloader(Gtk.Dialog):
         self._fetch_releases_from_url(
             "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
         )
+
+    def _get_arch_asset(self, assets):
+        """Find the best asset for the machine's architecture.
+
+        GE-Proton naming conventions:
+        - Default (x86_64) build: ``GE-Proton11-1.tar.gz`` (no arch suffix)
+        - Explicit x86_64 build: ``GE-Proton11-1-x86_64.tar.gz``
+        - aarch64 build:         ``GE-Proton11-1-aarch64.tar.gz``
+
+        On x86_64 machines we want the default or ``-x86_64`` variant.
+        On aarch64 machines we want the ``-aarch64`` variant.
+        """
+        # First pass: look for an exact arch match (e.g. ``-aarch64.tar.gz``).
+        for asset in assets:
+            name = asset["name"]
+            if not name.endswith((".tar.gz", ".tar.xz")):
+                continue
+            for ext in (".tar.xz", ".tar.gz"):
+                if name.endswith(ext):
+                    stem = name[: -len(ext)]
+                    break
+            else:
+                continue
+            if stem.endswith(MACHINE_ARCH):
+                print(f"[ProtonManager] Selected asset for arch {MACHINE_ARCH}: {name}")
+                return asset
+
+        # Second pass (x86_64 only): the default build has no arch suffix.
+        if MACHINE_ARCH == "x86_64":
+            for asset in assets:
+                name = asset["name"]
+                if not name.endswith((".tar.gz", ".tar.xz")):
+                    continue
+                # Avoid picking up ``-aarch64.tar.gz`` by checking stem.
+                for ext in (".tar.xz", ".tar.gz"):
+                    if name.endswith(ext):
+                        stem = name[: -len(ext)]
+                        break
+                else:
+                    continue
+                if not stem.endswith(MACHINE_ARCH) and not stem.endswith("aarch64"):
+                    print(f"[ProtonManager] Selected default (x86_64) asset: {name}")
+                    return asset
+
+        # Fallback: return the first tar archive.
+        for asset in assets:
+            if asset["name"].endswith((".tar.gz", ".tar.xz")):
+                print(f"[ProtonManager] No arch-specific asset found for {MACHINE_ARCH}, falling back to: {asset['name']}")
+                return asset
+        return None
 
     def _fetch_releases_from_url(self, url):
         """Fetch and filter releases from a GitHub API URL. Returns a list of release dicts."""
@@ -264,6 +455,11 @@ class ProtonDownloader(Gtk.Dialog):
                     break
                 releases.extend(page_releases)
                 page += 1
+            elif response.status_code == 403:
+                body = response.json()
+                if isinstance(body, dict) and "rate limit" in body.get("message", "").lower():
+                    raise self.RateLimitError("GitHub API rate limit exceeded")
+                break
             else:
                 break
 
@@ -333,7 +529,7 @@ class ProtonDownloader(Gtk.Dialog):
         version_path = self.get_installed_path(display_tag_name)
         is_installed = os.path.exists(version_path)
 
-        button = Gtk.Button(label=_("Remove") if is_installed else _("Download"))
+        button = Gtk.Button(label="Remove" if is_installed else "Download")
         button.connect("clicked", self.on_button_clicked, release)
         button.set_size_request(120, -1)
         grid.attach(button, 1, row_index, 1, 1)
@@ -385,20 +581,23 @@ class ProtonDownloader(Gtk.Dialog):
 
     def on_download_clicked(self, widget, release):
         self.disable_all_buttons()
-        for asset in release["assets"]:
-            if asset["name"].endswith((".tar.gz", ".tar.xz")):
-                self.download_and_extract(
-                    asset["browser_download_url"],
-                    asset["name"],
-                    release["tag_name"],
-                    widget
-                )
-                break
+        asset = self._get_arch_asset(release["assets"])
+        if asset:
+            self.download_and_extract(
+                asset["browser_download_url"],
+                asset["name"],
+                release["tag_name"],
+                widget
+            )
+        else:
+            print(f"[ProtonManager] No suitable asset found for {release['tag_name']}")
+            self.update_button(widget, "Download")
+            self.enable_all_buttons()
 
     def download_and_extract(self, url, filename, tag_name, button):
-        button.set_label(_("Downloading..."))
+        button.set_label("Downloading...")
         display_tag_name = f"proton-{tag_name}" if tag_name.startswith("EM-") else tag_name
-        self.progress_label.set_text(_("Downloading %s...") % display_tag_name)
+        self.progress_label.set_text("Downloading %s..." % display_tag_name)
         self.progress_label.set_visible(True)
         self.progress_bar.set_visible(True)
         self.progress_bar.set_fraction(0)
@@ -431,9 +630,9 @@ class ProtonDownloader(Gtk.Dialog):
         self.extract_tar_and_update_button(tar_file_path, tag_name, button)
 
     def extract_tar_and_update_button(self, tar_file_path, tag_name, button):
-        button.set_label(_("Extracting..."))
+        button.set_label("Extracting...")
         display_tag_name = f"proton-{tag_name}" if tag_name.startswith("EM-") else tag_name
-        self.progress_label.set_text(_("Extracting %s...") % display_tag_name)
+        self.progress_label.set_text("Extracting %s..." % display_tag_name)
         self.progress_bar.set_fraction(0)
         self.progress_bar.set_text("0%")
 
@@ -477,14 +676,14 @@ class ProtonDownloader(Gtk.Dialog):
 
             os.remove(tar_file_path)
 
-            self.update_button(button, _("Remove"))
+            self.update_button(button, "Remove")
             self.progress_bar.set_visible(False)
             self.progress_label.set_visible(False)
 
         except Exception as e:
             print(f"Error during extraction: {e}")
-            self.progress_label.set_text(_("Error during extraction"))
-            self.update_button(button, _("Download"))
+            self.progress_label.set_text("Error during extraction")
+            self.update_button(button, "Download")
         finally:
             self.enable_all_buttons()
             button.set_sensitive(True)
@@ -494,7 +693,7 @@ class ProtonDownloader(Gtk.Dialog):
         if version_path and os.path.exists(version_path):
             try:
                 shutil.rmtree(version_path)
-                self.update_button(widget, _("Download"))
+                self.update_button(widget, "Download")
             except Exception:
                 pass
 

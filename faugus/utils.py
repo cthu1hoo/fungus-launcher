@@ -1,13 +1,10 @@
 #!/usr/bin/python3
 
-import gettext
 import json
 import os
 import re
 import unicodedata
 from pathlib import Path
-
-_ = gettext.gettext
 
 import gi
 gi.require_version('Pango', '1.0')
@@ -275,8 +272,8 @@ def pick_folder(title: str, transient_for, current_folder: str | None = None) ->
         title=title,
         transient_for=transient_for,
         action=Gtk.FileChooserAction.SELECT_FOLDER,
-        accept_label=_("Open"),
-        cancel_label=_("Cancel"),
+        accept_label="Open",
+        cancel_label="Cancel",
     )
 
     if current_folder and os.path.isdir(current_folder):

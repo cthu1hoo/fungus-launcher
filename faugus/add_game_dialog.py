@@ -25,13 +25,10 @@ from faugus.constants import (
     faugus_png,
     faugus_run,
     icons_dir,
-     setup_i18n,
     umu_run,
     prefixes_dir,
 )
 
-# ── i18n (must happen before any UI code) ─────────────────────────────
-_ = setup_i18n()
 from faugus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, pick_folder, _validate_text
 
 
@@ -39,7 +36,7 @@ from faugus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, p
 class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def __init__(self, parent, game_running2, file_path):
         # Initialize the AddGame dialog
-        super().__init__(title=_("New Game/App"), parent=parent)  # type: ignore[misc]
+        super().__init__(title="New Game/App", parent=parent)  # type: ignore[misc]
         self.set_resizable(False)
         self.set_modal(True)
         self.parent_window = parent
@@ -157,7 +154,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         css_provider = Gtk.CssProvider()
         css = """
-        .entry {
+        .required {
             border-color: Red;
         }
         .combobox {
@@ -169,24 +166,24 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER)
 
         # Widgets for title
-        self.label_title = Gtk.Label(label=_("Title"))
+        self.label_title = Gtk.Label(label="Title")
         self.label_title.set_halign(Gtk.Align.START)
         self.entry_title = Gtk.Entry()
         self.entry_title.connect("changed", self.on_entry_changed, self.entry_title)
         self.entry_title.connect("changed", self.update_prefix_entry)
         self.entry_title.connect("changed", _validate_text)
-        self.entry_title.set_tooltip_text(_("Game Title"))
+        self.entry_title.set_tooltip_text("Game Title")
         self.entry_title.set_has_tooltip(True)
         self.entry_title.connect("query-tooltip", self.on_entry_query_tooltip)
 
         # Widgets for path
-        self.label_path = Gtk.Label(label=_("Path"))
+        self.label_path = Gtk.Label(label="Path")
         self.label_path.set_halign(Gtk.Align.START)
         self.entry_path = Gtk.Entry()
         self.entry_path.connect("changed", self.on_entry_changed, self.entry_path)
         if file_path:
             self.entry_path.set_text(file_path)
-        self.entry_path.set_tooltip_text(_("/path/to/the/exe"))
+        self.entry_path.set_tooltip_text("/path/to/the/exe")
         self.entry_path.set_has_tooltip(True)
         self.entry_path.connect("query-tooltip", self.on_entry_query_tooltip)
         self.button_search = Gtk.Button()
@@ -195,11 +192,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_search.set_size_request(50, -1)
 
         # Widgets for prefix
-        self.label_prefix = Gtk.Label(label=_("Prefix"))
+        self.label_prefix = Gtk.Label(label="Prefix")
         self.label_prefix.set_halign(Gtk.Align.START)
         self.entry_prefix = Gtk.Entry()
         self.entry_prefix.connect("changed", self.on_entry_changed, self.entry_prefix)
-        self.entry_prefix.set_tooltip_text(_("/path/to/the/prefix"))
+        self.entry_prefix.set_tooltip_text("/path/to/the/prefix")
         self.entry_prefix.set_has_tooltip(True)
         self.entry_prefix.connect("query-tooltip", self.on_entry_query_tooltip)
         self.button_search_prefix = Gtk.Button()
@@ -208,7 +205,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_search_prefix.set_size_request(50, -1)
 
         # Widgets for runner
-        self.label_runner = Gtk.Label(label=_("Proton"))
+        self.label_runner = Gtk.Label(label="Proton")
         self.label_runner.set_halign(Gtk.Align.START)
         self.combobox_runner = Gtk.ComboBoxText()
 
@@ -226,18 +223,18 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_search_protonfix.set_size_request(50, -1)
 
         # Widgets for launch arguments
-        self.label_launch_arguments = Gtk.Label(label=_("Launch Arguments"))
+        self.label_launch_arguments = Gtk.Label(label="Launch Arguments")
         self.label_launch_arguments.set_halign(Gtk.Align.START)
         self.entry_launch_arguments = Gtk.Entry()
-        self.entry_launch_arguments.set_tooltip_text(_("e.g.: PROTON_USE_WINED3D=1 gamescope -W 2560 -H 1440"))
+        self.entry_launch_arguments.set_tooltip_text("e.g.: PROTON_USE_WINED3D=1 gamescope -W 2560 -H 1440")
         self.entry_launch_arguments.set_has_tooltip(True)
         self.entry_launch_arguments.connect("query-tooltip", self.on_entry_query_tooltip)
 
         # Widgets for game arguments
-        self.label_game_arguments = Gtk.Label(label=_("Game Arguments"))
+        self.label_game_arguments = Gtk.Label(label="Game Arguments")
         self.label_game_arguments.set_halign(Gtk.Align.START)
         self.entry_game_arguments = Gtk.Entry()
-        self.entry_game_arguments.set_tooltip_text(_("e.g.: -d3d11 -fullscreen"))
+        self.entry_game_arguments.set_tooltip_text("e.g.: -d3d11 -fullscreen")
         self.entry_game_arguments.set_has_tooltip(True)
         self.entry_game_arguments.connect("query-tooltip", self.on_entry_query_tooltip)
 
@@ -252,37 +249,43 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_winetricks.connect("clicked", self.on_button_winetricks_clicked)
 
         # Button for Run
-        self.button_run = Gtk.Button(label=_("Run"))
+        self.button_run = Gtk.Button(label="Run")
         self.button_run.set_size_request(120, -1)
         self.button_run.connect("clicked", self.on_button_run_clicked)
-        self.button_run.set_tooltip_text(_("Run a file inside the prefix"))
+        self.button_run.set_tooltip_text("Run a file inside the prefix")
 
         # Button for creating shortcut
-        self.label_shortcut = Gtk.Label(label=_("Shortcut"))
+        self.label_shortcut = Gtk.Label(label="Shortcut")
         self.label_shortcut.set_margin_start(10)
         self.label_shortcut.set_margin_end(10)
         self.label_shortcut.set_margin_top(10)
         self.label_shortcut.set_halign(Gtk.Align.START)
-        self.checkbox_shortcut_desktop = Gtk.CheckButton(label=_("Desktop"))
+        self.checkbox_shortcut_desktop = Gtk.CheckButton(label="Desktop")
         self.checkbox_shortcut_desktop.set_tooltip_text(
-            _("Add or remove a shortcut from the Desktop."))
-        self.checkbox_shortcut_appmenu = Gtk.CheckButton(label=_("App Menu"))
+            "Add or remove a shortcut from the Desktop.")
+        self.checkbox_shortcut_appmenu = Gtk.CheckButton(label="App Menu")
         self.checkbox_shortcut_appmenu.set_tooltip_text(
-            _("Add or remove a shortcut from the Application Menu."))
+            "Add or remove a shortcut from the Application Menu.")
 
         # Button for selection shortcut icon
         self.button_shortcut_icon = Gtk.Button()
         self.button_shortcut_icon.set_size_request(120, -1)
         self.button_shortcut_icon.connect("clicked", self.on_button_shortcut_icon_clicked)
-        self.button_shortcut_icon.set_tooltip_text(_("Select an icon for the shortcut"))
+        self.button_shortcut_icon.set_tooltip_text("Select an icon for the shortcut")
 
         # Button Cancel
-        self.button_cancel = Gtk.Button(label=_("Cancel"))
+        self.button_cancel = Gtk.Button(label="Cancel")
+        self.button_cancel.set_image(
+            Gtk.Image.new_from_icon_name("process-stop-symbolic", Gtk.IconSize.BUTTON))
+        self.button_cancel.set_image_position(Gtk.PositionType.LEFT)
         self.button_cancel.connect("clicked", lambda widget: self.response(Gtk.ResponseType.CANCEL))
         self.button_cancel.set_size_request(150, -1)
 
         # Button Ok
-        self.button_ok = Gtk.Button(label=_("Ok"))
+        self.button_ok = Gtk.Button(label="Ok")
+        self.button_ok.set_image(
+            Gtk.Image.new_from_icon_name("dialog-ok-symbolic", Gtk.IconSize.BUTTON))
+        self.button_ok.set_image_position(Gtk.PositionType.LEFT)
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 
@@ -301,7 +304,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         page1 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.tab_box1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        tab_label1 = Gtk.Label(label=_("Game/App"))
+        tab_label1 = Gtk.Label(label="Game/App")
         tab_label1.set_width_chars(8)
         tab_label1.set_xalign(0.5)
         self.tab_box1.pack_start(tab_label1, True, True, 0)
@@ -314,7 +317,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         page2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.tab_box2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        tab_label2 = Gtk.Label(label=_("Tools"))
+        tab_label2 = Gtk.Label(label="Tools")
         tab_label2.set_width_chars(8)
         tab_label2.set_xalign(0.5)
         self.tab_box2.pack_start(tab_label2, True, True, 0)
@@ -430,9 +433,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.entry_protonfix.set_text("")
             self.entry_launch_arguments.set_text("")
             self.entry_game_arguments.set_text("")
-            self.entry_title.get_style_context().remove_class("entry")
-            self.entry_prefix.get_style_context().remove_class("entry")
-            self.entry_path.get_style_context().remove_class("entry")
+            self.entry_title.get_style_context().remove_class("required")
+            self.entry_prefix.get_style_context().remove_class("required")
+            self.entry_path.get_style_context().remove_class("required")
 
         cleanup_fields()
 
@@ -469,7 +472,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
     def on_entry_changed(self, widget, entry):
         if entry.get_text():
-            entry.get_style_context().remove_class("entry")
+            entry.get_style_context().remove_class("required")
 
     def load_config(self):
         cfg = ConfigManager()
@@ -495,15 +498,15 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             return
 
         filechooser = Gtk.FileChooserNative(
-            title=_("Select a file to run inside the prefix"),
+            title="Select a file to run inside the prefix",
             transient_for=self,
             action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
+            accept_label="Open",
+            cancel_label="Cancel",
         )
 
         windows_filter = Gtk.FileFilter()
-        windows_filter.set_name(_("Windows files"))
+        windows_filter.set_name("Windows files")
         windows_filter.add_pattern("*.exe")
         windows_filter.add_pattern("*.msi")
         windows_filter.add_pattern("*.bat")
@@ -511,7 +514,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         windows_filter.add_pattern("*.reg")
 
         all_files_filter = Gtk.FileFilter()
-        all_files_filter.set_name(_("All files"))
+        all_files_filter.set_name("All files")
         all_files_filter.add_pattern("*")
 
         filechooser.add_filter(windows_filter)
@@ -623,15 +626,15 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 return False
 
         filechooser = Gtk.FileChooserNative.new(
-            _("Select an icon for the shortcut"),
+            "Select an icon for the shortcut",
             self,
             Gtk.FileChooserAction.OPEN,
-            _("Open"),
-            _("Cancel")
+            "Open",
+            "Cancel"
         )
 
         filter_ico = Gtk.FileFilter()
-        filter_ico.set_name(_("Image files"))
+        filter_ico.set_name("Image files")
         filter_ico.add_pattern("*.png")
         filter_ico.add_pattern("*.jpg")
         filter_ico.add_pattern("*.jpeg")
@@ -654,14 +657,14 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
                 label = Gtk.Label()
-                label.set_label(_("The selected file is not a valid image."))
+                label.set_label("The selected file is not a valid image.")
                 label.set_halign(Gtk.Align.CENTER)
 
                 label2 = Gtk.Label()
-                label2.set_label(_("Please choose another one."))
+                label2.set_label("Please choose another one.")
                 label2.set_halign(Gtk.Align.CENTER)
 
-                button_yes = Gtk.Button(label=_("Ok"))
+                button_yes = Gtk.Button(label="Ok")
                 button_yes.set_size_request(150, -1)
                 button_yes.connect("clicked", lambda x: dialog_image.response(Gtk.ResponseType.YES))
 
@@ -873,17 +876,17 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             initial_folder = os.path.dirname(self.entry_path.get_text())
 
         filechooser = Gtk.FileChooserNative(
-            title=_("Select the game's .exe"),
+            title="Select the game's .exe",
             transient_for=self,
             action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
+            accept_label="Open",
+            cancel_label="Cancel",
         )
 
         filechooser.set_current_folder(initial_folder)
 
         windows_filter = Gtk.FileFilter()
-        windows_filter.set_name(_("Windows files"))
+        windows_filter.set_name("Windows files")
         windows_filter.add_pattern("*.exe")
         windows_filter.add_pattern("*.msi")
         windows_filter.add_pattern("*.bat")
@@ -891,7 +894,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         windows_filter.add_pattern("*.reg")
 
         all_files_filter = Gtk.FileFilter()
-        all_files_filter.set_name(_("All files"))
+        all_files_filter.set_name("All files")
         all_files_filter.add_pattern("*")
 
         filechooser.add_filter(windows_filter)
@@ -948,7 +951,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def on_button_search_prefix_clicked(self, widget):
         current = self.entry_prefix.get_text()
         folder = pick_folder(
-            title=_("Select a prefix location"),
+            title="Select a prefix location",
             transient_for=self,
             current_folder=current if current else os.path.expanduser("~/"),
         )
@@ -961,35 +964,35 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         prefix = self.entry_prefix.get_text()
         path = self.entry_path.get_text()
 
-        self.entry_title.get_style_context().remove_class("entry")
-        self.entry_prefix.get_style_context().remove_class("entry")
-        self.entry_path.get_style_context().remove_class("entry")
+        self.entry_title.get_style_context().remove_class("required")
+        self.entry_prefix.get_style_context().remove_class("required")
+        self.entry_path.get_style_context().remove_class("required")
 
         if entry == "prefix":
             if not title or not prefix:
                 if not title:
-                    self.entry_title.get_style_context().add_class("entry")
+                    self.entry_title.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 if not prefix:
-                    self.entry_prefix.get_style_context().add_class("entry")
+                    self.entry_prefix.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 return False
 
             if not is_safe_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("entry")
+                self.entry_prefix.get_style_context().add_class("required")
                 self.notebook.set_current_page(0)
                 return False
 
         if entry == "path":
             if not title or not path:
                 if not title:
-                    self.entry_title.get_style_context().add_class("entry")
+                    self.entry_title.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 if not path:
-                    self.entry_path.get_style_context().add_class("entry")
+                    self.entry_path.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 return False
@@ -997,21 +1000,21 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         if entry == "path+prefix":
             if not title or not path or not prefix:
                 if not title:
-                    self.entry_title.get_style_context().add_class("entry")
+                    self.entry_title.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 if not path:
-                    self.entry_path.get_style_context().add_class("entry")
+                    self.entry_path.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 if not prefix:
-                    self.entry_prefix.get_style_context().add_class("entry")
+                    self.entry_prefix.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 return False
 
             if not is_safe_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("entry")
+                self.entry_prefix.get_style_context().add_class("required")
                 self.notebook.set_current_page(0)
                 return False
 

@@ -14,6 +14,8 @@ ignore = [
     "E402",   # module import not at top of file (may be needed after GTK init)
     "E501",   # line too long (cosmetic — formatter handles this anyway)
 
+    "UP031",  # percent-format vs f-string (cosmetic, pre-existing in codebase)
+
     "PLW0603",# global statement (used deliberately for module-level state flags)
 ]
 

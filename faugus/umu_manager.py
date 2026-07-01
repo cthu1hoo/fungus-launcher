@@ -6,8 +6,10 @@ locally installed version, and download/install the binary.
 """
 
 import os
+import subprocess
 import tarfile
 import tempfile
+from pathlib import Path
 
 import requests
 
@@ -20,6 +22,12 @@ xdg_data_home = os.getenv("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
 UMU_INSTALL_DIR = os.path.join(xdg_data_home, "faugus-launcher")
 UMU_VERSION_FILE = os.path.join(UMU_INSTALL_DIR, "version.txt")
 UMU_BIN_PATH = os.path.join(UMU_INSTALL_DIR, "umu-run")
+
+# Path to the umu-run binary (may differ from UMU_BIN_PATH depending on deployment)
+def get_umu_run_path() -> str:
+    """Return the path to the umu-run binary."""
+    from faugus.constants import umu_run
+    return str(umu_run)
 
 
 def get_latest_umu_version() -> str | None:
@@ -158,24 +166,108 @@ def download_umu_run(version: str, progress_callback=None) -> bool:
     return True
 
 
-def check_and_install_if_needed(progress_callback=None) -> bool:
-    """Install the latest UMU-Launcher if it is not already present.
+def check_and_install_if_needed(progress_callback=None) -> tuple[bool, str]:
+    """Install or update the UMU-Launcher to the latest version.
+
+    If the binary is not installed, it will be downloaded. If the installed
+    version differs from the latest, it will be updated.
 
     Args:
         progress_callback: Optional callable receiving ``percent: int``.
 
     Returns:
-        ``True`` if UMU is now available (was already installed or just
-        downloaded), ``False`` if the download failed.
+        A tuple ``(success, status)`` where ``status`` is one of:
+        ``"up_to_date"``, ``"updated"``, ``"installed"``, ``"failed"``.
     """
     installed = is_umu_installed()
     print(f"[UMU] Already installed: {installed}")
+
     if installed:
-        return True
+        installed_version = get_installed_umu_version()
+        latest = get_latest_umu_version()
+        print(f"[UMU] Installed version: {installed_version}")
+        print(f"[UMU] Latest version: {latest}")
+        if latest is None:
+            return (False, "failed")
+        if installed_version == latest:
+            print("[UMU] Already up to date")
+            return (True, "up_to_date")
+        print(f"[UMU] Outdated: {installed_version} < {latest}, updating...")
+        if download_umu_run(latest, progress_callback):
+            return (True, "updated")
+        return (False, "failed")
 
     latest = get_latest_umu_version()
     print(f"[UMU] Latest version result: {latest}")
     if latest is None:
-        return False
+        return (False, "failed")
 
-    return download_umu_run(latest, progress_callback)
+    if download_umu_run(latest, progress_callback):
+        return (True, "installed")
+    return (False, "failed")
+
+
+def update_steam_runtime(
+    protonpath: str,
+    progress_callback=None,
+) -> tuple[bool, str]:
+    """Trigger the UMU Steam Runtime download/update for a given Proton path.
+
+    Runs ``umu-run wineprefixcreate /usr/bin/true`` with the appropriate
+    ``PROTONPATH`` environment variable, which causes umu-run to download
+    and install the Steam Runtime (steamrt3) if missing.
+
+    Args:
+        protonpath:         The Proton directory name (e.g. ``"Proton-9.0"``).
+        progress_callback:  Optional callable receiving ``percent: int``.
+
+    Returns:
+        A tuple ``(success, message)``.
+    """
+    share_dir = os.getenv("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
+    proton_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
+
+    if not proton_path.is_dir():
+        return (False, f"Proton path not found: {protonpath}")
+
+    umu_run_path = get_umu_run_path()
+    cmd = [umu_run_path, "wineprefixcreate", "/usr/bin/true"]
+    env = os.environ.copy()
+    env["GAMEID"] = "umu-update-handshake"
+    env["PROTONPATH"] = str(proton_path)
+
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=1,
+            text=True,
+        )
+
+        if proc.stdout is None:
+            proc.wait()
+            return (False, "No output from umu-run")
+
+        for raw_line in proc.stdout:
+            line = raw_line.strip()
+            if line:
+                print(f"[Runtime] {line}")
+                if "Downloading" in line or "Extracting" in line:
+                    if progress_callback:
+                        progress_callback(50)
+                elif "up to date" in line.lower():
+                    return (True, "Already up to date")
+
+        proc.wait()
+
+        if proc.returncode == 0:
+            if progress_callback:
+                progress_callback(100)
+            return (True, "Update OK")
+        return (False, f"Update failed (exit code {proc.returncode})")
+
+    except Exception as e:
+        print(f"[Runtime] Error: {e}")
+        return (False, str(e))

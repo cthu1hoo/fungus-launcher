@@ -1,11 +1,11 @@
 import os
 
-from faugus.language_config import config_file_dir
 from faugus.path_manager import PathManager
 
 __all__ = ["ConfigManager", "faugus_launcher_dir"]
 
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
+config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 
 class ConfigManager:
     def __init__(self):

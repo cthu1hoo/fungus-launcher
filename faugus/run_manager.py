@@ -25,14 +25,14 @@ from faugus.constants import (
     games_json,
     share_dir,
     umu_run,
-    setup_i18n,
 )
 from faugus.game_model import load_games_json, save_games_json
 from faugus.path_manager import PathManager
 from faugus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
-from faugus.dialogs import SandboxWarningDialog
+from faugus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
 
-_ = setup_i18n()
+# Path to the UMU Steam Runtime (used by umu-run)
+UMU_STEAMRT_DIR = os.path.expanduser("~/.local/share/umu/steamrt3")
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
 os.makedirs(compatibility_dir, exist_ok=True)
@@ -45,7 +45,8 @@ class FaugusRun:
         self.splash_window = None
         self.log_window = None
         self.text_view = None
-        self._env_set = set()
+        self.error_output = []
+
         self.load_config()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
         signal.signal(signal.SIGTERM, self.on_sigterm)
@@ -53,13 +54,12 @@ class FaugusRun:
     def start_process(self, command):
         if self.discrete_gpu:
             os.environ["DRI_PRIME"] = "1"
-            self._env_set.add("DRI_PRIME")
 
         self.extract_env_from_message()
 
         self.start_time = time.time()
 
-
+        os.environ["UMU_RUNTIME_UPDATE"] = "0"
 
         if os.environ.get("GAMEID") != "winetricks-gui":
             if (
@@ -67,7 +67,11 @@ class FaugusRun:
                 and not (os.environ.get("GAMEID", "").isnumeric())
             ):
                 os.environ["PROTONFIXES_DISABLE"] = "1"
-                self._env_set.add("PROTONFIXES_DISABLE")
+
+        # Validate that the UMU Steam Runtime is available
+        if not os.path.isdir(UMU_STEAMRT_DIR):
+            self.close_splash_window()
+            self.show_error_dialog_steam_runtime()
 
         # Validate that the selected Proton directory exists
         protonpath = os.environ.get("PROTONPATH")
@@ -87,8 +91,8 @@ class FaugusRun:
                 print(f"{key}={env_from_file[key]}")
 
         print("\n=== ENVIRONMENT VARIABLES ===")
-        for key in sorted(self._env_set):
-            print(f"{key}={os.environ.get(key)}")
+        for key in sorted(os.environ):
+            print(f"{key}={os.environ[key]}")
 
         print("\n=== UMU-LAUNCHER COMMAND ===")
         print(f"{self.message}\n")
@@ -182,6 +186,109 @@ class FaugusRun:
             self.on_process_exit,
         )
 
+    def show_error_dialog_steam_runtime(self):
+        """Show error when UMU Steam Runtime is not available."""
+        SteamRuntimeWarningDialog()
+        Gtk.main_quit()
+        sys.exit()
+
+    def _show_process_error(self, exit_code: int) -> bool:
+        """Show an error dialog with the last few stderr lines."""
+        if not self.splash_window:
+            self.show_splash_window()
+
+        # Take the last 10 non-empty lines for brevity
+        error_lines = [
+            line for line in self.error_output[-10:]
+            if line.strip()
+        ]
+        if error_lines:
+            error_msg = "\n".join(error_lines)
+        else:
+            error_msg = "No diagnostic output available."
+
+        self.label.set_text(
+            "Process exited with code %d" % exit_code
+        )
+        if self.splash_window:
+            self.splash_window.show_all()
+
+        # Queue a timeout to destroy the splash after showing the error
+        GLib.timeout_add_seconds(1, self._show_error_dialog, exit_code, error_msg)
+        return False
+
+    def _show_error_dialog(self, exit_code: int, error_msg: str) -> bool:
+        """Show the error dialog after a brief delay."""
+        if self.splash_window:
+            self.splash_window.destroy()
+            self.splash_window = None
+
+        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog.set_resizable(False)
+        dialog.set_icon_from_file(faugus_png)
+        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
+
+        content_area = dialog.get_content_area()
+        content_area.set_border_width(0)
+        content_area.set_halign(Gtk.Align.CENTER)
+        content_area.set_valign(Gtk.Align.CENTER)
+        content_area.set_vexpand(True)
+        content_area.set_hexpand(True)
+
+        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box_top.set_margin_start(20)
+        box_top.set_margin_end(20)
+        box_top.set_margin_top(20)
+        box_top.set_margin_bottom(20)
+
+        label = Gtk.Label(
+            label="The game runner terminated with exit code %d." % exit_code,
+        )
+        label.set_halign(Gtk.Align.CENTER)
+        label.set_line_wrap(True)
+        label.set_max_width_chars(60)
+
+        label2 = Gtk.Label(
+            label="Check the terminal output for details.",
+        )
+        label2.set_halign(Gtk.Align.CENTER)
+
+        box_top.pack_start(label, True, True, 0)
+        box_top.pack_start(label2, True, True, 0)
+
+        # Error output details in a scrolled text view
+        if error_msg and error_msg != "No diagnostic output available.":
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            scrolled.set_min_content_height(120)
+            text_view = Gtk.TextView()
+            text_view.set_editable(False)
+            text_view.set_cursor_visible(False)
+            buffer = text_view.get_buffer()
+            buffer.set_text(error_msg)
+            scrolled.add(text_view)
+            box_top.pack_start(scrolled, True, True, 0)
+
+        button_ok = Gtk.Button(label="Ok")
+        button_ok.set_size_request(150, -1)
+        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
+
+        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        box_bottom.set_margin_start(10)
+        box_bottom.set_margin_end(10)
+        box_bottom.set_margin_bottom(10)
+        box_bottom.pack_start(button_ok, True, True, 0)
+
+        content_area.add(box_top)
+        content_area.add(box_bottom)
+
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
+        Gtk.main_quit()
+        sys.exit()
+        return False  # unreachable, but satisfies lint
+
     def show_error_dialog_no_proton(self):
         """Show error when no proton versions are installed at all."""
         dialog = Gtk.Dialog(title="Faugus Launcher")
@@ -202,18 +309,18 @@ class FaugusRun:
         box_top.set_margin_top(20)
         box_top.set_margin_bottom(20)
 
-        label = Gtk.Label(label=_("No Proton version is installed."))
+        label = Gtk.Label(label="No Proton version is installed.")
         label.set_halign(Gtk.Align.CENTER)
 
         label2 = Gtk.Label(
-            label=_("Please install one via Settings → Proton Manager."),
+            label="Please install one via Settings → Proton Manager.",
         )
         label2.set_halign(Gtk.Align.CENTER)
 
         box_top.pack_start(label, True, True, 0)
         box_top.pack_start(label2, True, True, 0)
 
-        button_ok = Gtk.Button(label=_("Ok"))
+        button_ok = Gtk.Button(label="Ok")
         button_ok.set_size_request(150, -1)
         button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
 
@@ -252,22 +359,22 @@ class FaugusRun:
         box_top.set_margin_bottom(20)
 
         if network_error:
-            label = Gtk.Label(label=_("Internet connection error."))
+            label = Gtk.Label(label="Internet connection error.")
             label.set_halign(Gtk.Align.CENTER)
             box_top.pack_start(label, True, True, 0)
         else:
-            label = Gtk.Label(label=_("%s was not found.") % protonpath)
+            label = Gtk.Label(label="%s was not found." % protonpath)
             label.set_halign(Gtk.Align.CENTER)
 
             label2 = Gtk.Label(
-                label=_("Please install it or use another Proton version."),
+                label="Please install it or use another Proton version.",
             )
             label2.set_halign(Gtk.Align.CENTER)
 
             box_top.pack_start(label, True, True, 0)
             box_top.pack_start(label2, True, True, 0)
 
-        button_ok = Gtk.Button(label=_("Ok"))
+        button_ok = Gtk.Button(label="Ok")
         button_ok.set_size_request(150, -1)
         button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
 
@@ -298,7 +405,6 @@ class FaugusRun:
 
                 if key.isidentifier():
                     os.environ[key] = value
-                    self._env_set.add(key)
                     continue
 
             new_tokens.append(token)
@@ -443,6 +549,10 @@ class FaugusRun:
 
             clean_line = remove_ansi_escape(line).strip()
 
+            # Accumulate stderr lines for error reporting on non-zero exit
+            if self.process and source is self.process.stderr and clean_line:
+                self.error_output.append(clean_line)
+
             self.check_game_output(clean_line)
 
             if os.environ.get("GAMEID") == "winetricks-gui":
@@ -463,49 +573,52 @@ class FaugusRun:
                 self.splash_window.show_all()
 
         if "Updating UMU-Launcher..." in clean_line:
-            self.label.set_text(_("Updating UMU-Launcher..."))
+            self.label.set_text("Updating UMU-Launcher...")
         if "UMU-Launcher is up to date." in clean_line:
-            self.label.set_text(_("UMU-Launcher is up to date"))
+            self.label.set_text("UMU-Launcher is up to date")
         if "Updating BattlEye..." in clean_line:
-            self.label.set_text(_("Updating BattlEye..."))
+            self.label.set_text("Updating BattlEye...")
         if "Updating Easy Anti-Cheat..." in clean_line:
-            self.label.set_text(_("Updating Easy Anti-Cheat..."))
+            self.label.set_text("Updating Easy Anti-Cheat...")
         if "Components are up to date." in clean_line:
-            self.label.set_text(_("Components are up to date"))
+            self.label.set_text("Components are up to date")
         if "Downloading UMU-Proton" in clean_line:
-            self.label.set_text(_("Downloading UMU-Proton..."))
+            self.label.set_text("Downloading UMU-Proton...")
         if "Downloading steamrt3 (latest)" in clean_line:
-            self.label.set_text(_("Downloading Steam Runtime..."))
+            self.label.set_text("Downloading Steam Runtime...")
         if "SteamLinuxRuntime_sniper.tar.xz" in clean_line:
-            self.label.set_text(_("Extracting Steam Runtime..."))
+            self.label.set_text("Extracting Steam Runtime...")
         if "Extracting UMU-Proton" in clean_line:
-            self.label.set_text(_("Extracting UMU-Proton..."))
+            self.label.set_text("Extracting UMU-Proton...")
         if "UMU-Proton is up to date" in clean_line:
-            self.label.set_text(_("UMU-Proton is up to date"))
+            self.label.set_text("UMU-Proton is up to date")
         if "steamrt3 is up to date" in clean_line:
-            self.label.set_text(_("Steam Runtime is up to date"))
+            self.label.set_text("Steam Runtime is up to date")
         if "->" in clean_line and "GE-Proton" in clean_line:
-            self.label.set_text(_("GE-Proton is up to date"))
+            self.label.set_text("GE-Proton is up to date")
         if "->" in clean_line and "UMU-Proton" in clean_line:
-            self.label.set_text(_("UMU-Proton is up to date"))
+            self.label.set_text("UMU-Proton is up to date")
         if "mtree is OK" in clean_line:
-            self.label.set_text(_("Steam Runtime is up to date"))
+            self.label.set_text("Steam Runtime is up to date")
 
         if "Downloading GE-Proton" in clean_line:
-            self.label.set_text(_("Downloading GE-Proton..."))
+            self.label.set_text("Downloading GE-Proton...")
         if "Extracting GE-Proton" in clean_line:
-            self.label.set_text(_("Extracting GE-Proton..."))
+            self.label.set_text("Extracting GE-Proton...")
         if "GE-Proton is up to date" in clean_line:
-            self.label.set_text(_("GE-Proton is up to date"))
+            self.label.set_text("GE-Proton is up to date")
         if "Downloading Proton-EM" in clean_line:
-            self.label.set_text(_("Downloading Proton-EM..."))
+            self.label.set_text("Downloading Proton-EM...")
         if "Extracting Proton-EM" in clean_line:
-            self.label.set_text(_("Extracting Proton-EM..."))
+            self.label.set_text("Extracting Proton-EM...")
         if "Proton-EM is up to date" in clean_line:
-            self.label.set_text(_("Proton-EM is up to date"))
+            self.label.set_text("Proton-EM is up to date")
 
         if "network error" in clean_line:
             self.show_error_dialog(network_error=True)
+
+        if "steamrt" in clean_line.lower() and ("not found" in clean_line.lower() or "missing" in clean_line.lower() or "error" in clean_line.lower()):
+            self.show_error_dialog_steam_runtime()
 
         if (
             "fsync" in clean_line
@@ -559,7 +672,19 @@ class FaugusRun:
         self.do_process_exit()
 
     def on_process_exit(self, pid, condition):
-        """GLib child watch callback — fires when bwrap exits."""
+        """GLib child watch callback — fires when bwrap exits.
+
+        Checks the exit status and shows an error dialog if the
+        process terminated with a non-zero exit code.
+        """
+        if os.WIFEXITED(condition):
+            exit_code = os.WEXITSTATUS(condition)
+            if exit_code != 0:
+                GLib.idle_add(
+                    self._show_process_error, exit_code
+                )
+                return False  # skip normal cleanup
+
         self.do_process_exit()
         return False
 
