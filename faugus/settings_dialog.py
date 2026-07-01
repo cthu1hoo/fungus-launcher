@@ -271,16 +271,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_wayland_driver = Gtk.CheckButton(label=_("Use Wayland driver (experimental)"))
         self.checkbox_wayland_driver.set_active(False)
         self.checkbox_wayland_driver.set_tooltip_text(_("Only works with GE-Proton10 or Proton-EM-10."))
-        self.checkbox_wayland_driver.connect("toggled", self.on_checkbox_wayland_driver_toggled)
-
-        self.checkbox_enable_hdr = Gtk.CheckButton(label=_("Enable HDR (experimental)"))
-        self.checkbox_enable_hdr.set_active(False)
-        self.checkbox_enable_hdr.set_sensitive(False)
-        self.checkbox_enable_hdr.set_tooltip_text(_("Only works with GE-Proton10 or Proton-EM-10."))
-
-        self.checkbox_enable_wow64 = Gtk.CheckButton(label=_("Enable WOW64 (experimental)"))
-        self.checkbox_enable_wow64.set_active(False)
-        self.checkbox_enable_wow64.set_tooltip_text(_("Only works with GE-Proton10-9 or superior and Proton-EM-10-24 or superior."))
 
         # Checkboxes for optional features
         # Button Cancel
@@ -449,8 +439,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 8, 1, 1)
         grid_miscellaneous.attach(self.checkbox_wayland_driver, 0, 9, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_enable_hdr, 0, 10, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_enable_wow64, 0, 11, 1, 1)
 
         grid_envar.attach(self.label_envar, 0, 0, 1, 1)
         grid_envar.attach(scrolled_window, 0, 1, 1, 1)
@@ -612,13 +600,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.combobox_language.set_active(0)
 
-    def on_checkbox_wayland_driver_toggled(self, widget):
-        if not widget.get_active():
-            self.checkbox_enable_hdr.set_active(False)
-            self.checkbox_enable_hdr.set_sensitive(False)
-        else:
-            self.checkbox_enable_hdr.set_sensitive(True)
-
     def populate_combobox_with_runners(self):
         from faugus.utils import populate_combobox_with_runners as _pop
         _pop(self.combobox_runner)
@@ -635,8 +616,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
         checkbox_wayland_driver = self.checkbox_wayland_driver.get_active()
-        checkbox_enable_hdr = self.checkbox_enable_hdr.get_active()
-        checkbox_enable_wow64 = self.checkbox_enable_wow64.get_active()
         checkbox_start_maximized = self.checkbox_start_maximized.get_active()
 
         language = self.lang_codes.get(combobox_language, "en_US")
@@ -649,8 +628,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             checkbox_mono_icon,
             checkbox_start_maximized,
             checkbox_wayland_driver,
-            checkbox_enable_hdr,
-            checkbox_enable_wow64,
             language,
             checkbox_show_hidden
         )
@@ -945,8 +922,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
         show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
-        enable_hdr = cfg.config.get('enable-hdr', 'False') == 'True'
-        enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
         self.language = cfg.config.get('language', '')
         game_dirs_str = cfg.config.get('game-directories', '').strip()
 
@@ -964,8 +939,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_start_maximized.set_active(start_maximized)
         self.checkbox_show_hidden.set_active(show_hidden)
         self.checkbox_wayland_driver.set_active(wayland_driver)
-        self.checkbox_enable_hdr.set_active(enable_hdr)
-        self.checkbox_enable_wow64.set_active(enable_wow64)
 
         model_language = self.combobox_language.get_model()
         index_language = 0

@@ -56,13 +56,6 @@ class FaugusRun:
         if self.wayland_driver:
             os.environ["PROTON_ENABLE_WAYLAND"] = "1"
             self._env_set.add("PROTON_ENABLE_WAYLAND")
-            if self.enable_hdr:
-                os.environ["PROTON_ENABLE_HDR"] = "1"
-                self._env_set.add("PROTON_ENABLE_HDR")
-
-        if self.enable_wow64:
-            os.environ["PROTON_USE_WOW64"] = "1"
-            self._env_set.add("PROTON_USE_WOW64")
 
         self.extract_env_from_message()
 
@@ -341,8 +334,6 @@ class FaugusRun:
         self.splash_disable = cfg.config.get("splash-disable", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
         self.wayland_driver = cfg.config.get("wayland-driver", "False") == "True"
-        self.enable_hdr = cfg.config.get("enable-hdr", "False") == "True"
-        self.enable_wow64 = cfg.config.get("enable-wow64", "False") == "True"
         self.language = cfg.config.get("language", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
 

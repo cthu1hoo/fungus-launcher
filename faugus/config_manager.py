@@ -18,8 +18,6 @@ class ConfigManager:
             'mono-icon': 'False',
             'start-maximized': 'False',
             'wayland-driver': 'False',
-            'enable-hdr': 'False',
-            'enable-wow64': 'False',
             'language': lang,
             'show-hidden': 'False',
             'game-directories': '',
