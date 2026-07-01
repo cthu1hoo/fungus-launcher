@@ -48,6 +48,7 @@ class FaugusRun:
         self.splash_window = None
         self.log_window = None
         self.text_view = None
+        self.error_output = []
 
         self.load_config()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
@@ -193,6 +194,103 @@ class FaugusRun:
         SteamRuntimeWarningDialog()
         Gtk.main_quit()
         sys.exit()
+
+    def _show_process_error(self, exit_code: int) -> bool:
+        """Show an error dialog with the last few stderr lines."""
+        if not self.splash_window:
+            self.show_splash_window()
+
+        # Take the last 10 non-empty lines for brevity
+        error_lines = [
+            line for line in self.error_output[-10:]
+            if line.strip()
+        ]
+        if error_lines:
+            error_msg = "\n".join(error_lines)
+        else:
+            error_msg = _("No diagnostic output available.")
+
+        self.label.set_text(
+            _("Process exited with code %d") % exit_code
+        )
+        if self.splash_window:
+            self.splash_window.show_all()
+
+        # Queue a timeout to destroy the splash after showing the error
+        GLib.timeout_add_seconds(1, self._show_error_dialog, exit_code, error_msg)
+        return False
+
+    def _show_error_dialog(self, exit_code: int, error_msg: str) -> bool:
+        """Show the error dialog after a brief delay."""
+        if self.splash_window:
+            self.splash_window.destroy()
+            self.splash_window = None
+
+        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog.set_resizable(False)
+        dialog.set_icon_from_file(faugus_png)
+        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
+
+        content_area = dialog.get_content_area()
+        content_area.set_border_width(0)
+        content_area.set_halign(Gtk.Align.CENTER)
+        content_area.set_valign(Gtk.Align.CENTER)
+        content_area.set_vexpand(True)
+        content_area.set_hexpand(True)
+
+        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box_top.set_margin_start(20)
+        box_top.set_margin_end(20)
+        box_top.set_margin_top(20)
+        box_top.set_margin_bottom(20)
+
+        label = Gtk.Label(
+            label=_("The game runner terminated with exit code %d.") % exit_code,
+        )
+        label.set_halign(Gtk.Align.CENTER)
+        label.set_wrap(True)
+        label.set_max_width_chars(60)
+
+        label2 = Gtk.Label(
+            label=_("Check the terminal output for details."),
+        )
+        label2.set_halign(Gtk.Align.CENTER)
+
+        box_top.pack_start(label, True, True, 0)
+        box_top.pack_start(label2, True, True, 0)
+
+        # Error output details in a scrolled text view
+        if error_msg and error_msg != _("No diagnostic output available."):
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            scrolled.set_min_content_height(120)
+            text_view = Gtk.TextView()
+            text_view.set_editable(False)
+            text_view.set_cursor_visible(False)
+            buffer = text_view.get_buffer()
+            buffer.set_text(error_msg)
+            scrolled.add(text_view)
+            box_top.pack_start(scrolled, True, True, 0)
+
+        button_ok = Gtk.Button(label=_("Ok"))
+        button_ok.set_size_request(150, -1)
+        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
+
+        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        box_bottom.set_margin_start(10)
+        box_bottom.set_margin_end(10)
+        box_bottom.set_margin_bottom(10)
+        box_bottom.pack_start(button_ok, True, True, 0)
+
+        content_area.add(box_top)
+        content_area.add(box_bottom)
+
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
+        Gtk.main_quit()
+        sys.exit()
+        return False  # unreachable, but satisfies lint
 
     def show_error_dialog_no_proton(self):
         """Show error when no proton versions are installed at all."""
@@ -454,6 +552,10 @@ class FaugusRun:
 
             clean_line = remove_ansi_escape(line).strip()
 
+            # Accumulate stderr lines for error reporting on non-zero exit
+            if self.process and source is self.process.stderr and clean_line:
+                self.error_output.append(clean_line)
+
             self.check_game_output(clean_line)
 
             if os.environ.get("GAMEID") == "winetricks-gui":
@@ -573,7 +675,19 @@ class FaugusRun:
         self.do_process_exit()
 
     def on_process_exit(self, pid, condition):
-        """GLib child watch callback — fires when bwrap exits."""
+        """GLib child watch callback — fires when bwrap exits.
+
+        Checks the exit status and shows an error dialog if the
+        process terminated with a non-zero exit code.
+        """
+        if os.WIFEXITED(condition):
+            exit_code = os.WEXITSTATUS(condition)
+            if exit_code != 0:
+                GLib.idle_add(
+                    self._show_process_error, exit_code
+                )
+                return False  # skip normal cleanup
+
         self.do_process_exit()
         return False
 
