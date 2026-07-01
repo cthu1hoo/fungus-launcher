@@ -31,14 +31,14 @@ from faugus.constants import (
 
 # ── i18n (must happen before any UI code) ─────────────────────────────
 _ = setup_i18n()
-from faugus.utils import format_title, pick_folder, _validate_text
+from faugus.utils import EntryTooltipMixin, format_title, pick_folder, _validate_text
 
 
 
-class AddGame(Gtk.Dialog):
+class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def __init__(self, parent, game_running2, file_path):
         # Initialize the AddGame dialog
-        super().__init__(title=_("New Game/App"), parent=parent)
+        super().__init__(title=_("New Game/App"), parent=parent)  # type: ignore[misc]
         self.set_resizable(False)
         self.set_modal(True)
         self.parent_window = parent
@@ -420,14 +420,6 @@ class AddGame(Gtk.Dialog):
         self.tab_box1.show_all()
         self.tab_box2.show_all()
         self.show_all()
-
-    def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        current_text = widget.get_text()
-        if current_text.strip():
-            tooltip.set_text(current_text)
-        else:
-            tooltip.set_text(widget.get_tooltip_text())
-        return True
 
     def on_image_clicked(self, widget, event):
         self.menu.popup_at_pointer(event)

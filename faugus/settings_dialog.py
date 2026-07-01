@@ -21,16 +21,16 @@ from faugus.constants import (
 from faugus.language_config import LOCALE_DIR
 from faugus.config_manager import ConfigManager
 from faugus.dialogs import show_warning_dialog
-from faugus.utils import pick_folder
+from faugus.utils import EntryTooltipMixin, pick_folder
 
 
 
 _ = setup_i18n()
 
-class SettingsDialog(Gtk.Dialog):
+class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def __init__(self, parent):
         # Initialize the Settings dialog
-        super().__init__(title=_("Settings"), transient_for=parent, modal=True)
+        super().__init__(title=_("Settings"), transient_for=parent, modal=True)  # type: ignore[misc]
         self.set_resizable(False)
         self.set_icon_from_file(faugus_png)
         self.parent = parent
@@ -644,14 +644,6 @@ class SettingsDialog(Gtk.Dialog):
                 self.lang_codes[lang_name] = locale_dir
 
         self.combobox_language.set_active(0)
-
-    def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        current_text = widget.get_text()
-        if current_text.strip():
-            tooltip.set_text(current_text)
-        else:
-            tooltip.set_text(widget.get_tooltip_text())
-        return True
 
     def on_checkbox_wayland_driver_toggled(self, widget):
         if not widget.get_active():

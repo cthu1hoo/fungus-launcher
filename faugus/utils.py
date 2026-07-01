@@ -305,3 +305,19 @@ def run_file(file_path):
 
     command = " ".join(command_parts)
     subprocess.run([faugus_run, command], cwd=file_dir, check=False)
+
+
+class EntryTooltipMixin:
+    """Mixin providing a standard ``query-tooltip`` handler for GTK Entry widgets.
+
+    Displays the entry's current text when non-empty, otherwise falls back
+    to the entry's ``tooltip-text`` property.
+    """
+
+    def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        current_text = widget.get_text()
+        if current_text.strip():
+            tooltip.set_text(current_text)
+        else:
+            tooltip.set_text(widget.get_tooltip_text())
+        return True
