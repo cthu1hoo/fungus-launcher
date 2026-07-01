@@ -248,7 +248,7 @@ class FaugusRun:
             label=_("The game runner terminated with exit code %d.") % exit_code,
         )
         label.set_halign(Gtk.Align.CENTER)
-        label.set_wrap(True)
+        label.set_line_wrap(True)
         label.set_max_width_chars(60)
 
         label2 = Gtk.Label(

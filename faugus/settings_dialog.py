@@ -710,7 +710,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 if proc.returncode == 0:
                     GLib.idle_add(
                         self._on_runtime_done, True,
-                        _("Runtime updated successfully"),
+                        _("Update OK"),
                     )
                 else:
                     GLib.idle_add(

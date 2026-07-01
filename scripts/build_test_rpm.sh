@@ -11,4 +11,4 @@ git archive --format=tar.gz --prefix=faugus-launcher-${VERSION}/ -o ~/rpmbuild/S
 
 rpmbuild -bb faugus-launcher.spec --define "dist $DIST" --define "pkg_version $VERSION" --define "ci_pipeline_iid 1" --define "ci_commit_short_sha abcdef"
 
-echo sudo rpm -Uvh --oldpackage --force ~/rpmbuild/RPMS/noarch/faugus-launcher-1.2.3-1.abcdef.fc43.noarch.rpm
+sudo rpm -Uvh --oldpackage --force ~/rpmbuild/RPMS/noarch/faugus-launcher-1.2.3-1.abcdef.fc43.noarch.rpm
