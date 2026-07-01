@@ -12,7 +12,6 @@ from faugus.constants import (
     VERSION,
     envar_dir,
     faugus_launcher_dir,
-    faugus_notification,
     faugus_png,
     faugus_proton_manager,
     faugus_run,
@@ -22,6 +21,7 @@ from faugus.constants import (
 )
 from faugus.language_config import LOCALE_DIR
 from faugus.config_manager import ConfigManager
+from faugus.dialogs import show_warning_dialog
 
 
 
@@ -162,12 +162,6 @@ class SettingsDialog(Gtk.Dialog):
         # Create checkbox for 'Start maximized' option
         self.checkbox_start_maximized = Gtk.CheckButton(label=_("Start maximized"))
         self.checkbox_start_maximized.set_active(False)
-
-        self.checkbox_show_labels = Gtk.CheckButton(label=_("Show labels"))
-        self.checkbox_show_labels.set_active(False)
-
-        self.checkbox_smaller_banners = Gtk.CheckButton(label=_("Smaller banners"))
-        self.checkbox_smaller_banners.set_active(False)
 
         # Widgets for prefix
         self.label_default_prefix = Gtk.Label(label=_("Default Prefixes Location"))
@@ -450,14 +444,6 @@ class SettingsDialog(Gtk.Dialog):
         #grid_envar.set_margin_top(10)
         grid_envar.set_margin_bottom(10)
 
-        grid_interface_mode = Gtk.Grid()
-        grid_interface_mode.set_row_spacing(10)
-        grid_interface_mode.set_column_spacing(10)
-        grid_interface_mode.set_margin_start(10)
-        grid_interface_mode.set_margin_end(10)
-        grid_interface_mode.set_margin_top(10)
-        grid_interface_mode.set_margin_bottom(10)
-
         grid_support = Gtk.Grid()
         grid_support.set_column_homogeneous(True)
         grid_support.set_row_spacing(10)
@@ -733,10 +719,7 @@ class SettingsDialog(Gtk.Dialog):
         checkbox_wayland_driver = self.checkbox_wayland_driver.get_active()
         checkbox_enable_hdr = self.checkbox_enable_hdr.get_active()
         checkbox_enable_wow64 = self.checkbox_enable_wow64.get_active()
-        combobox_interface = self.combobox_interface.get_active_text()
         checkbox_start_maximized = self.checkbox_start_maximized.get_active()
-        checkbox_show_labels = self.checkbox_show_labels.get_active()
-        checkbox_smaller_banners = self.checkbox_smaller_banners.get_active()
 
         language = self.lang_codes.get(combobox_language, "en_US")
         logging_warning = self.logging_warning
@@ -751,10 +734,7 @@ class SettingsDialog(Gtk.Dialog):
             checkbox_discrete_gpu_state,
             checkbox_splash_disable,
             checkbox_mono_icon,
-            combobox_interface,
             checkbox_start_maximized,
-            checkbox_show_labels,
-            checkbox_smaller_banners,
             checkbox_enable_logging,
             checkbox_wayland_driver,
             checkbox_enable_hdr,
@@ -1076,95 +1056,10 @@ class SettingsDialog(Gtk.Dialog):
         filechooser.destroy()
 
     def show_warning_dialog(self, parent, title):
-        dialog = Gtk.Dialog(title="Faugus Launcher", transient_for=parent, modal=True)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label = Gtk.Label()
-        label.set_label(title)
-        label.set_halign(Gtk.Align.CENTER)
-
-        button_yes = Gtk.Button(label=_("Ok"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog.destroy())
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
+        return show_warning_dialog(parent, title)
 
     def show_warning_dialog2(self, parent, title):
-        dialog = Gtk.Dialog(title="Faugus Launcher", transient_for=parent, modal=True)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label = Gtk.Label()
-        label.set_label(title)
-        label.set_halign(Gtk.Align.CENTER)
-
-        button_no = Gtk.Button(label=_("No"))
-        button_no.set_size_request(150, -1)
-        button_no.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.CANCEL))
-
-        button_yes = Gtk.Button(label=_("Yes"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.OK))
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label, True, True, 0)
-        box_bottom.pack_start(button_no, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        response = dialog.run()
-        dialog.destroy()
-
-        return response == Gtk.ResponseType.OK
+        return show_warning_dialog(parent, title, confirm=True)
 
     def on_button_search_prefix_clicked(self, widget):
         filechooser = Gtk.FileChooserNative(
@@ -1201,8 +1096,6 @@ class SettingsDialog(Gtk.Dialog):
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        show_labels = cfg.config.get('show-labels', 'False') == 'True'
-        smaller_banners = cfg.config.get('smaller-banners', 'False') == 'True'
         enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
         show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
@@ -1230,8 +1123,6 @@ class SettingsDialog(Gtk.Dialog):
         self.checkbox_splash_disable.set_active(splash_disable)
         self.checkbox_mono_icon.set_active(self.mono_icon)
         self.checkbox_start_maximized.set_active(start_maximized)
-        self.checkbox_show_labels.set_active(show_labels)
-        self.checkbox_smaller_banners.set_active(smaller_banners)
         self.checkbox_enable_logging.set_active(enable_logging)
         self.checkbox_show_hidden.set_active(show_hidden)
         self.checkbox_wayland_driver.set_active(wayland_driver)

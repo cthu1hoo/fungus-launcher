@@ -19,7 +19,6 @@ def get_desktop_dir():
         return str(Path.home() / 'Desktop')
 
 # ── System data paths (installed with the package) ──────────────────────
-faugus_banner = PathManager.system_data('faugus-launcher/faugus-banner.png')
 faugus_notification = PathManager.system_data('faugus-launcher/faugus-notification.ogg')
 
 # ── User config / data paths ────────────────────────────────────────────
@@ -27,7 +26,6 @@ faugus_launcher_dir = PathManager.user_config('faugus-launcher')
 prefixes_dir = str(Path.home() / 'Faugus')
 logs_dir = PathManager.user_config('faugus-launcher/logs')
 icons_dir = PathManager.user_config('faugus-launcher/icons')
-banners_dir = PathManager.user_config('faugus-launcher/banners')
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 envar_dir = PathManager.user_config('faugus-launcher/envar.txt')
 share_dir = PathManager.user_data()

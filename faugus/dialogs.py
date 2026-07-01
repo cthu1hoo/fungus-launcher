@@ -10,6 +10,105 @@ _ = gettext.gettext
 
 from faugus.constants import faugus_notification, faugus_png
 
+
+def show_warning_dialog(
+    parent: Gtk.Window,
+    title: str,
+    secondary: str | None = None,
+    confirm: bool = False,
+) -> bool | None:
+    """Show a modal warning/confirmation dialog.
+
+    Parameters
+    ----------
+    parent : Gtk.Window
+        Transient parent window.
+    title : str
+            Primary message text.
+    secondary : str, optional
+            Secondary message text (shown below *title*). Ignored when
+            *confirm* is ``True``.
+    confirm : bool
+            When ``True`` the dialog shows *Yes* / *No* buttons and
+            returns ``True`` if the user clicked *Yes*, ``False`` if
+            *No*, and ``None`` on window-close.
+            When ``False`` (default) the dialog shows an *Ok* button
+            and returns ``None``.
+
+    Returns
+    -------
+    bool or None
+    """
+    dialog = Gtk.Dialog(
+        title="Faugus Launcher",
+        transient_for=parent,
+        modal=True,
+    )
+    dialog.set_resizable(False)
+    dialog.set_icon_from_file(faugus_png)
+    subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
+
+    content_area = dialog.get_content_area()
+    content_area.set_border_width(0)
+    content_area.set_halign(Gtk.Align.CENTER)
+    content_area.set_valign(Gtk.Align.CENTER)
+    content_area.set_vexpand(True)
+    content_area.set_hexpand(True)
+
+    # --- top box (labels) ---
+    box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box_top.set_margin_start(20)
+    box_top.set_margin_end(20)
+    box_top.set_margin_top(20)
+    box_top.set_margin_bottom(20)
+
+    label = Gtk.Label()
+    label.set_label(title)
+    label.set_halign(Gtk.Align.CENTER)
+    box_top.pack_start(label, True, True, 0)
+
+    if secondary and not confirm:
+        label2 = Gtk.Label()
+        label2.set_label(secondary)
+        label2.set_halign(Gtk.Align.CENTER)
+        box_top.pack_start(label2, True, True, 0)
+
+    # --- bottom box (buttons) ---
+    box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+    box_bottom.set_margin_start(10)
+    box_bottom.set_margin_end(10)
+    box_bottom.set_margin_bottom(10)
+
+    if confirm:
+        button_no = Gtk.Button(label=_("No"))
+        button_no.set_size_request(150, -1)
+        button_no.connect("clicked", lambda _w: dialog.response(Gtk.ResponseType.CANCEL))
+
+        button_yes = Gtk.Button(label=_("Yes"))
+        button_yes.set_size_request(150, -1)
+        button_yes.connect("clicked", lambda _w: dialog.response(Gtk.ResponseType.OK))
+
+        box_bottom.pack_start(button_no, True, True, 0)
+        box_bottom.pack_start(button_yes, True, True, 0)
+    else:
+        button_ok = Gtk.Button(label=_("Ok"))
+        button_ok.set_size_request(150, -1)
+        button_ok.connect("clicked", lambda _w: dialog.response(Gtk.ResponseType.OK))
+
+        box_bottom.pack_start(button_ok, True, True, 0)
+
+    content_area.add(box_top)
+    content_area.add(box_bottom)
+
+    dialog.show_all()
+    response = dialog.run()
+    dialog.destroy()
+
+    if confirm:
+        return response == Gtk.ResponseType.OK
+    return None
+
+
 class SandboxWarningDialog(Gtk.Dialog):
     """Warn the user that the game executable's directory is not in the sandbox whitelist."""
 

@@ -19,7 +19,6 @@ from faugus.constants import (
     backup_dir,
     faugus_backup,
     games_json,
-    banners_dir,
     config_file_dir,
     desktop_dir,
     faugus_launcher_dir,
@@ -33,7 +32,7 @@ from faugus.constants import (
     setup_i18n,
     VERSION,
 )
-from faugus.dialogs import ConfirmationDialog
+from faugus.dialogs import ConfirmationDialog, show_warning_dialog
 from faugus.game_model import (
     Game,
     backup_games_file,
@@ -154,8 +153,6 @@ class Main(Gtk.ApplicationWindow):
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         self.close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        self.show_labels = cfg.config.get('show-labels', 'False') == 'True'
-        self.smaller_banners = cfg.config.get('smaller-banners', 'False') == 'True'
         self.enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
         self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
         self.enable_hdr = cfg.config.get('enable-hdr', 'False') == 'True'
@@ -811,7 +808,6 @@ class Main(Gtk.ApplicationWindow):
 
                 # Remove the shortcut
                 self.remove_shortcut(game, "both")
-                self.remove_banner_icon(game)
 
                 self._deleted_gameid = game.gameid
                 save_games_json(games_json, self.games, deleted_gameid=self._deleted_gameid)
@@ -976,7 +972,6 @@ class Main(Gtk.ApplicationWindow):
                     self.show_warning_dialog(
                         add_game_dialog,
                         _("%s already exists.") % title,
-                        ""
                     )
                     return True
 
@@ -1052,8 +1047,6 @@ class Main(Gtk.ApplicationWindow):
             if os.path.isdir(add_game_dialog.icon_directory):
                 shutil.rmtree(add_game_dialog.icon_directory)
             add_game_dialog.destroy()
-        if os.path.isfile(add_game_dialog.banner_path_temp):
-            os.remove(add_game_dialog.banner_path_temp)
         add_game_dialog.destroy()
         return True
 
@@ -1140,13 +1133,6 @@ class Main(Gtk.ApplicationWindow):
             settings_dialog.destroy()
 
     def validate_settings_fields(self, settings_dialog, default_prefix):
-        settings_dialog.entry_default_prefix.get_style_context().remove_class("entry")
-
-        if settings_dialog.combobox_interface.get_active_text() == "Banners":
-            if not default_prefix:
-                settings_dialog.entry_default_prefix.get_style_context().add_class("entry")
-                return False
-            return True
         if not default_prefix:
             settings_dialog.entry_default_prefix.get_style_context().add_class("entry")
             return False
@@ -1375,53 +1361,8 @@ class Main(Gtk.ApplicationWindow):
         dialog.run()
         dialog.destroy()
 
-    def show_warning_dialog(self, parent, text1, text2):
-        dialog = Gtk.Dialog(title="Faugus Launcher", transient_for=parent, modal=True)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label1 = Gtk.Label()
-        label1.set_label(text1)
-        label1.set_halign(Gtk.Align.CENTER)
-
-        label2 = Gtk.Label()
-        label2.set_label(text2)
-        label2.set_halign(Gtk.Align.CENTER)
-
-        button_yes = Gtk.Button(label=_("Ok"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.YES))
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label1, True, True, 0)
-        if text2:
-            box_top.pack_start(label2, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
+    def show_warning_dialog(self, parent, text1, text2=None):
+        return show_warning_dialog(parent, text1, secondary=text2)
 
     def on_show_logs_clicked(self, widget):
         dialog = Gtk.Dialog(title=_("%s Logs") % self.current_title, parent=self, modal=True)
@@ -1638,14 +1579,6 @@ class Main(Gtk.ApplicationWindow):
             with open(desktop_shortcut_path, 'w') as desktop_file:
                 desktop_file.write(desktop_file_content)
             os.chmod(desktop_shortcut_path, 0o755)
-
-    def remove_banner_icon(self, game):
-        banner_file_path = f"{banners_dir}/{game.gameid}.png"
-        icon_file_path = f"{icons_dir}/{game.gameid}.ico"
-        if os.path.exists(banner_file_path):
-            os.remove(banner_file_path)
-        if os.path.exists(icon_file_path):
-            os.remove(icon_file_path)
 
     def remove_shortcut(self, game, shortcut):
         applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
