@@ -32,7 +32,7 @@ from faugus.constants import (
     setup_i18n,
     VERSION,
 )
-from faugus.dialogs import ConfirmationDialog, show_warning_dialog
+from faugus.dialogs import show_warning_dialog
 from faugus.game_model import (
     Game,
     backup_games_file,
@@ -47,7 +47,7 @@ from faugus.process_manager import (
     save_process_to_file,
 )
 from faugus.settings_dialog import SettingsDialog
-from faugus.utils import format_title
+from faugus.utils import format_title, is_safe_prefix_path
 from faugus.umu_manager import (
     check_and_install_if_needed,
     is_umu_installed,
@@ -153,7 +153,6 @@ class Main(Gtk.ApplicationWindow):
 
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
 
-        self.language = cfg.config.get('language', '')
         self.show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         self.game_directories = cfg.config.get('game-directories', '').strip()
 
@@ -685,10 +684,11 @@ class Main(Gtk.ApplicationWindow):
         title = game.title
 
         if game:
-            confirmation_dialog = ConfirmationDialog(self, title, game.prefix, game.runner)
-            response = confirmation_dialog.run()
-
-            if response == Gtk.ResponseType.YES:
+            if show_warning_dialog(
+                self,
+                _("Are you sure you want to delete %s? This will also remove its Wine prefix.") % title,
+                confirm=True,
+            ):
                 processes = load_processes_from_file(running_games)
                 if title in processes:
                     data = processes[title]
@@ -702,24 +702,30 @@ class Main(Gtk.ApplicationWindow):
 
                         parent.terminate()
 
-                # Remove game and associated files if required
-                if confirmation_dialog.get_remove_prefix_state():
-                    prefix_path = os.path.expanduser(game.prefix)
+                # Remove game and Wine prefix
+                prefix_path = os.path.expanduser(game.prefix)
 
+                if not is_safe_prefix_path(prefix_path):
+                    self.show_warning_dialog(
+                        self,
+                        _("Cannot delete prefix: the path is too broad and would remove important files."),
+                    )
+                    return
+
+                try:
+                    shutil.rmtree(prefix_path)
+                except PermissionError:
                     try:
+                        os.system(f'chmod -R u+rwX "{prefix_path}"')
                         shutil.rmtree(prefix_path)
-                    except PermissionError:
-                        try:
-                            os.system(f'chmod -R u+rwX "{prefix_path}"')
-                            shutil.rmtree(prefix_path)
-                        except Exception as e2:
-                            self.show_warning_dialog(
-                                self,
-                                _("Failed to remove prefix."),
-                                str(e2)
-                            )
-                    except FileNotFoundError:
-                        pass
+                    except Exception as e2:
+                        self.show_warning_dialog(
+                            self,
+                            _("Failed to remove prefix."),
+                            str(e2)
+                        )
+                except FileNotFoundError:
+                    pass
 
                 # Remove the shortcut
                 self.remove_shortcut(game, "both")
@@ -732,8 +738,6 @@ class Main(Gtk.ApplicationWindow):
                 remove_game_from_latest_games_file(latest_games, title)
                 self.button_play.set_sensitive(False)
                 self.select_first_child()
-
-            confirmation_dialog.destroy()
 
     # ── UMU-Launcher Install ──────────────────────────────────────────────
 
@@ -1083,11 +1087,6 @@ class Main(Gtk.ApplicationWindow):
 
         if response_id == Gtk.ResponseType.OK:
             settings_dialog.update_config_file()
-
-            combobox_language = settings_dialog.combobox_language.get_active_text()
-            if self.language != settings_dialog.lang_codes.get(combobox_language, "en_US"):
-                subprocess.Popen([sys.executable, __file__])
-                self.destroy()
 
             settings_dialog.update_envar_file()
 

@@ -1,24 +1,22 @@
 #!/usr/bin/python3
 
 import os
-import shutil
 import subprocess
 import sys
 import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GLib # type: ignore
+from gi.repository import Gtk, Gdk, GLib, Pango # type: ignore
 
 from faugus.constants import (
     VERSION,
     envar_dir,
-    faugus_launcher_dir,
+
     faugus_png,
     faugus_proton_manager,
     setup_i18n,
 )
-from faugus.language_config import LOCALE_DIR
 from faugus.config_manager import ConfigManager
 from faugus.dialogs import show_warning_dialog
 from faugus.utils import EntryTooltipMixin
@@ -58,110 +56,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         css_provider.load_from_data(css.encode('utf-8'))
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css_provider,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER)
-
-        self.LANG_NAMES = {
-            "af": "Afrikaans",
-            "am": "Amharic",
-            "ar": "Arabic",
-            "az": "Azerbaijani",
-            "be": "Belarusian",
-            "bg": "Bulgarian",
-            "bn": "Bengali",
-            "bs": "Bosnian",
-            "ca": "Catalan",
-            "cs": "Czech",
-            "cy": "Welsh",
-            "da": "Danish",
-            "de": "German",
-            "el": "Greek",
-            "en_US": "English",
-            "eo": "Esperanto",
-            "es": "Spanish",
-            "et": "Estonian",
-            "eu": "Basque",
-            "fa": "Persian",
-            "fi": "Finnish",
-            "fil": "Filipino",
-            "fr": "French",
-            "ga": "Irish",
-            "gl": "Galician",
-            "gu": "Gujarati",
-            "he": "Hebrew",
-            "hi": "Hindi",
-            "hr": "Croatian",
-            "ht": "Haitian Creole",
-            "hu": "Hungarian",
-            "hy": "Armenian",
-            "id": "Indonesian",
-            "is": "Icelandic",
-            "it": "Italian",
-            "ja": "Japanese",
-            "jv": "Javanese",
-            "ka": "Georgian",
-            "kk": "Kazakh",
-            "km": "Khmer",
-            "kn": "Kannada",
-            "ko": "Korean",
-            "ku": "Kurdish (Kurmanji)",
-            "ky": "Kyrgyz",
-            "lo": "Lao",
-            "lt": "Lithuanian",
-            "lv": "Latvian",
-            "mg": "Malagasy",
-            "mi": "Maori",
-            "mk": "Macedonian",
-            "ml": "Malayalam",
-            "mn": "Mongolian",
-            "mr": "Marathi",
-            "ms": "Malay",
-            "mt": "Maltese",
-            "my": "Burmese",
-            "nb": "Norwegian (Bokmål)",
-            "ne": "Nepali",
-            "nl": "Dutch",
-            "nn": "Norwegian (Nynorsk)",
-            "pa": "Punjabi",
-            "pl": "Polish",
-            "ps": "Pashto",
-            "pt": "Portuguese (Portugal)",
-            "pt_BR": "Portuguese (Brazil)",
-            "ro": "Romanian",
-            "ru": "Russian",
-            "sd": "Sindhi",
-            "si": "Sinhala",
-            "sk": "Slovak",
-            "sl": "Slovenian",
-            "so": "Somali",
-            "sq": "Albanian",
-            "sr": "Serbian",
-            "sv": "Swedish",
-            "sw": "Swahili",
-            "ta": "Tamil",
-            "te": "Telugu",
-            "tg": "Tajik",
-            "th": "Thai",
-            "tk": "Turkmen",
-            "tl": "Tagalog",
-            "tr": "Turkish",
-            "tt": "Tatar",
-            "ug": "Uyghur",
-            "uk": "Ukrainian",
-            "ur": "Urdu",
-            "uz": "Uzbek",
-            "vi": "Vietnamese",
-            "xh": "Xhosa",
-            "yi": "Yiddish",
-            "zh_CN": "Chinese (Simplified)",
-            "zh_TW": "Chinese (Traditional)",
-            "zu": "Zulu",
-        }
-
-        self.lang_codes = {}
-
-        # Widgets for Interface mode
-        self.label_language = Gtk.Label(label=_("Language"))
-        self.label_language.set_halign(Gtk.Align.START)
-        self.combobox_language = Gtk.ComboBoxText()
 
         # Create checkbox for 'Start maximized' option
         self.checkbox_start_maximized = Gtk.CheckButton(label=_("Start maximized"))
@@ -227,10 +121,14 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.label_umu_installed = Gtk.Label(label=_("Not installed"))
         self.label_umu_installed.set_halign(Gtk.Align.START)
         self.label_umu_installed.set_margin_start(10)
+        self.label_umu_installed.set_max_width_chars(12)
+        self.label_umu_installed.set_ellipsize(Pango.EllipsizeMode.END)
 
-        self.label_umu_latest = Gtk.Label(label="—")
+        self.label_umu_latest = Gtk.Label(label="N/A")
         self.label_umu_latest.set_halign(Gtk.Align.START)
         self.label_umu_latest.set_margin_start(10)
+        self.label_umu_latest.set_max_width_chars(12)
+        self.label_umu_latest.set_ellipsize(Pango.EllipsizeMode.END)
 
         self.button_umu_check = Gtk.Button(label=_("Check for Updates"))
         self.button_umu_check.connect("clicked", self.on_button_umu_check_clicked)
@@ -270,20 +168,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.button_ok = Gtk.Button(label=_("Ok"))
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
-
-        self.label_settings = Gtk.Label(label=_("Backup/Restore Settings"))
-        self.label_settings.set_halign(Gtk.Align.START)
-        self.label_settings.set_margin_start(10)
-        self.label_settings.set_margin_end(10)
-        self.label_settings.set_margin_top(10)
-
-        # Button Backup
-        button_backup = Gtk.Button(label=_("Backup"))
-        button_backup.connect("clicked", self.on_button_backup_clicked)
-
-        # Button Restore
-        button_restore = Gtk.Button(label=_("Restore"))
-        button_restore.connect("clicked", self.on_button_restore_clicked)
 
         self.label_envar = Gtk.Label(label=_("Global Environment Variables"))
         self.label_envar.set_halign(Gtk.Align.START)
@@ -339,14 +223,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         box_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box_right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
-        grid_language = Gtk.Grid()
-        grid_language.set_row_spacing(10)
-        grid_language.set_column_spacing(10)
-        grid_language.set_margin_start(10)
-        grid_language.set_margin_end(10)
-        grid_language.set_margin_top(10)
-        grid_language.set_margin_bottom(10)
-
         grid_runner = Gtk.Grid()
         grid_runner.set_row_spacing(10)
         grid_runner.set_column_spacing(10)
@@ -376,7 +252,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_envar.set_column_spacing(10)
         grid_envar.set_margin_start(10)
         grid_envar.set_margin_end(10)
-        #grid_envar.set_margin_top(10)
+        grid_envar.set_margin_top(10)
         grid_envar.set_margin_bottom(10)
 
         grid_support = Gtk.Grid()
@@ -387,19 +263,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_support.set_margin_end(10)
         grid_support.set_margin_top(10)
         grid_support.set_margin_bottom(10)
-
-        grid_backup = Gtk.Grid()
-        grid_backup.set_column_homogeneous(True)
-        grid_backup.set_row_spacing(10)
-        grid_backup.set_column_spacing(10)
-        grid_backup.set_margin_start(10)
-        grid_backup.set_margin_end(10)
-        grid_backup.set_margin_top(10)
-        grid_backup.set_margin_bottom(10)
-
-        grid_language.attach(self.label_language, 0, 0, 1, 1)
-        grid_language.attach(self.combobox_language, 0, 1, 1, 1)
-        self.combobox_language.set_hexpand(True)
 
         self.grid_game_dirs.attach(self.label_game_dirs, 0, 0, 1, 1)
         self.grid_game_dirs.attach(scrolled_window_game_dirs, 0, 1, 1, 1)
@@ -428,20 +291,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_envar.attach(scrolled_window, 0, 1, 1, 1)
         scrolled_window.set_hexpand(True)
 
-        grid_backup.attach(button_backup, 0, 1, 1, 1)
-        grid_backup.attach(button_restore, 1, 1, 1, 1)
-
         box_left.pack_start(self.grid_game_dirs, False, False, 0)
         box_left.pack_start(grid_runner, False, False, 0)
         box_left.pack_start(grid_umu, False, False, 0)
-        box_left.pack_end(grid_language, False, False, 0)
-
         box_right.pack_start(grid_envar, False, False, 0)
         box_right.pack_start(self.label_miscellaneous, False, False, 0)
         box_right.pack_start(grid_miscellaneous, False, False, 0)
-        box_right.pack_end(grid_backup, False, False, 0)
-        box_right.pack_end(self.label_settings, False, False, 0)
-
         box_main.attach(box_left, 0, 0, 1, 1)
         box_main.attach(box_right, 1, 0, 1, 1)
         box_left.set_hexpand(True)
@@ -461,10 +316,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.box.add(box_bottom)
 
         self.populate_combobox_with_runners()
-        self.populate_languages()
         self.load_config()
 
         self.show_all()
+        self.progress_umu.set_visible(False)
 
         self.track_modifications(self.box)
 
@@ -565,22 +420,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         filechooser.destroy()
 
-    def populate_languages(self):
-        self.combobox_language.remove_all()
-        self.combobox_language.append_text("English")
-
-        if not os.path.isdir(LOCALE_DIR):
-            return
-
-        for locale_dir in sorted(os.listdir(LOCALE_DIR)):
-            mo_file = os.path.join(LOCALE_DIR, locale_dir, "LC_MESSAGES", "faugus-launcher.mo")
-            if os.path.isfile(mo_file):
-                lang_name = self.LANG_NAMES.get(locale_dir, locale_dir)
-                self.combobox_language.append_text(lang_name)
-                self.lang_codes[lang_name] = locale_dir
-
-        self.combobox_language.set_active(0)
-
     def populate_combobox_with_runners(self):
         from faugus.utils import populate_combobox_with_runners as _pop
         _pop(self.combobox_runner)
@@ -590,20 +429,16 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             entry.get_style_context().remove_class("entry")
 
     def update_config_file(self):
-        combobox_language = self.combobox_language.get_active_text()
         combobox_default_runner = self.get_default_runner()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
         checkbox_start_maximized = self.checkbox_start_maximized.get_active()
-
-        language = self.lang_codes.get(combobox_language, "en_US")
 
         config = ConfigManager()
         config.save_with_values(
             combobox_default_runner,
             checkbox_discrete_gpu_state,
             checkbox_start_maximized,
-            language,
             checkbox_show_hidden
         )
 
@@ -662,6 +497,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         """Check for the latest UMU-Launcher version."""
         widget.set_sensitive(False)
         self.label_umu_latest.set_text(_("Checking…"))
+        self.progress_umu.set_visible(True)
+        self.progress_umu.set_fraction(0.0)
+        self.progress_umu.set_text(_("Checking…"))
 
         def check_thread():
             latest = get_latest_umu_version()
@@ -672,6 +510,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def _on_umu_version_checked(self, latest, widget):
         """Callback after version check completes."""
         widget.set_sensitive(True)
+        self.progress_umu.set_visible(False)
 
         if latest is None:
             self.label_umu_latest.set_text(_("Could not check"))
@@ -689,7 +528,8 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             self.button_umu_download.set_sensitive(True)
             self.button_umu_download.show()
         else:
-            self.button_umu_download.hide()
+            self.button_umu_download.set_sensitive(False)
+            self.button_umu_download.show()
 
     def on_button_umu_download_clicked(self, widget):
         """Download UMU-Launcher in a background thread."""
@@ -760,127 +600,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 self.load_config()
                 self.modified = False
 
-    def on_button_backup_clicked(self, widget):
-        self.check_modified()
-
-        self.response(Gtk.ResponseType.OK)
-        self.show_warning_dialog(self, _("Prefixes and runners will not be backed up!"))
-
-        items = ["banners", "games-backup", "icons", "config.ini", "envar.txt", "games.json", "latest-games.txt"]
-
-        temp_dir = os.path.join(faugus_launcher_dir, "temp-backup")
-        os.makedirs(temp_dir, exist_ok=True)
-
-        for item in items:
-            src = os.path.join(faugus_launcher_dir, item)
-            dst = os.path.join(temp_dir, item)
-            if os.path.isdir(src):
-                shutil.copytree(src, dst, dirs_exist_ok=True)
-            elif os.path.isfile(src):
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(src, dst)
-
-        marker_path = os.path.join(temp_dir, ".faugus_marker")
-        with open(marker_path, "w") as f:
-            f.write("faugus-launcher-backup")
-
-        current_date = os.popen("date +%Y-%m-%d").read().strip()
-        zip_filename = f"faugus-launcher-{current_date}"
-        zip_path = os.path.join(faugus_launcher_dir, zip_filename)
-
-        shutil.make_archive(zip_path, "zip", temp_dir)
-        shutil.rmtree(temp_dir)
-
-        filechooser = Gtk.FileChooserNative(
-            title=_("Save the backup file as..."),
-            transient_for=self,
-            action=Gtk.FileChooserAction.SAVE,
-            accept_label=_("Save"),
-            cancel_label=_("Cancel"),
-        )
-
-        filechooser.set_current_folder(os.path.expanduser("~"))
-        filechooser.set_current_name(f"{zip_filename}.zip")
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            dest = filechooser.get_filename()
-
-            if not dest.endswith(".zip"):
-                dest += ".zip"
-
-            try:
-                if os.path.exists(dest):
-                    os.remove(dest)
-
-                shutil.copy2(zip_path + ".zip", dest)
-                print(f"Backup saved at: {dest}")
-            except Exception as e:
-                print(f"Error saving backup: {e}")
-
-        filechooser.destroy()
-
-        os.remove(zip_path + ".zip")
-
-    def on_button_restore_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
-            title=_("Select a backup file to restore"),
-            transient_for=self,
-            action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
-        )
-
-        zip_filter = Gtk.FileFilter()
-        zip_filter.set_name(_("ZIP files"))
-        zip_filter.add_pattern("*.zip")
-        filechooser.add_filter(zip_filter)
-        filechooser.set_filter(zip_filter)
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            zip_file = filechooser.get_filename()
-            if not os.path.isfile(zip_file):
-                filechooser.destroy()
-                self.show_warning_dialog(self, _("This is not a valid Faugus Launcher backup file."))
-                return
-
-            temp_dir = os.path.join(faugus_launcher_dir, "temp-restore")
-            shutil.unpack_archive(zip_file, temp_dir, "zip")
-
-            marker_path = os.path.join(temp_dir, ".faugus_marker")
-            if not os.path.exists(marker_path):
-                shutil.rmtree(temp_dir)
-                filechooser.destroy()
-                self.show_warning_dialog(self, _("This is not a valid Faugus Launcher backup file."))
-                return
-
-            if self.show_warning_dialog2(self, _("Are you sure you want to overwrite the settings?")):
-                for item in os.listdir(temp_dir):
-                    if item == ".faugus_marker":
-                        continue
-                    src = os.path.join(temp_dir, item)
-                    dst = os.path.join(faugus_launcher_dir, item)
-
-                    if os.path.isdir(dst):
-                        shutil.rmtree(dst)
-                    elif os.path.isfile(dst):
-                        os.remove(dst)
-
-                    if os.path.isdir(src):
-                        shutil.copytree(src, dst)
-                    elif os.path.isfile(src):
-                        shutil.copy2(src, dst)
-
-                shutil.rmtree(temp_dir)
-                global faugus_backup
-                faugus_backup = True
-                self.response(Gtk.ResponseType.OK)
-
-        filechooser.destroy()
-
     def show_warning_dialog(self, parent, title):
         return show_warning_dialog(parent, title)
 
@@ -894,7 +613,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
         show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
-        self.language = cfg.config.get('language', '')
         game_dirs_str = cfg.config.get('game-directories', '').strip()
 
         model_runner = self.combobox_runner.get_model()
@@ -908,21 +626,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_discrete_gpu.set_active(discrete_gpu)
         self.checkbox_start_maximized.set_active(start_maximized)
         self.checkbox_show_hidden.set_active(show_hidden)
-
-        model_language = self.combobox_language.get_model()
-        index_language = 0
-
-        if self.language == "":
-            self.combobox_language.set_active(index_language)
-        else:
-            for i, row in enumerate(model_language):
-                lang_name = row[0]
-                lang_code = self.lang_codes.get(lang_name, "")
-                if lang_code == self.language:
-                    index_language = i
-                    break
-
-            self.combobox_language.set_active(index_language)
 
         # Populate game directories liststore
         if game_dirs_str:
