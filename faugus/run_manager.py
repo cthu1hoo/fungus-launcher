@@ -50,6 +50,100 @@ class FaugusRun:
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
         signal.signal(signal.SIGTERM, self.on_sigterm)
 
+    def _ensure_steam_runtime(self, protonpath: str) -> bool:
+        """Trigger umu-run to download the Steam Runtime if not already present.
+
+        Runs ``umu-run wineprefixcreate`` with ``GAMEID=umu-update-handshake``
+        so that UMU downloads and extracts the runtime into the given PROTONPATH.
+        Updates the splash window with progress during the download.
+
+        Returns ``True`` on success (or if runtime already exists), ``False``
+        on failure.
+        """
+        print(f"[UMU] Checking Steam Runtime in {protonpath}")
+        protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
+        runtime_dir = protonpath_path / "steamapps" / "common"
+
+        # If the runtime directory already has content, skip
+        if runtime_dir.is_dir() and any(runtime_dir.iterdir()):
+            print("[UMU] Steam Runtime already present, skipping")
+            return True
+
+        # Show splash with progress indicator
+        GLib.idle_add(self._update_splash, _("Downloading Steam Runtime…"), 0.0)
+
+        cmd = [
+            umu_run,
+            "wineprefixcreate",
+        ]
+        env = os.environ.copy()
+        env["GAMEID"] = "umu-update-handshake"
+        env["PROTONPATH"] = str(protonpath_path)
+        env["UMU_RUNTIME_UPDATE"] = "0"
+
+        print(f"[UMU] Launching pre-flight: {' '.join(str(c) for c in cmd)}")
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                bufsize=1,
+                text=True,
+            )
+
+            # Stream output and update splash
+            if proc.stdout is None:
+                proc.wait()
+                return proc.returncode == 0
+            for raw_line in proc.stdout:
+                line = raw_line.strip()
+                if line:
+                    print(f"[UMU] {line}")
+                    # Check for progress indicators
+                    if "Downloading" in line or "Extracting" in line:
+                        GLib.idle_add(
+                            self._update_splash,
+                            _("Downloading Steam Runtime…"),
+                            0.5,
+                        )
+                    elif "up to date" in line.lower():
+                        GLib.idle_add(
+                            self._update_splash,
+                            _("Steam Runtime already present"),
+                            1.0,
+                        )
+
+            proc.wait()
+
+            if proc.returncode == 0:
+                print("[UMU] Steam Runtime pre-flight succeeded")
+                GLib.idle_add(
+                    self._update_splash,
+                    _("Steam Runtime ready"),
+                    1.0,
+                )
+                return True
+            print(f"[UMU] Pre-flight failed (rc={proc.returncode})")
+            return False
+        except subprocess.TimeoutExpired:
+            print("[UMU] Pre-flight timed out")
+            return False
+        except Exception as e:
+            print(f"[UMU] Pre-flight error: {e}")
+            return False
+
+    def _update_splash(self, text: str, fraction: float) -> bool:
+        """Update the splash window label and progress bar from the main thread."""
+        if self.splash_window:
+            self.label.set_text(text)
+            self.progress_bar.set_fraction(fraction)
+            if fraction > 0 and fraction < 1.0:
+                self.progress_bar.pulse()
+            else:
+                self.progress_bar.set_fraction(fraction)
+        return False
+
     def start_process(self, command):
         if self.discrete_gpu:
             os.environ["DRI_PRIME"] = "1"
@@ -77,6 +171,9 @@ class FaugusRun:
                     self.show_error_dialog_no_proton()
                 else:
                     self.show_error_dialog(protonpath)
+            else:
+                # Pre-flight: ensure Steam Runtime is downloaded
+                self._ensure_steam_runtime(protonpath)
 
         env_from_file = self.load_env_from_file(envar_dir)
         if env_from_file:
@@ -396,9 +493,19 @@ class FaugusRun:
         self.label = Gtk.Label()
         self.label.set_margin_start(20)
         self.label.set_margin_end(20)
-        self.label.set_margin_bottom(20)
+        self.label.set_margin_bottom(10)
 
         grid.attach(self.label, 0, 1, 1, 1)
+
+        self.progress_bar = Gtk.ProgressBar()
+        self.progress_bar.set_margin_start(20)
+        self.progress_bar.set_margin_end(20)
+        self.progress_bar.set_margin_bottom(20)
+        self.progress_bar.set_fraction(0.0)
+        self.progress_bar.set_text("")
+        self.progress_bar.set_show_text(True)
+
+        grid.attach(self.progress_bar, 0, 2, 1, 1)
 
         self.splash_window.add(frame)
         self.splash_window.show_all()
