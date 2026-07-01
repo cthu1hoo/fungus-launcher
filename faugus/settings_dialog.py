@@ -4,7 +4,6 @@ import os
 import subprocess
 import sys
 import threading
-from pathlib import Path
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -13,12 +12,10 @@ from gi.repository import Gtk, Gdk, GLib, Pango # type: ignore
 from faugus.constants import (
     VERSION,
     envar_dir,
-    share_dir,
 
     faugus_png,
     faugus_proton_manager,
     setup_i18n,
-    umu_run,
 )
 from faugus.config_manager import ConfigManager
 from faugus.dialogs import show_warning_dialog
@@ -27,6 +24,7 @@ from faugus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
     get_latest_umu_version,
+    update_steam_runtime,
 )
 
 
@@ -105,13 +103,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.grid_game_dirs.set_margin_top(10)
         self.grid_game_dirs.set_margin_bottom(10)
 
-        self.label_game_dirs = Gtk.Label(label=_("Game Directories"))
-        self.label_game_dirs.set_halign(Gtk.Align.START)
-        self.label_game_dirs.set_tooltip_text(_("Directories passed into the sandboxed environment"))
-
         # Widgets for runner
-        self.label_runner = Gtk.Label(label=_("Default Proton"))
-        self.label_runner.set_halign(Gtk.Align.START)
         self.combobox_runner = Gtk.ComboBoxText()
 
         self.button_proton_manager = Gtk.Button(label=_("Proton Manager"))
@@ -190,9 +182,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 
-        self.label_envar = Gtk.Label(label=_("Global Environment Variables"))
-        self.label_envar.set_halign(Gtk.Align.START)
-
         self.liststore = Gtk.ListStore(str)
         self.liststore.append([""])
 
@@ -237,6 +226,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         frame.set_margin_start(10)
         frame.set_margin_end(10)
         frame.set_margin_bottom(10)
+        frame.set_margin_top(10)
 
         box_main = Gtk.Grid()
         box_main.set_column_homogeneous(True)
@@ -285,12 +275,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_support.set_margin_top(10)
         grid_support.set_margin_bottom(10)
 
-        self.grid_game_dirs.attach(self.label_game_dirs, 0, 0, 1, 1)
         self.grid_game_dirs.attach(scrolled_window_game_dirs, 0, 1, 1, 1)
         scrolled_window_game_dirs.set_hexpand(True)
         self.grid_game_dirs.attach(self.box_gamedirs_buttons, 0, 2, 1, 1)
 
-        grid_runner.attach(self.label_runner, 0, 6, 1, 1)
         grid_runner.attach(self.combobox_runner, 0, 7, 1, 1)
         grid_runner.attach(self.button_proton_manager, 0, 8, 1, 1)
 
@@ -314,16 +302,45 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
 
-        grid_envar.attach(self.label_envar, 0, 0, 1, 1)
         grid_envar.attach(scrolled_window, 0, 1, 1, 1)
         scrolled_window.set_hexpand(True)
 
-        box_left.pack_start(self.grid_game_dirs, False, False, 0)
-        box_left.pack_start(grid_runner, False, False, 0)
-        box_left.pack_start(grid_umu, False, False, 0)
-        box_right.pack_start(grid_envar, False, False, 0)
-        box_right.pack_start(self.label_miscellaneous, False, False, 0)
-        box_right.pack_start(grid_miscellaneous, False, False, 0)
+        # Wrap each logical section in a Gtk.Frame for visual grouping
+        frame_game_dirs = Gtk.Frame(label=_("Game Directories"))
+        frame_game_dirs.set_label_align(0.0, 0.5)
+        frame_game_dirs.set_shadow_type(Gtk.ShadowType.IN)
+        frame_game_dirs.add(self.grid_game_dirs)
+        frame_game_dirs.set_border_width(5)
+
+        frame_runner = Gtk.Frame(label=_("Default Proton"))
+        frame_runner.set_label_align(0.0, 0.5)
+        frame_runner.set_shadow_type(Gtk.ShadowType.IN)
+        frame_runner.add(grid_runner)
+        frame_runner.set_border_width(5)
+
+        frame_umu = Gtk.Frame(label=_("UMU-Launcher & Steam Runtime"))
+        frame_umu.set_label_align(0.0, 0.5)
+        frame_umu.set_shadow_type(Gtk.ShadowType.IN)
+        frame_umu.add(grid_umu)
+        frame_umu.set_border_width(5)
+
+        frame_envar = Gtk.Frame(label=_("Global Environment Variables"))
+        frame_envar.set_label_align(0.0, 0.5)
+        frame_envar.set_shadow_type(Gtk.ShadowType.IN)
+        frame_envar.add(grid_envar)
+        frame_envar.set_border_width(5)
+
+        frame_miscellaneous = Gtk.Frame(label=_("Miscellaneous"))
+        frame_miscellaneous.set_label_align(0.0, 0.5)
+        frame_miscellaneous.set_shadow_type(Gtk.ShadowType.IN)
+        frame_miscellaneous.add(grid_miscellaneous)
+        frame_miscellaneous.set_border_width(5)
+
+        box_left.pack_start(frame_game_dirs, False, False, 0)
+        box_left.pack_start(frame_runner, False, False, 0)
+        box_left.pack_start(frame_miscellaneous, False, False, 0)
+        box_right.pack_start(frame_envar, False, False, 0)
+        box_right.pack_start(frame_umu, False, False, 0)
         box_main.attach(box_left, 0, 0, 1, 1)
         box_main.attach(box_right, 1, 0, 1, 1)
         box_left.set_hexpand(True)
@@ -654,72 +671,15 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 GLib.idle_add(self._on_runtime_done, False, _("No Proton selected"))
                 return
 
-            protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / runner
-            if not protonpath_path.is_dir():
-                GLib.idle_add(
-                    self._on_runtime_done, False,
-                    _("Proton path not found: %s") % runner,
-                )
-                return
-
-            cmd = [str(umu_run), "wineprefixcreate", "/usr/bin/true"]
-            env = os.environ.copy()
-            env["GAMEID"] = "umu-update-handshake"
-            env["PROTONPATH"] = str(protonpath_path)
-
             def update_progress(line):
                 GLib.idle_add(self.progress_umu_runtime.set_text, line.strip())
 
-            try:
-                proc = subprocess.Popen(
-                    cmd,
-                    env=env,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    bufsize=1,
-                    text=True,
-                )
+            def progress_cb(percent):
+                GLib.idle_add(self.progress_umu_runtime.set_fraction, percent / 100.0)
+                GLib.idle_add(update_progress, "Updating…")
 
-                if proc.stdout is None:
-                    proc.wait()
-                    GLib.idle_add(
-                        self._on_runtime_done, False,
-                        _("No output from umu-run"),
-                    )
-                    return
-
-                for raw_line in proc.stdout:
-                    line = raw_line.strip()
-                    if line:
-                        print(f"[Runtime] {line}")
-                        if "Downloading" in line or "Extracting" in line:
-                            GLib.idle_add(
-                                self.progress_umu_runtime.set_fraction,
-                                0.5,
-                            )
-                            GLib.idle_add(update_progress, line)
-                        elif "up to date" in line.lower():
-                            GLib.idle_add(
-                                self._on_runtime_done, True,
-                                _("Already up to date"),
-                            )
-                            return
-
-                proc.wait()
-
-                if proc.returncode == 0:
-                    GLib.idle_add(
-                        self._on_runtime_done, True,
-                        _("Update OK"),
-                    )
-                else:
-                    GLib.idle_add(
-                        self._on_runtime_done, False,
-                        _("Update failed (exit code %d)") % proc.returncode,
-                    )
-            except Exception as e:
-                print(f"[Runtime] Error: {e}")
-                GLib.idle_add(self._on_runtime_done, False, str(e))
+            success, message = update_steam_runtime(runner, progress_callback=progress_cb)
+            GLib.idle_add(self._on_runtime_done, success, message)
 
         threading.Thread(target=runtime_thread, daemon=True).start()
 
