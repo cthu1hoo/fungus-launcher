@@ -64,7 +64,6 @@ class Main(Gtk.ApplicationWindow):
         print(f"Faugus Launcher (fork) {VERSION}")
 
         self.start_maximized = False
-        self.mono_icon = False
         self.current_prefix = None
         self.games = []
         self.flowbox_child = None
@@ -152,7 +151,6 @@ class Main(Gtk.ApplicationWindow):
     def load_config(self):
         cfg = ConfigManager()
 
-        self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
 
         self.language = cfg.config.get('language', '')

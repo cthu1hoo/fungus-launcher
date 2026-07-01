@@ -41,7 +41,7 @@ class FaugusRun:
     def __init__(self, message):
         self.message = message
         self.process = None
-        self.warning_dialog = None
+        self.splash_window = None
         self.log_window = None
         self.text_view = None
         self._env_set = set()
@@ -72,7 +72,7 @@ class FaugusRun:
         if protonpath:
             protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
             if not protonpath_path.is_dir():
-                self.close_warning_dialog()
+                self.close_splash_window()
                 if not has_proton_installed():
                     self.show_error_dialog_no_proton()
                 else:
@@ -327,7 +327,6 @@ class FaugusRun:
         cfg = ConfigManager()
 
         self.discrete_gpu = cfg.config.get("discrete-gpu", "False") == "True"
-        self.splash_disable = cfg.config.get("splash-disable", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
         self.language = cfg.config.get("language", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
@@ -362,12 +361,12 @@ class FaugusRun:
         SandboxWarningDialog(exec_path, valid_dirs)
         return False  # do not repeat
 
-    def show_warning_dialog(self):
-        self.warning_dialog = Gtk.Window(title="Faugus Launcher")
-        self.warning_dialog.set_decorated(False)
-        self.warning_dialog.set_resizable(False)
-        self.warning_dialog.set_default_size(280, -1)
-        self.warning_dialog.set_icon_from_file(faugus_png)
+    def show_splash_window(self):
+        self.splash_window = Gtk.Window(title="Faugus Launcher")
+        self.splash_window.set_decorated(False)
+        self.splash_window.set_resizable(False)
+        self.splash_window.set_default_size(280, -1)
+        self.splash_window.set_icon_from_file(faugus_png)
 
         frame = Gtk.Frame()
         frame.set_label_align(0.5, 0.5)
@@ -397,10 +396,8 @@ class FaugusRun:
 
         grid.attach(self.label, 0, 1, 1, 1)
 
-        self.warning_dialog.add(frame)
-
-        if not self.splash_disable:
-            self.warning_dialog.show_all()
+        self.splash_window.add(frame)
+        self.splash_window.show_all()
 
     def show_log_window(self):
         self.log_window = Gtk.Window(title="Winetricks Logs")
@@ -455,8 +452,8 @@ class FaugusRun:
             or "Updating Easy Anti-Cheat..." in clean_line
             or "Updating UMU-Launcher..." in clean_line
         ):
-            if self.warning_dialog:
-                self.warning_dialog.show_all()
+            if self.splash_window:
+                self.splash_window.show_all()
 
         if "Updating UMU-Launcher..." in clean_line:
             self.label.set_text(_("Updating UMU-Launcher..."))
@@ -515,7 +512,7 @@ class FaugusRun:
             or "SingleInstance" in clean_line
             or "mtree is OK" in clean_line
         ):
-            GLib.timeout_add_seconds(0, self.close_warning_dialog)
+            GLib.timeout_add_seconds(0, self.close_splash_window)
 
     def append_to_text_view(self, clean_line):
         if self.text_view:
@@ -532,10 +529,10 @@ class FaugusRun:
             adj = self.text_view.get_parent().get_vadjustment()
             adj.set_value(adj.get_upper() - adj.get_page_size())
 
-    def close_warning_dialog(self):
-        if self.warning_dialog:
-            self.warning_dialog.destroy()
-            self.warning_dialog = None
+    def close_splash_window(self):
+        if self.splash_window:
+            self.splash_window.destroy()
+            self.splash_window = None
 
     def close_log_window(self):
         if self.log_window:
@@ -574,7 +571,7 @@ class FaugusRun:
             except Exception:
                 pass
 
-        GLib.idle_add(self.close_warning_dialog)
+        GLib.idle_add(self.close_splash_window)
         GLib.idle_add(self.close_log_window)
         GLib.idle_add(Gtk.main_quit)
         kill_child_proc()
@@ -588,7 +585,7 @@ def handle_command(message, command=None):
         sys.exit(1)
 
     updater = FaugusRun(message)
-    updater.show_warning_dialog()
+    updater.show_splash_window()
     if command == "winetricks":
         updater.show_log_window()
 

@@ -256,14 +256,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_discrete_gpu = Gtk.CheckButton(label=_("Use discrete GPU"))
         self.checkbox_discrete_gpu.set_active(False)
 
-        self.checkbox_mono_icon = Gtk.CheckButton(label=_("Monochrome icon"))
-        self.checkbox_mono_icon.set_active(False)
-        self.checkbox_mono_icon.set_sensitive(False)
-
-        # Create checkbox for 'Splash screen' option
-        self.checkbox_splash_disable = Gtk.CheckButton(label=_("Disable splash window"))
-        self.checkbox_splash_disable.set_active(False)
-
         self.checkbox_show_hidden = Gtk.CheckButton(label=_("Show hidden games"))
         self.checkbox_show_hidden.set_active(False)
         self.checkbox_show_hidden.set_tooltip_text(_("Press Ctrl+H to show/hide games."))
@@ -431,9 +423,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_umu.attach(self.progress_umu, 0, 4, 2, 1)
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_splash_disable, 0, 3, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 8, 1, 1)
+        grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
 
         grid_envar.attach(self.label_envar, 0, 0, 1, 1)
         grid_envar.attach(scrolled_window, 0, 1, 1, 1)
@@ -607,8 +597,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         combobox_language = self.combobox_language.get_active_text()
         combobox_default_runner = self.get_default_runner()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
-        checkbox_splash_disable = self.checkbox_splash_disable.get_active()
-        checkbox_mono_icon = self.checkbox_mono_icon.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
         checkbox_start_maximized = self.checkbox_start_maximized.get_active()
 
@@ -618,8 +606,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         config.save_with_values(
             combobox_default_runner,
             checkbox_discrete_gpu_state,
-            checkbox_splash_disable,
-            checkbox_mono_icon,
             checkbox_start_maximized,
             language,
             checkbox_show_hidden
@@ -910,8 +896,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
         discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
-        splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
-        self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
         show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         self.language = cfg.config.get('language', '')
@@ -926,8 +910,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.combobox_runner.set_active(index_runner)
         self.checkbox_discrete_gpu.set_active(discrete_gpu)
-        self.checkbox_splash_disable.set_active(splash_disable)
-        self.checkbox_mono_icon.set_active(self.mono_icon)
         self.checkbox_start_maximized.set_active(start_maximized)
         self.checkbox_show_hidden.set_active(show_hidden)
 
