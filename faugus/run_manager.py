@@ -111,26 +111,25 @@ class FaugusRun:
     def execute_final_command(self):
         cmd = self.message
 
-        prevent_sleep = os.environ.get("PREVENT_SLEEP")
         use_inhibit = os.path.exists("/run/dbus/system_bus_socket")
         popen_cmd = None
         inhibit_ok = False
 
-        if prevent_sleep:
-            try:
-                bus = dbus.SessionBus()
-                portal = bus.get_object(
-                    "org.freedesktop.portal.Desktop",
-                    "/org/freedesktop/portal/desktop",
-                )
-                iface = dbus.Interface(portal, "org.freedesktop.portal.Inhibit")
+        # Always inhibit sleep while a game is running
+        try:
+            bus = dbus.SessionBus()
+            portal = bus.get_object(
+                "org.freedesktop.portal.Desktop",
+                "/org/freedesktop/portal/desktop",
+            )
+            iface = dbus.Interface(portal, "org.freedesktop.portal.Inhibit")
 
-                iface.Inhibit("", 8, {"reason": "Game is running"})
-                inhibit_ok = True
-            except Exception:
-                pass
+            iface.Inhibit("", 8, {"reason": "Game is running"})
+            inhibit_ok = True
+        except Exception:
+            pass
 
-            if not inhibit_ok:
+        if not inhibit_ok:
                 systemd_inhibit = PathManager.find_binary("systemd-inhibit")
 
                 if use_inhibit and systemd_inhibit:
@@ -652,13 +651,8 @@ def build_launch_command(game):
 
     if gameid:
         command_parts.append(f"LOG_DIR='{gameid}'")
-    cfg = ConfigManager()
-    prevent_sleep = cfg.config.get("prevent-sleep", "False") == "True"
-
     if disable_hidraw:
         command_parts.append("PROTON_DISABLE_HIDRAW=1")
-    if prevent_sleep:
-        command_parts.append("PREVENT_SLEEP=1")
     if protonfix:
         command_parts.append(f"GAMEID={protonfix}")
     else:

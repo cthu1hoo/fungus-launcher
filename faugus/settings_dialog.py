@@ -325,7 +325,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
         self.checkbox_disable_hidraw.set_tooltip_text(
             _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
-        self.checkbox_prevent_sleep = Gtk.CheckButton(label=_("Prevent Sleep"))
 
         # Button Cancel
         self.button_cancel = Gtk.Button(label=_("Cancel"))
@@ -515,8 +514,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         box_buttons.pack_start(self.button_winecfg_default, True, True, 0)
         box_buttons.pack_start(self.button_run_default, True, True, 0)
 
-        grid_tools.attach(self.checkbox_prevent_sleep, 0, 0, 1, 1)
-        grid_tools.attach(self.checkbox_disable_hidraw, 0, 3, 1, 1)
+        grid_tools.attach(self.checkbox_disable_hidraw, 0, 0, 1, 1)
         grid_tools.attach(box_buttons, 2, 0, 1, 4)
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
@@ -710,7 +708,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         entry_default_prefix = self.entry_default_prefix.get_text()
         combobox_default_runner = self.get_default_runner()
         checkbox_disable_hidraw = self.checkbox_disable_hidraw.get_active()
-        checkbox_prevent_sleep = self.checkbox_prevent_sleep.get_active()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_splash_disable = self.checkbox_splash_disable.get_active()
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
@@ -726,7 +723,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         config.save_with_values(
             entry_default_prefix,
             checkbox_disable_hidraw,
-            checkbox_prevent_sleep,
             combobox_default_runner,
             checkbox_discrete_gpu_state,
             checkbox_splash_disable,
@@ -1147,7 +1143,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.default_prefix = cfg.config.get('default-prefix', '').strip('"')
         disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
-        prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
         discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
@@ -1163,7 +1158,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.entry_default_prefix.set_text(self.default_prefix)
 
         self.checkbox_disable_hidraw.set_active(disable_hidraw)
-        self.checkbox_prevent_sleep.set_active(prevent_sleep)
 
         model_runner = self.combobox_runner.get_model()
         index_runner = 0

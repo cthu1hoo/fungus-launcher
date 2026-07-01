@@ -15,7 +15,7 @@ class ConfigManager:
             'default-prefix': prefixes_dir,
 
             'disable-hidraw': 'False',
-            'prevent-sleep': 'False',
+            'prevent-sleep': 'True',
             'default-runner': 'GE-Proton',
             'discrete-gpu': 'False',
             'splash-disable': 'False',

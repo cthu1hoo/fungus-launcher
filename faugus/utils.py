@@ -121,7 +121,7 @@ def update_games_and_config():
             # Migrate old-style runner names to actual directory names
             if runner in ("Linux-Native", "Steam"):
                 del game["runner"]
-                for key in ("disable_hidraw", "prevent_sleep"):
+                for key in ("disable_hidraw",):
                     if game.get(key, "") != "":
                         game[key] = ""
                         changed = True
@@ -284,20 +284,16 @@ def run_file(file_path):
 
     default_prefix = cfg.config.get("default-prefix", "").strip('"')
     disable_hidraw = cfg.config.get("disable-hidraw", "False") == "True"
-    prevent_sleep = cfg.config.get("prevent-sleep", "False") == "True"
     default_runner = cfg.config.get("default-runner", "").strip('"')
 
     if file_path.endswith(".reg"):
         disable_hidraw = False
-        prevent_sleep = False
 
     file_dir = os.path.dirname(os.path.abspath(file_path))
     command_parts = []
 
     if disable_hidraw:
         command_parts.append("PROTON_DISABLE_HIDRAW=1")
-    if prevent_sleep:
-        command_parts.append("PREVENT_SLEEP=1")
     command_parts.append(
         os.path.expanduser(f'WINEPREFIX="{default_prefix}/default"')
     )
