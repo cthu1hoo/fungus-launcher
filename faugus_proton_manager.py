@@ -218,7 +218,7 @@ class ProtonDownloader(Gtk.Dialog):
         cache.mkdir(parents=True, exist_ok=True)
         return cache
 
-    CACHE_TTL = 300  # 5 minutes
+    CACHE_TTL = 3600  # 1 hour
 
     class RateLimitError(Exception):
         """Raised when GitHub API returns a rate-limit response."""
