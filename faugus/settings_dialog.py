@@ -337,7 +337,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         box_main.set_column_homogeneous(True)
         box_main.set_column_spacing(10)
         box_left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box_mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box_right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
         grid_language = Gtk.Grid()
@@ -437,18 +436,15 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         box_left.pack_start(grid_umu, False, False, 0)
         box_left.pack_end(grid_language, False, False, 0)
 
-        box_mid.pack_start(self.label_miscellaneous, False, False, 0)
-        box_mid.pack_start(grid_miscellaneous, False, False, 0)
-
         box_right.pack_start(grid_envar, False, False, 0)
+        box_right.pack_start(self.label_miscellaneous, False, False, 0)
+        box_right.pack_start(grid_miscellaneous, False, False, 0)
         box_right.pack_end(grid_backup, False, False, 0)
         box_right.pack_end(self.label_settings, False, False, 0)
 
         box_main.attach(box_left, 0, 0, 1, 1)
-        box_main.attach(box_mid, 1, 0, 1, 1)
-        box_main.attach(box_right, 2, 0, 1, 1)
+        box_main.attach(box_right, 1, 0, 1, 1)
         box_left.set_hexpand(True)
-        box_mid.set_hexpand(True)
         frame.add(box_main)
 
         box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
