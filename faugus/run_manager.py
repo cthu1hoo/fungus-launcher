@@ -68,11 +68,6 @@ class FaugusRun:
 
         self.start_time = time.time()
 
-        if self.enable_logging:
-            if not os.environ.get("UMU_NO_PROTON"):
-                os.environ["UMU_LOG"] = "1"
-                self._env_set.add("UMU_LOG")
-
         if not os.environ.get("WINEPREFIX"):
             if not os.environ.get("UMU_NO_PROTON"):
                 os.environ["WINEPREFIX"] = f"{self.default_prefix}/default"
@@ -351,7 +346,6 @@ class FaugusRun:
         self.splash_disable = cfg.config.get("splash-disable", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
         self.default_prefix = cfg.config.get("default-prefix", "")
-        self.enable_logging = cfg.config.get("enable-logging", "False") == "True"
         self.wayland_driver = cfg.config.get("wayland-driver", "False") == "True"
         self.enable_hdr = cfg.config.get("enable-hdr", "False") == "True"
         self.enable_wow64 = cfg.config.get("enable-wow64", "False") == "True"

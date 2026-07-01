@@ -147,7 +147,7 @@ class Main(Gtk.ApplicationWindow):
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         self.close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        self.enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
+
         self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
         self.enable_hdr = cfg.config.get('enable-hdr', 'False') == 'True'
         self.enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
@@ -360,9 +360,6 @@ class Main(Gtk.ApplicationWindow):
                             self.menu_item_playtime.show()
                             self.menu_item_playtime.get_child().set_text(formatted)
                         break
-
-                if self.enable_logging:
-                    self.current_title = title
 
                 if game.hidden:
                     self.menu_item_hide.get_child().set_text(_("Remove from hidden"))
