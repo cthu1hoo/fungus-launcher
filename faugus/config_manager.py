@@ -1,30 +1,20 @@
 import os
-from pathlib import Path
 
 from faugus.language_config import config_file_dir, lang
 from faugus.path_manager import PathManager
 
-__all__ = ["ConfigManager", "faugus_launcher_dir", "prefixes_dir"]
+__all__ = ["ConfigManager", "faugus_launcher_dir"]
 
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
-prefixes_dir = str(Path.home() / 'Faugus')
 
 class ConfigManager:
     def __init__(self):
         self.default_config = {
-            'default-prefix': prefixes_dir,
-
-            'disable-hidraw': 'False',
-            'prevent-sleep': 'False',
+            'prevent-sleep': 'True',
             'default-runner': 'GE-Proton',
             'discrete-gpu': 'False',
-            'splash-disable': 'False',
             'start-boot': 'False',
-            'mono-icon': 'False',
             'start-maximized': 'False',
-            'wayland-driver': 'False',
-            'enable-hdr': 'False',
-            'enable-wow64': 'False',
             'language': lang,
             'show-hidden': 'False',
             'game-directories': '',
@@ -58,7 +48,7 @@ class ConfigManager:
 
         with open(config_file_dir, 'w') as f:
             for key, value in self.config.items():
-                if key in ['default-prefix', 'default-runner']:
+                if key == 'default-runner':
                     f.write(f'{key}="{value}"\n')
                 else:
                     f.write(f'{key}={value}\n')

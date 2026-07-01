@@ -4,7 +4,6 @@ import gettext
 import json
 import os
 import re
-import subprocess
 import unicodedata
 from pathlib import Path
 
@@ -14,11 +13,6 @@ import gi
 gi.require_version('Pango', '1.0')
 from gi.repository import Pango  # type: ignore
 
-from faugus.config_manager import ConfigManager
-
-from faugus.constants import (
-    faugus_run,
-)
 
 def format_title(title):
     title = title.strip().lower()
@@ -121,10 +115,6 @@ def update_games_and_config():
             # Migrate old-style runner names to actual directory names
             if runner in ("Linux-Native", "Steam"):
                 del game["runner"]
-                for key in ("disable_hidraw", "prevent_sleep"):
-                    if game.get(key, "") != "":
-                        game[key] = ""
-                        changed = True
             elif runner is not None:
                 resolved = _resolve_runner_to_directory(runner)
                 if resolved and resolved != runner:
@@ -225,14 +215,23 @@ def is_executable_in_whitelist(exec_path: str, game_dirs: list[str]) -> bool:
     if not game_dirs:
         return True  # no whitelist configured — allow everything
 
-    exec_dir = os.path.dirname(os.path.abspath(exec_path))
+    exec_dir = os.path.realpath(os.path.dirname(os.path.abspath(exec_path)))
+    print(f"[sandbox-check] exec_path={exec_path!r}")
+    print(f"[sandbox-check] exec_dir={exec_dir!r}")
+    print(f"[sandbox-check] game_dirs={game_dirs!r}")
 
     for whitelisted in game_dirs:
         wl_real = os.path.realpath(whitelisted)
-        # Exact match or exec_dir is a subdirectory of the whitelist
-        if exec_dir == wl_real or exec_dir.startswith(wl_real + os.sep):
+        match_exact = exec_dir == wl_real
+        match_prefix = exec_dir.startswith(wl_real + os.sep)
+        print(f"[sandbox-check]   wl={whitelisted!r} -> realpath={wl_real!r}")
+        print(f"[sandbox-check]     exact match: {match_exact}")
+        print(f"[sandbox-check]     prefix match: {match_prefix}")
+        if match_exact or match_prefix:
+            print(f"[sandbox-check]   => MATCH")
             return True
 
+    print(f"[sandbox-check]   => NO MATCH")
     return False
 
 
@@ -273,45 +272,6 @@ def pick_folder(title: str, transient_for, current_folder: str | None = None) ->
 
     chooser.destroy()
     return result
-
-
-def run_file(file_path):
-    """Launch a file (e.g. .reg) via faugus_run.
-
-    Called when the user double-clicks a file associated with the launcher.
-    """
-    cfg = ConfigManager()
-
-    default_prefix = cfg.config.get("default-prefix", "").strip('"')
-    disable_hidraw = cfg.config.get("disable-hidraw", "False") == "True"
-    prevent_sleep = cfg.config.get("prevent-sleep", "False") == "True"
-    default_runner = cfg.config.get("default-runner", "").strip('"')
-
-    if file_path.endswith(".reg"):
-        disable_hidraw = False
-        prevent_sleep = False
-
-    file_dir = os.path.dirname(os.path.abspath(file_path))
-    command_parts = []
-
-    if disable_hidraw:
-        command_parts.append("PROTON_DISABLE_HIDRAW=1")
-    if prevent_sleep:
-        command_parts.append("PREVENT_SLEEP=1")
-    command_parts.append(
-        os.path.expanduser(f'WINEPREFIX="{default_prefix}/default"')
-    )
-    command_parts.append("GAMEID=default")
-    if default_runner:
-        command_parts.append(f'PROTONPATH="{default_runner}"')
-    command_parts.append(f'"{faugus_run}"')
-    if file_path.endswith(".reg"):
-        command_parts.append(f'regedit "{file_path}"')
-    else:
-        command_parts.append(f'"{file_path}"')
-
-    command = " ".join(command_parts)
-    subprocess.run([faugus_run, command], cwd=file_dir, check=False)
 
 
 class EntryTooltipMixin:

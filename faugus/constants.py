@@ -23,7 +23,6 @@ faugus_notification = PathManager.system_data('faugus-launcher/faugus-notificati
 
 # ── User config / data paths ────────────────────────────────────────────
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
-prefixes_dir = str(Path.home() / 'Faugus')
 icons_dir = PathManager.user_config('faugus-launcher/icons')
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 envar_dir = PathManager.user_config('faugus-launcher/envar.txt')
@@ -40,6 +39,7 @@ umu_run = PathManager.user_data('faugus-launcher/umu-run')
 
 games_json = PathManager.user_config('faugus-launcher/games.json')
 latest_games = PathManager.user_config('faugus-launcher/latest-games.txt')
+prefixes_dir = PathManager.user_config('faugus-launcher/prefixes')
 faugus_launcher_share_dir = PathManager.user_data('faugus-launcher')
 running_games = PathManager.user_data('faugus-launcher/running_games.json')
 
@@ -71,3 +71,4 @@ def setup_i18n():
 # ── Ensure required directories exist ───────────────────────────────────
 os.makedirs(faugus_launcher_share_dir, exist_ok=True)
 os.makedirs(faugus_launcher_dir, exist_ok=True)
+os.makedirs(prefixes_dir, exist_ok=True)

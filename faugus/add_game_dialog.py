@@ -27,6 +27,7 @@ from faugus.constants import (
     icons_dir,
      setup_i18n,
     umu_run,
+    prefixes_dir,
 )
 
 # ── i18n (must happen before any UI code) ─────────────────────────────
@@ -172,6 +173,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.label_title.set_halign(Gtk.Align.START)
         self.entry_title = Gtk.Entry()
         self.entry_title.connect("changed", self.on_entry_changed, self.entry_title)
+        self.entry_title.connect("changed", self.update_prefix_entry)
         self.entry_title.connect("changed", _validate_text)
         self.entry_title.set_tooltip_text(_("Game Title"))
         self.entry_title.set_has_tooltip(True)
@@ -219,7 +221,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.entry_protonfix.connect("query-tooltip", self.on_entry_query_tooltip)
         self.button_search_protonfix = Gtk.Button()
         self.button_search_protonfix.set_image(
-            Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
+            Gtk.Image.new_from_icon_name("emblem-web-symbolic", Gtk.IconSize.BUTTON))
         self.button_search_protonfix.connect("clicked", self.on_button_search_protonfix_clicked)
         self.button_search_protonfix.set_size_request(50, -1)
 
@@ -238,11 +240,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.entry_game_arguments.set_tooltip_text(_("e.g.: -d3d11 -fullscreen"))
         self.entry_game_arguments.set_has_tooltip(True)
         self.entry_game_arguments.connect("query-tooltip", self.on_entry_query_tooltip)
-
-        # Checkboxes for optional features
-        self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
-        self.checkbox_disable_hidraw.set_tooltip_text(
-            _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
 
         # Button for Winecfg
         self.button_winecfg = Gtk.Button(label="Winecfg")
@@ -291,7 +288,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         self.load_config()
 
-        self.entry_title.connect("changed", self.update_prefix_entry)
+        self.default_prefix = prefixes_dir
 
         self.notebook = Gtk.Notebook()
         self.notebook.set_margin_start(10)
@@ -381,8 +378,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         box_buttons.pack_start(self.button_winecfg, True, True, 0)
         box_buttons.pack_start(self.button_run, True, True, 0)
 
-        self.grid_tools.attach(self.checkbox_disable_hidraw, 0, 3, 1, 1)
-        self.checkbox_disable_hidraw.set_hexpand(True)
         self.grid_tools.attach(box_buttons, 2, 0, 1, 4)
 
         page2.add(self.grid_protonfix)
@@ -413,8 +408,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 break
         self.combobox_runner.set_active(index_to_activate)
 
-        self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
-
         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
 
         self.tab_box1.show_all()
@@ -437,7 +430,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.entry_protonfix.set_text("")
             self.entry_launch_arguments.set_text("")
             self.entry_game_arguments.set_text("")
-            self.checkbox_disable_hidraw.set_active(self.default_disable_hidraw)
             self.entry_title.get_style_context().remove_class("entry")
             self.entry_prefix.get_style_context().remove_class("entry")
             self.entry_path.get_style_context().remove_class("entry")
@@ -453,7 +445,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.button_winecfg.set_visible(True)
             self.button_run.set_visible(True)
             self.grid_protonfix.set_visible(True)
-            self.checkbox_disable_hidraw.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
             self.grid_page2.set_visible(True)
             self.tab_box2.set_visible(True)
@@ -467,8 +458,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.button_winecfg.set_visible(False)
             self.button_run.set_visible(False)
             self.grid_protonfix.set_visible(False)
-            self.checkbox_disable_hidraw.set_visible(False)
-            self.checkbox_disable_hidraw.set_active(False)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
             self.grid_page2.set_visible(True)
             self.tab_box2.set_visible(True)
@@ -486,8 +475,16 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         cfg = ConfigManager()
 
         self.default_runner = cfg.config.get('default-runner', '')
-        self.default_prefix = cfg.config.get('default-prefix', '')
-        self.default_disable_hidraw = cfg.config.get('disable-hidraw') == 'True'
+
+    def update_prefix_entry(self, entry):
+        # Auto-fill the prefix entry based on the game title
+        title = entry.get_text().strip()
+        if title:
+            title_formatted = format_title(title)
+            prefix = os.path.join(self.default_prefix, title_formatted)
+            self.entry_prefix.set_text(prefix)
+        else:
+            self.entry_prefix.set_text("")
 
     def on_button_run_clicked(self, widget):
         self.set_sensitive(False)
@@ -775,12 +772,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_shortcut_desktop.set_active(os.path.exists(desktop_file_path))
         self.checkbox_shortcut_appmenu.set_active(os.path.exists(applications_shortcut_path))
 
-    def update_prefix_entry(self, entry):
-        # Update the prefix entry based on the title and self.default_prefix
-        title_formatted = format_title(entry.get_text())
-        prefix = os.path.expanduser(self.default_prefix) + "/" + title_formatted
-        self.entry_prefix.set_text(prefix)
-
     def on_button_winecfg_clicked(self, widget):
         self.set_sensitive(False)
         # Handle the click event of the Winetricks button
@@ -891,22 +882,21 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         filechooser.set_current_folder(initial_folder)
 
-        if self.combobox_launcher.get_active() != 1:
-            windows_filter = Gtk.FileFilter()
-            windows_filter.set_name(_("Windows files"))
-            windows_filter.add_pattern("*.exe")
-            windows_filter.add_pattern("*.msi")
-            windows_filter.add_pattern("*.bat")
-            windows_filter.add_pattern("*.lnk")
-            windows_filter.add_pattern("*.reg")
+        windows_filter = Gtk.FileFilter()
+        windows_filter.set_name(_("Windows files"))
+        windows_filter.add_pattern("*.exe")
+        windows_filter.add_pattern("*.msi")
+        windows_filter.add_pattern("*.bat")
+        windows_filter.add_pattern("*.lnk")
+        windows_filter.add_pattern("*.reg")
 
-            all_files_filter = Gtk.FileFilter()
-            all_files_filter.set_name(_("All files"))
-            all_files_filter.add_pattern("*")
+        all_files_filter = Gtk.FileFilter()
+        all_files_filter.set_name(_("All files"))
+        all_files_filter.add_pattern("*")
 
-            filechooser.add_filter(windows_filter)
-            filechooser.add_filter(all_files_filter)
-            filechooser.set_filter(windows_filter)
+        filechooser.add_filter(windows_filter)
+        filechooser.add_filter(all_files_filter)
+        filechooser.set_filter(windows_filter)
 
         response = filechooser.run()
 
@@ -960,10 +950,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         folder = pick_folder(
             title=_("Select a prefix location"),
             transient_for=self,
-            current_folder=current if current else os.path.expanduser(self.default_prefix),
+            current_folder=current if current else os.path.expanduser("~/"),
         )
         if folder:
-            self.default_prefix = folder
             self.entry_prefix.set_text(folder)
 
     def validate_fields(self, entry):

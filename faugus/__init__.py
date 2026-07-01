@@ -23,7 +23,6 @@ __all__ = [
     "icons_dir",
     "latest_games",
     "load_games_json",
-    "run_file",
     "running_games",
     "save_games_json",
     "update_game_field",
@@ -54,4 +53,4 @@ from faugus.game_model import Game, load_games_json, save_games_json, update_gam
 from faugus.main_window import Main
 from faugus.path_manager import PathManager
 from faugus.settings_dialog import SettingsDialog
-from faugus.utils import format_title, run_file
+from faugus.utils import format_title

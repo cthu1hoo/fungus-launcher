@@ -64,7 +64,6 @@ class Main(Gtk.ApplicationWindow):
         print(f"Faugus Launcher (fork) {VERSION}")
 
         self.start_maximized = False
-        self.mono_icon = False
         self.current_prefix = None
         self.games = []
         self.flowbox_child = None
@@ -152,12 +151,8 @@ class Main(Gtk.ApplicationWindow):
     def load_config(self):
         cfg = ConfigManager()
 
-        self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
 
-        self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
-        self.enable_hdr = cfg.config.get('enable-hdr', 'False') == 'True'
-        self.enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
         self.language = cfg.config.get('language', '')
         self.show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         self.game_directories = cfg.config.get('game-directories', '').strip()
@@ -669,11 +664,6 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.entry_protonfix.set_text(game.protonfix)
             edit_game_dialog.grid_launcher.set_visible(False)
 
-            if game.disable_hidraw:
-                edit_game_dialog.checkbox_disable_hidraw.set_active(True)
-            else:
-                edit_game_dialog.checkbox_disable_hidraw.set_active(False)
-
             image = self.set_image_shortcut_icon(game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp)
             edit_game_dialog.button_shortcut_icon.set_image(image)
 
@@ -987,10 +977,9 @@ class Main(Gtk.ApplicationWindow):
                 return True
 
             prefix = os.path.normpath(add_game_dialog.entry_prefix.get_text())
-            if add_game_dialog.combobox_launcher.get_active() in (0, 1, 2):
-                title = add_game_dialog.entry_title.get_text()
-            else:
-                title = add_game_dialog.combobox_launcher.get_active_text()
+            if prefix:
+                os.makedirs(prefix, exist_ok=True)
+            title = add_game_dialog.entry_title.get_text()
 
             if os.path.exists(games_json):
                 existing = load_games_json(games_json)
@@ -1012,12 +1001,9 @@ class Main(Gtk.ApplicationWindow):
 
             title_formatted = format_title(title)
 
-            # All games use Proton variants now — always apply hidraw setting when a runner is selected
-            disable_hidraw = add_game_dialog.checkbox_disable_hidraw.get_active()
-
             game = Game(
                 title_formatted, title, path, prefix, launch_arguments,
-                game_arguments, disable_hidraw, protonfix, runner,
+                game_arguments, protonfix, runner,
                 playtime, hidden, favorite,
             )
 
@@ -1031,13 +1017,12 @@ class Main(Gtk.ApplicationWindow):
             save_games_json(games_json, [*self.games, game])
             self.games.append(game)
 
-            if add_game_dialog.combobox_launcher.get_active() in (0, 1, 2):
-                self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
-                self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
+            self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
+            self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
 
-                self.add_item_list(game)
-                self.update_list()
-                self.select_game_by_title(title)
+            self.add_item_list(game)
+            self.update_list()
+            self.select_game_by_title(title)
 
         else:
             if os.path.isfile(add_game_dialog.icon_temp):
@@ -1058,7 +1043,6 @@ class Main(Gtk.ApplicationWindow):
             game.prefix = os.path.normpath(edit_game_dialog.entry_prefix.get_text())
             game.launch_arguments = edit_game_dialog.entry_launch_arguments.get_text()
             game.game_arguments = edit_game_dialog.entry_game_arguments.get_text()
-            game.disable_hidraw = edit_game_dialog.checkbox_disable_hidraw.get_active()
             game.protonfix = edit_game_dialog.entry_protonfix.get_text()
             game.runner = edit_game_dialog.combobox_runner.get_active_text()
 
@@ -1098,36 +1082,24 @@ class Main(Gtk.ApplicationWindow):
             return
 
         if response_id == Gtk.ResponseType.OK:
-            default_prefix = settings_dialog.entry_default_prefix.get_text()
-            validation_result = self.validate_settings_fields(settings_dialog, default_prefix)
-            if not validation_result:
-                return
-
             settings_dialog.update_config_file()
 
-            if validation_result:
-                combobox_language = settings_dialog.combobox_language.get_active_text()
-                if self.language != settings_dialog.lang_codes.get(combobox_language, "en_US"):
-                    subprocess.Popen([sys.executable, __file__])
-                    self.destroy()
+            combobox_language = settings_dialog.combobox_language.get_active_text()
+            if self.language != settings_dialog.lang_codes.get(combobox_language, "en_US"):
+                subprocess.Popen([sys.executable, __file__])
+                self.destroy()
 
-                settings_dialog.update_envar_file()
+            settings_dialog.update_envar_file()
 
-                if self.show_hidden != settings_dialog.checkbox_show_hidden.get_active():
-                    self.load_config()
-                    self.update_list()
-                    self.button_play.set_sensitive(False)
+            if self.show_hidden != settings_dialog.checkbox_show_hidden.get_active():
+                self.load_config()
+                self.update_list()
+                self.button_play.set_sensitive(False)
 
             self.load_config()
             settings_dialog.destroy()
         else:
             settings_dialog.destroy()
-
-    def validate_settings_fields(self, settings_dialog, default_prefix):
-        if not default_prefix:
-            settings_dialog.entry_default_prefix.get_style_context().add_class("entry")
-            return False
-        return True
 
     # ── Process Management ───────────────────────────────────────────────
 

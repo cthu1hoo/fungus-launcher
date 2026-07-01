@@ -137,7 +137,7 @@ class SandboxWarningDialog(Gtk.Dialog):
         box_top.set_margin_bottom(20)
 
         # Warning icon
-        image = Gtk.Image.new_from_icon_name("dialog-warning", Gtk.IconSize.Dialog)
+        image = Gtk.Image.new_from_icon_name("dialog-warning", Gtk.IconSize.DIALOG)
         image.set_halign(Gtk.Align.CENTER)
         box_top.pack_start(image, False, False, 0)
 

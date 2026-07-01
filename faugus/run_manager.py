@@ -41,7 +41,7 @@ class FaugusRun:
     def __init__(self, message):
         self.message = message
         self.process = None
-        self.warning_dialog = None
+        self.splash_window = None
         self.log_window = None
         self.text_view = None
         self._env_set = set()
@@ -53,26 +53,11 @@ class FaugusRun:
             os.environ["DRI_PRIME"] = "1"
             self._env_set.add("DRI_PRIME")
 
-        if self.wayland_driver:
-            os.environ["PROTON_ENABLE_WAYLAND"] = "1"
-            self._env_set.add("PROTON_ENABLE_WAYLAND")
-            if self.enable_hdr:
-                os.environ["PROTON_ENABLE_HDR"] = "1"
-                self._env_set.add("PROTON_ENABLE_HDR")
-
-        if self.enable_wow64:
-            os.environ["PROTON_USE_WOW64"] = "1"
-            self._env_set.add("PROTON_USE_WOW64")
-
         self.extract_env_from_message()
 
         self.start_time = time.time()
 
-        if not os.environ.get("WINEPREFIX"):
-            if not os.environ.get("UMU_NO_PROTON"):
-                os.environ["WINEPREFIX"] = f"{self.default_prefix}/default"
-                os.environ["PROTONPATH"] = f"{self.default_runner}"
-                self._env_set.update(["WINEPREFIX", "PROTONPATH"])
+
 
         if os.environ.get("GAMEID") != "winetricks-gui":
             if (
@@ -87,7 +72,7 @@ class FaugusRun:
         if protonpath:
             protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
             if not protonpath_path.is_dir():
-                self.close_warning_dialog()
+                self.close_splash_window()
                 if not has_proton_installed():
                     self.show_error_dialog_no_proton()
                 else:
@@ -111,26 +96,25 @@ class FaugusRun:
     def execute_final_command(self):
         cmd = self.message
 
-        prevent_sleep = os.environ.get("PREVENT_SLEEP")
         use_inhibit = os.path.exists("/run/dbus/system_bus_socket")
         popen_cmd = None
         inhibit_ok = False
 
-        if prevent_sleep:
-            try:
-                bus = dbus.SessionBus()
-                portal = bus.get_object(
-                    "org.freedesktop.portal.Desktop",
-                    "/org/freedesktop/portal/desktop",
-                )
-                iface = dbus.Interface(portal, "org.freedesktop.portal.Inhibit")
+        # Always inhibit sleep while a game is running
+        try:
+            bus = dbus.SessionBus()
+            portal = bus.get_object(
+                "org.freedesktop.portal.Desktop",
+                "/org/freedesktop/portal/desktop",
+            )
+            iface = dbus.Interface(portal, "org.freedesktop.portal.Inhibit")
 
-                iface.Inhibit("", 8, {"reason": "Game is running"})
-                inhibit_ok = True
-            except Exception:
-                pass
+            iface.Inhibit("", 8, {"reason": "Game is running"})
+            inhibit_ok = True
+        except Exception:
+            pass
 
-            if not inhibit_ok:
+        if not inhibit_ok:
                 systemd_inhibit = PathManager.find_binary("systemd-inhibit")
 
                 if use_inhibit and systemd_inhibit:
@@ -162,6 +146,7 @@ class FaugusRun:
 
             # Check whether the game executable's directory is within the whitelist
             exec_path = self._extract_executable_path(cmd)
+            print(f"[sandbox-check] raw exec_path from command: {exec_path!r}")
             if exec_path and not is_executable_in_whitelist(exec_path, valid_dirs):
                 GLib.idle_add(
                     self._show_sandbox_warning, exec_path, valid_dirs
@@ -343,12 +328,7 @@ class FaugusRun:
         cfg = ConfigManager()
 
         self.discrete_gpu = cfg.config.get("discrete-gpu", "False") == "True"
-        self.splash_disable = cfg.config.get("splash-disable", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
-        self.default_prefix = cfg.config.get("default-prefix", "")
-        self.wayland_driver = cfg.config.get("wayland-driver", "False") == "True"
-        self.enable_hdr = cfg.config.get("enable-hdr", "False") == "True"
-        self.enable_wow64 = cfg.config.get("enable-wow64", "False") == "True"
         self.language = cfg.config.get("language", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
 
@@ -366,11 +346,16 @@ class FaugusRun:
         except ValueError:
             return None
 
+        print(f"[sandbox-check] raw command: {command!r}")
+        print(f"[sandbox-check] shlex tokens: {tokens!r}")
+
         # Filter out environment-variable assignments (KEY=value)
         positional = [
             t for t in tokens
             if "=" not in t.split("/")[0] or t.startswith("/")
         ]
+
+        print(f"[sandbox-check] positional tokens: {positional!r}")
 
         # The last positional token should be the game executable
         if positional:
@@ -382,12 +367,12 @@ class FaugusRun:
         SandboxWarningDialog(exec_path, valid_dirs)
         return False  # do not repeat
 
-    def show_warning_dialog(self):
-        self.warning_dialog = Gtk.Window(title="Faugus Launcher")
-        self.warning_dialog.set_decorated(False)
-        self.warning_dialog.set_resizable(False)
-        self.warning_dialog.set_default_size(280, -1)
-        self.warning_dialog.set_icon_from_file(faugus_png)
+    def show_splash_window(self):
+        self.splash_window = Gtk.Window(title="Faugus Launcher")
+        self.splash_window.set_decorated(False)
+        self.splash_window.set_resizable(False)
+        self.splash_window.set_default_size(280, -1)
+        self.splash_window.set_icon_from_file(faugus_png)
 
         frame = Gtk.Frame()
         frame.set_label_align(0.5, 0.5)
@@ -417,10 +402,8 @@ class FaugusRun:
 
         grid.attach(self.label, 0, 1, 1, 1)
 
-        self.warning_dialog.add(frame)
-
-        if not self.splash_disable:
-            self.warning_dialog.show_all()
+        self.splash_window.add(frame)
+        self.splash_window.show_all()
 
     def show_log_window(self):
         self.log_window = Gtk.Window(title="Winetricks Logs")
@@ -475,8 +458,8 @@ class FaugusRun:
             or "Updating Easy Anti-Cheat..." in clean_line
             or "Updating UMU-Launcher..." in clean_line
         ):
-            if self.warning_dialog:
-                self.warning_dialog.show_all()
+            if self.splash_window:
+                self.splash_window.show_all()
 
         if "Updating UMU-Launcher..." in clean_line:
             self.label.set_text(_("Updating UMU-Launcher..."))
@@ -535,7 +518,7 @@ class FaugusRun:
             or "SingleInstance" in clean_line
             or "mtree is OK" in clean_line
         ):
-            GLib.timeout_add_seconds(0, self.close_warning_dialog)
+            GLib.timeout_add_seconds(0, self.close_splash_window)
 
     def append_to_text_view(self, clean_line):
         if self.text_view:
@@ -552,10 +535,10 @@ class FaugusRun:
             adj = self.text_view.get_parent().get_vadjustment()
             adj.set_value(adj.get_upper() - adj.get_page_size())
 
-    def close_warning_dialog(self):
-        if self.warning_dialog:
-            self.warning_dialog.destroy()
-            self.warning_dialog = None
+    def close_splash_window(self):
+        if self.splash_window:
+            self.splash_window.destroy()
+            self.splash_window = None
 
     def close_log_window(self):
         if self.log_window:
@@ -594,7 +577,7 @@ class FaugusRun:
             except Exception:
                 pass
 
-        GLib.idle_add(self.close_warning_dialog)
+        GLib.idle_add(self.close_splash_window)
         GLib.idle_add(self.close_log_window)
         GLib.idle_add(Gtk.main_quit)
         kill_child_proc()
@@ -608,7 +591,7 @@ def handle_command(message, command=None):
         sys.exit(1)
 
     updater = FaugusRun(message)
-    updater.show_warning_dialog()
+    updater.show_splash_window()
     if command == "winetricks":
         updater.show_log_window()
 
@@ -637,7 +620,6 @@ def build_launch_command(game):
         game_arguments = game.game_arguments
         protonfix = game.protonfix
         runner = game.runner
-        disable_hidraw = game.disable_hidraw
     else:
         gameid = game.get("gameid", "")
         path = game.get("path", "")
@@ -646,19 +628,11 @@ def build_launch_command(game):
         game_arguments = game.get("game_arguments", "")
         protonfix = game.get("protonfix", "")
         runner = game.get("runner", "")
-        disable_hidraw = game.get("disable_hidraw", "")
 
     command_parts = []
 
     if gameid:
         command_parts.append(f"LOG_DIR='{gameid}'")
-    cfg = ConfigManager()
-    prevent_sleep = cfg.config.get("prevent-sleep", "False") == "True"
-
-    if disable_hidraw:
-        command_parts.append("PROTON_DISABLE_HIDRAW=1")
-    if prevent_sleep:
-        command_parts.append("PREVENT_SLEEP=1")
     if protonfix:
         command_parts.append(f"GAMEID={protonfix}")
     else:
