@@ -30,9 +30,12 @@ from faugus.constants import (
 from faugus.game_model import load_games_json, save_games_json
 from faugus.path_manager import PathManager
 from faugus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
-from faugus.dialogs import SandboxWarningDialog
+from faugus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
 
 _ = setup_i18n()
+
+# Path to the UMU Steam Runtime (used by umu-run)
+UMU_STEAMRT_DIR = os.path.expanduser("~/.local/share/umu/steamrt3")
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
 os.makedirs(compatibility_dir, exist_ok=True)
@@ -66,6 +69,11 @@ class FaugusRun:
                 and not (os.environ.get("GAMEID", "").isnumeric())
             ):
                 os.environ["PROTONFIXES_DISABLE"] = "1"
+
+        # Validate that the UMU Steam Runtime is available
+        if not os.path.isdir(UMU_STEAMRT_DIR):
+            self.close_splash_window()
+            self.show_error_dialog_steam_runtime()
 
         # Validate that the selected Proton directory exists
         protonpath = os.environ.get("PROTONPATH")
@@ -179,6 +187,12 @@ class FaugusRun:
             self.process.pid,
             self.on_process_exit,
         )
+
+    def show_error_dialog_steam_runtime(self):
+        """Show error when UMU Steam Runtime is not available."""
+        SteamRuntimeWarningDialog()
+        Gtk.main_quit()
+        sys.exit()
 
     def show_error_dialog_no_proton(self):
         """Show error when no proton versions are installed at all."""
@@ -503,6 +517,9 @@ class FaugusRun:
 
         if "network error" in clean_line:
             self.show_error_dialog(network_error=True)
+
+        if "steamrt" in clean_line.lower() and ("not found" in clean_line.lower() or "missing" in clean_line.lower() or "error" in clean_line.lower()):
+            self.show_error_dialog_steam_runtime()
 
         if (
             "fsync" in clean_line
