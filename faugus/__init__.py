@@ -26,6 +26,7 @@ __all__ = [
     "run_file",
     "running_games",
     "save_games_json",
+    "update_game_field",
     "update_games_and_config",
 ]
 
@@ -49,7 +50,7 @@ from faugus.constants import (
     running_games,
 )
 from faugus.dialogs import ConfirmationDialog, SandboxWarningDialog
-from faugus.game_model import Game, load_games_json, save_games_json
+from faugus.game_model import Game, load_games_json, save_games_json, update_game_field
 from faugus.main_window import Main
 from faugus.path_manager import PathManager
 from faugus.settings_dialog import SettingsDialog
