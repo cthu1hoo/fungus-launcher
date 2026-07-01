@@ -17,7 +17,6 @@ class Game:
     prefix: str = ""
     launch_arguments: str = ""
     game_arguments: str = ""
-    disable_hidraw: bool = False
     protonfix: str = ""
     runner: str = ""
     playtime: int | str = 0
@@ -33,7 +32,6 @@ class Game:
             "prefix": self.prefix,
             "launch_arguments": self.launch_arguments,
             "game_arguments": self.game_arguments,
-            "disable_hidraw": True if self.disable_hidraw else "",
             "protonfix": self.protonfix,
             "runner": self.runner,
             "playtime": self.playtime,
@@ -51,7 +49,6 @@ class Game:
             prefix=data.get("prefix", ""),
             launch_arguments=data.get("launch_arguments", ""),
             game_arguments=data.get("game_arguments", ""),
-            disable_hidraw=data.get("disable_hidraw", False),
             protonfix=data.get("protonfix", ""),
             runner=data.get("runner", ""),
             playtime=data.get("playtime", 0),

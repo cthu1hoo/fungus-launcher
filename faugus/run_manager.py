@@ -68,11 +68,7 @@ class FaugusRun:
 
         self.start_time = time.time()
 
-        if not os.environ.get("WINEPREFIX"):
-            if not os.environ.get("UMU_NO_PROTON"):
-                os.environ["WINEPREFIX"] = f"{self.default_prefix}/default"
-                os.environ["PROTONPATH"] = f"{self.default_runner}"
-                self._env_set.update(["WINEPREFIX", "PROTONPATH"])
+
 
         if os.environ.get("GAMEID") != "winetricks-gui":
             if (
@@ -344,7 +340,6 @@ class FaugusRun:
         self.discrete_gpu = cfg.config.get("discrete-gpu", "False") == "True"
         self.splash_disable = cfg.config.get("splash-disable", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
-        self.default_prefix = cfg.config.get("default-prefix", "")
         self.wayland_driver = cfg.config.get("wayland-driver", "False") == "True"
         self.enable_hdr = cfg.config.get("enable-hdr", "False") == "True"
         self.enable_wow64 = cfg.config.get("enable-wow64", "False") == "True"
@@ -636,7 +631,6 @@ def build_launch_command(game):
         game_arguments = game.game_arguments
         protonfix = game.protonfix
         runner = game.runner
-        disable_hidraw = game.disable_hidraw
     else:
         gameid = game.get("gameid", "")
         path = game.get("path", "")
@@ -645,14 +639,11 @@ def build_launch_command(game):
         game_arguments = game.get("game_arguments", "")
         protonfix = game.get("protonfix", "")
         runner = game.get("runner", "")
-        disable_hidraw = game.get("disable_hidraw", "")
 
     command_parts = []
 
     if gameid:
         command_parts.append(f"LOG_DIR='{gameid}'")
-    if disable_hidraw:
-        command_parts.append("PROTON_DISABLE_HIDRAW=1")
     if protonfix:
         command_parts.append(f"GAMEID={protonfix}")
     else:

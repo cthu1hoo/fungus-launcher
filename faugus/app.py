@@ -8,7 +8,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gio # type: ignore
 
 from faugus.dark_theme import apply_dark_theme
-from faugus.utils import update_games_and_config, run_file
+from faugus.utils import update_games_and_config
 
 
 class FaugusApp(Gtk.Application):
@@ -33,7 +33,3 @@ class FaugusApp(Gtk.Application):
             self.window = Main(self)
         self.window.present()
 
-    def do_open(self, files, n_files, hint):
-        self.do_activate()
-        for file in files:
-            run_file(file.get_path())

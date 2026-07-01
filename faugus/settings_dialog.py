@@ -16,14 +16,12 @@ from faugus.constants import (
     faugus_launcher_dir,
     faugus_png,
     faugus_proton_manager,
-    faugus_run,
     setup_i18n,
-    umu_run
 )
 from faugus.language_config import LOCALE_DIR
 from faugus.config_manager import ConfigManager
 from faugus.dialogs import show_warning_dialog
-from faugus.utils import EntryTooltipMixin, pick_folder
+from faugus.utils import EntryTooltipMixin
 from faugus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
@@ -169,21 +167,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_start_maximized = Gtk.CheckButton(label=_("Start maximized"))
         self.checkbox_start_maximized.set_active(False)
 
-        # Widgets for prefix
-        self.label_default_prefix = Gtk.Label(label=_("Default Prefixes Location"))
-        self.label_default_prefix.set_halign(Gtk.Align.START)
-
-        self.entry_default_prefix = Gtk.Entry()
-        self.entry_default_prefix.set_tooltip_text(_("/path/to/the/prefix"))
-        self.entry_default_prefix.set_has_tooltip(True)
-        self.entry_default_prefix.connect("query-tooltip", self.on_entry_query_tooltip)
-        self.entry_default_prefix.connect("changed", self.on_entry_changed, self.entry_default_prefix)
-
-        self.button_search_prefix = Gtk.Button()
-        self.button_search_prefix.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
-        self.button_search_prefix.connect("clicked", self.on_button_search_prefix_clicked)
-        self.button_search_prefix.set_size_request(50, -1)
-
         # Widgets for Game Directories list
         self.liststore_game_dirs = Gtk.ListStore(str)
 
@@ -228,12 +211,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.label_game_dirs = Gtk.Label(label=_("Game Directories (bubblewrap)"))
         self.label_game_dirs.set_halign(Gtk.Align.START)
         self.label_game_dirs.set_tooltip_text(_("Directories passed into the sandboxed environment"))
-
-        self.label_default_prefix_tools = Gtk.Label(label=_("Default Prefix Tools"))
-        self.label_default_prefix_tools.set_halign(Gtk.Align.START)
-        self.label_default_prefix_tools.set_margin_start(10)
-        self.label_default_prefix_tools.set_margin_end(10)
-        self.label_default_prefix_tools.set_margin_top(10)
 
         # Widgets for runner
         self.label_runner = Gtk.Label(label=_("Default Proton"))
@@ -305,27 +282,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_enable_wow64.set_active(False)
         self.checkbox_enable_wow64.set_tooltip_text(_("Only works with GE-Proton10-9 or superior and Proton-EM-10-24 or superior."))
 
-        # Button Winetricks
-        self.button_winetricks_default = Gtk.Button(label="Winetricks")
-        self.button_winetricks_default.connect("clicked", self.on_button_winetricks_default_clicked)
-        self.button_winetricks_default.set_size_request(120, -1)
-
-        # Button Winecfg
-        self.button_winecfg_default = Gtk.Button(label="Winecfg")
-        self.button_winecfg_default.connect("clicked", self.on_button_winecfg_default_clicked)
-        self.button_winecfg_default.set_size_request(120, -1)
-
-        # Button for Run
-        self.button_run_default = Gtk.Button(label=_("Run"))
-        self.button_run_default.set_size_request(120, -1)
-        self.button_run_default.connect("clicked", self.on_button_run_default_clicked)
-        self.button_run_default.set_tooltip_text(_("Run a file inside the prefix"))
-
         # Checkboxes for optional features
-        self.checkbox_disable_hidraw = Gtk.CheckButton(label=_("Disable Hidraw"))
-        self.checkbox_disable_hidraw.set_tooltip_text(
-            _("May fix controller issues with some games. Only works with GE-Proton10 or Proton-EM-10."))
-
         # Button Cancel
         self.button_cancel = Gtk.Button(label=_("Cancel"))
         self.button_cancel.connect("clicked", lambda widget: self.response(Gtk.ResponseType.CANCEL))
@@ -405,8 +362,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         box_mid = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box_right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
-        box_buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-
         grid_language = Gtk.Grid()
         grid_language.set_row_spacing(10)
         grid_language.set_column_spacing(10)
@@ -414,14 +369,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_language.set_margin_end(10)
         grid_language.set_margin_top(10)
         grid_language.set_margin_bottom(10)
-
-        grid_prefix = Gtk.Grid()
-        grid_prefix.set_row_spacing(10)
-        grid_prefix.set_column_spacing(10)
-        grid_prefix.set_margin_start(10)
-        grid_prefix.set_margin_end(10)
-        #grid_prefix.set_margin_top(10)
-        grid_prefix.set_margin_bottom(10)
 
         grid_runner = Gtk.Grid()
         grid_runner.set_row_spacing(10)
@@ -438,14 +385,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_umu.set_margin_end(10)
         grid_umu.set_margin_top(10)
         grid_umu.set_margin_bottom(10)
-
-        grid_tools = Gtk.Grid()
-        grid_tools.set_row_spacing(10)
-        grid_tools.set_column_spacing(10)
-        grid_tools.set_margin_start(10)
-        grid_tools.set_margin_end(10)
-        grid_tools.set_margin_top(10)
-        grid_tools.set_margin_bottom(10)
 
         grid_miscellaneous = Gtk.Grid()
         grid_miscellaneous.set_row_spacing(10)
@@ -485,11 +424,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_language.attach(self.combobox_language, 0, 1, 1, 1)
         self.combobox_language.set_hexpand(True)
 
-        grid_prefix.attach(self.label_default_prefix, 0, 0, 1, 1)
-        grid_prefix.attach(self.entry_default_prefix, 0, 1, 3, 1)
-        self.entry_default_prefix.set_hexpand(True)
-        grid_prefix.attach(self.button_search_prefix, 3, 1, 1, 1)
-
         self.grid_game_dirs.attach(self.label_game_dirs, 0, 0, 1, 1)
         self.grid_game_dirs.attach(scrolled_window_game_dirs, 0, 1, 1, 1)
         scrolled_window_game_dirs.set_hexpand(True)
@@ -510,13 +444,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_umu.attach(self.button_umu_download, 1, 3, 1, 1)
         grid_umu.attach(self.progress_umu, 0, 4, 2, 1)
 
-        box_buttons.pack_start(self.button_winetricks_default, True, True, 0)
-        box_buttons.pack_start(self.button_winecfg_default, True, True, 0)
-        box_buttons.pack_start(self.button_run_default, True, True, 0)
-
-        grid_tools.attach(self.checkbox_disable_hidraw, 0, 0, 1, 1)
-        grid_tools.attach(box_buttons, 2, 0, 1, 4)
-
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_splash_disable, 0, 3, 1, 1)
         grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
@@ -532,12 +459,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_backup.attach(button_backup, 0, 1, 1, 1)
         grid_backup.attach(button_restore, 1, 1, 1, 1)
 
-        box_left.pack_start(grid_prefix, False, False, 0)
         box_left.pack_start(self.grid_game_dirs, False, False, 0)
         box_left.pack_start(grid_runner, False, False, 0)
         box_left.pack_start(grid_umu, False, False, 0)
-        box_left.pack_start(self.label_default_prefix_tools, False, False, 0)
-        box_left.pack_start(grid_tools, False, False, 0)
         box_left.pack_end(grid_language, False, False, 0)
 
         box_mid.pack_start(self.label_miscellaneous, False, False, 0)
@@ -705,9 +629,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def update_config_file(self):
         combobox_language = self.combobox_language.get_active_text()
-        entry_default_prefix = self.entry_default_prefix.get_text()
         combobox_default_runner = self.get_default_runner()
-        checkbox_disable_hidraw = self.checkbox_disable_hidraw.get_active()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_splash_disable = self.checkbox_splash_disable.get_active()
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
@@ -721,8 +643,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         config = ConfigManager()
         config.save_with_values(
-            entry_default_prefix,
-            checkbox_disable_hidraw,
             combobox_default_runner,
             checkbox_discrete_gpu_state,
             checkbox_splash_disable,
@@ -880,9 +800,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         if self.modified:
             proceed = self.show_warning_dialog2(self.parent, _("Do you want to save the changes?"))
             if proceed:
-                if self.entry_default_prefix.get_text() == "":
-                    self.entry_default_prefix.get_style_context().add_class("entry")
-                    return
                 self.update_envar_file()
                 self.update_config_file()
                 self.modified = False
@@ -890,117 +807,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             else:
                 self.load_config()
                 self.modified = False
-
-    def on_button_winetricks_default_clicked(self, widget):
-        self.check_modified()
-        self.set_sensitive(False)
-
-        default_runner = self.get_default_runner()
-        command_parts = []
-
-        command_parts.append(f"GAMEID=winetricks-gui")
-        command_parts.append(f"STORE=none")
-        if default_runner:
-            command_parts.append(f"PROTONPATH='{default_runner}'")
-
-        command_parts.append(f"'{umu_run}'")
-        command_parts.append("''")
-        command = ' '.join(command_parts)
-
-        faugus_run_path = faugus_run
-
-        def run_command():
-            process = subprocess.Popen([sys.executable, faugus_run_path, command, "winetricks"])
-            process.wait()
-            GLib.idle_add(self.set_sensitive, True)
-
-        threading.Thread(target=run_command, daemon=True).start()
-
-    def on_button_winecfg_default_clicked(self, widget):
-        self.check_modified()
-        self.set_sensitive(False)
-
-        default_runner = self.get_default_runner()
-        command_parts = []
-
-        command_parts.append(f"GAMEID=default")
-        if default_runner:
-            command_parts.append(f"PROTONPATH='{default_runner}'")
-
-        command_parts.append(f"'{umu_run}'")
-        command_parts.append("'winecfg'")
-        command = ' '.join(command_parts)
-
-        faugus_run_path = faugus_run
-
-        def run_command():
-            process = subprocess.Popen([sys.executable, faugus_run_path, command])
-            process.wait()
-            GLib.idle_add(self.set_sensitive, True)
-
-        threading.Thread(target=run_command, daemon=True).start()
-
-    def on_button_run_default_clicked(self, widget):
-        self.check_modified()
-        self.set_sensitive(False)
-
-        default_runner = self.get_default_runner()
-
-        filechooser = Gtk.FileChooserNative(
-            title=_("Select a file to run inside the prefix"),
-            transient_for=self,
-            action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
-        )
-
-        windows_filter = Gtk.FileFilter()
-        windows_filter.set_name(_("Windows files"))
-        windows_filter.add_pattern("*.exe")
-        windows_filter.add_pattern("*.msi")
-        windows_filter.add_pattern("*.bat")
-        windows_filter.add_pattern("*.lnk")
-        windows_filter.add_pattern("*.reg")
-
-        all_files_filter = Gtk.FileFilter()
-        all_files_filter.set_name(_("All files"))
-        all_files_filter.add_pattern("*")
-
-        filechooser.add_filter(windows_filter)
-        filechooser.add_filter(all_files_filter)
-        filechooser.set_filter(windows_filter)
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            command_parts = []
-            file_run = filechooser.get_filename()
-            escaped_file_run = file_run.replace("'", "'\\''")
-            if not escaped_file_run.endswith(".reg"):
-                if escaped_file_run:
-                    command_parts.append(f"GAMEID=default")
-                if default_runner:
-                    command_parts.append(f"PROTONPATH='{default_runner}'")
-                command_parts.append(f"'{umu_run}' '{escaped_file_run}'")
-            else:
-                if escaped_file_run:
-                    command_parts.append(f"GAMEID=default")
-                if default_runner:
-                    command_parts.append(f"PROTONPATH='{default_runner}'")
-                command_parts.append(f"'{umu_run}' regedit '{escaped_file_run}'")
-
-            command = ' '.join(command_parts)
-
-            faugus_run_path = faugus_run
-
-            def run_command():
-                process = subprocess.Popen([sys.executable, faugus_run_path, command])
-                process.wait()
-                GLib.idle_add(self.set_sensitive, True)
-
-            threading.Thread(target=run_command, daemon=True).start()
-        else:
-            self.set_sensitive(True)
 
     def on_button_backup_clicked(self, widget):
         self.check_modified()
@@ -1129,20 +935,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def show_warning_dialog2(self, parent, title):
         return show_warning_dialog(parent, title, confirm=True)
 
-    def on_button_search_prefix_clicked(self, widget):
-        folder = pick_folder(
-            title=_("Select a prefix location"),
-            transient_for=self,
-            current_folder=self.default_prefix,
-        )
-        if folder:
-            self.entry_default_prefix.set_text(folder)
-
     def load_config(self):
         cfg = ConfigManager()
 
-        self.default_prefix = cfg.config.get('default-prefix', '').strip('"')
-        disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
         self.default_runner = cfg.config.get('default-runner', '').strip('"')
         discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
@@ -1154,10 +949,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
         self.language = cfg.config.get('language', '')
         game_dirs_str = cfg.config.get('game-directories', '').strip()
-
-        self.entry_default_prefix.set_text(self.default_prefix)
-
-        self.checkbox_disable_hidraw.set_active(disable_hidraw)
 
         model_runner = self.combobox_runner.get_model()
         index_runner = 0
