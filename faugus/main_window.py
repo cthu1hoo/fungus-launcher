@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 
 import psutil
 
@@ -43,6 +44,10 @@ from faugus.process_manager import (
 )
 from faugus.settings_dialog import SettingsDialog
 from faugus.utils import format_title
+from faugus.umu_manager import (
+    check_and_install_if_needed,
+    is_umu_installed,
+)
 
 _ = setup_i18n()
 
@@ -767,6 +772,133 @@ class Main(Gtk.ApplicationWindow):
 
             confirmation_dialog.destroy()
 
+    # ── UMU-Launcher Install ──────────────────────────────────────────────
+
+    def _show_umu_missing_dialog(self, game):
+        """Show a dialog asking the user to install UMU-Launcher."""
+        dialog = Gtk.MessageDialog(
+            parent=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text=_("UMU-Launcher is not installed"),
+        )
+        dialog.set_secondary_text(
+            _("UMU-Launcher is required to launch games. "
+              "Would you like to download it now?")
+        )
+        dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(_("Download"), Gtk.ResponseType.YES)
+        dialog.set_default_response(Gtk.ResponseType.YES)
+
+        response = dialog.run()
+        dialog.destroy()
+
+        if response == Gtk.ResponseType.YES:
+            self._download_and_install_umu(game)
+
+    def _download_and_install_umu(self, game):
+        """Download UMU-Launcher in a background thread with a progress dialog."""
+        progress_window = Gtk.Window()
+        progress_window.set_transient_for(self)
+        progress_window.set_decorated(False)
+        progress_window.set_modal(True)
+        progress_window.set_resizable(False)
+        progress_window.set_default_size(320, -1)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_start(20)
+        box.set_margin_end(20)
+        box.set_margin_top(20)
+        box.set_margin_bottom(20)
+
+        label = Gtk.Label(label=_("Downloading UMU-Launcher..."))
+        label.set_halign(Gtk.Align.CENTER)
+
+        self._umu_progress = Gtk.ProgressBar()
+        self._umu_progress.set_fraction(0.0)
+        self._umu_progress.set_text(_("0%"))
+        self._umu_progress.set_show_text(True)
+
+        cancel_button = Gtk.Button(label=_("Cancel"))
+        cancel_button.set_halign(Gtk.Align.CENTER)
+
+        box.pack_start(label, False, False, 0)
+        box.pack_start(self._umu_progress, False, False, 0)
+        box.pack_start(cancel_button, False, False, 0)
+        progress_window.add(box)
+        progress_window.show_all()
+
+        cancelled = [False]
+
+        def on_cancel(_btn):
+            cancelled[0] = True
+            GLib.idle_add(progress_window.destroy)
+
+        cancel_button.connect("clicked", on_cancel)
+
+        def on_download_progress(percent):
+            if cancelled[0]:
+                return
+            GLib.idle_add(self._umu_progress.set_fraction, percent / 100.0)
+            GLib.idle_add(self._umu_progress.set_text, _("{}%").format(percent))
+
+        def download_thread():
+            success = check_and_install_if_needed(progress_callback=on_download_progress)
+            GLib.idle_add(progress_window.destroy)
+            GLib.idle_add(self._on_umu_download_done, success, game)
+
+        thread = threading.Thread(target=download_thread, daemon=True)
+        thread.start()
+
+    def _on_umu_download_done(self, success, game):
+        """Callback when UMU download completes."""
+        if success:
+            # Continue with game launch
+            self._launch_game(game)
+        else:
+            error_dialog = Gtk.MessageDialog(
+                parent=self,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text=_("Download failed"),
+            )
+            error_dialog.set_secondary_text(
+                _("Could not download UMU-Launcher. "
+                  "Please check your internet connection and try again.")
+            )
+            error_dialog.run()
+            error_dialog.destroy()
+
+    def _launch_game(self, game):
+        """Launch the given game via faugus_run."""
+        game_directory = os.path.dirname(game.path)
+        cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
+
+        if self.close_on_launch:
+            self.process = subprocess.Popen(
+                [sys.executable, faugus_run, "--game", game.gameid],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd)
+            sys.exit()
+
+        self.process = subprocess.Popen(
+            [sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
+
+        self.menu_item_play.set_sensitive(False)
+        self.button_play.set_sensitive(False)
+        self.button_play.set_image(
+            Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
+
+        GLib.child_watch_add(self.process.pid, self.on_process_exit)
+
+        def check_pid_periodically():
+            if self.find_pid(game):
+                return False
+            return True
+
+        GLib.timeout_add(1000, check_pid_periodically)
+
     def on_button_play_clicked(self, widget):
         selected_children = self.flowbox.get_selected_children()
         if not selected_children:
@@ -775,8 +907,6 @@ class Main(Gtk.ApplicationWindow):
         selected_child = selected_children[0]
         game = selected_child.game
         title = game.title
-        game_directory = os.path.dirname(game.path)
-        cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
         # Validate that game-directories is configured before allowing launch
         if not self.game_directories:
@@ -864,30 +994,14 @@ class Main(Gtk.ApplicationWindow):
                     pass
             return
 
+        # Check for UMU-Launcher before launching
+        if not is_umu_installed():
+            self._show_umu_missing_dialog(game)
+            return
+
         if game:
             update_latest_games_file(latest_games, title)
-
-            if self.close_on_launch:
-                self.process = subprocess.Popen(
-                    [sys.executable, faugus_run, "--game", game.gameid],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd)
-                sys.exit()
-
-            self.process = subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
-
-            self.menu_item_play.set_sensitive(False)
-            self.button_play.set_sensitive(False)
-            self.button_play.set_image(
-                Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-
-            GLib.child_watch_add(self.process.pid, self.on_process_exit)
-
-            def check_pid_periodically():
-                if self.find_pid(game):
-                    return False
-                return True
-
-            GLib.timeout_add(1000, check_pid_periodically)
+            self._launch_game(game)
 
     def on_button_kill_clicked(self, widget):
         subprocess.run(r"""
