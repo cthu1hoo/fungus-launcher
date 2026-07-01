@@ -74,7 +74,6 @@ class Main(Gtk.ApplicationWindow):
         self.double_click_time_threshold = 400
 
         self.processes = {}
-        self.button_locked = {}
 
         self.working_directory = faugus_launcher_dir
         os.chdir(self.working_directory)
@@ -167,7 +166,7 @@ class Main(Gtk.ApplicationWindow):
         self.box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.box_bottom = Gtk.Box()
 
-        # Create buttons for adding, editing, and deleting games
+        # Create button for adding games
         self.button_add = Gtk.Button()
         self.button_add.connect("clicked", self.on_button_add_clicked)
         self.button_add.set_can_focus(False)
@@ -177,17 +176,6 @@ class Main(Gtk.ApplicationWindow):
         self.button_add.set_margin_start(10)
         self.button_add.set_margin_bottom(10)
 
-        # Create button for killing processes
-        button_kill = Gtk.Button()
-        button_kill.connect("clicked", self.on_button_kill_clicked)
-        button_kill.set_can_focus(False)
-        button_kill.set_tooltip_text(_("Force close all running games"))
-        button_kill.set_size_request(50, 50)
-        button_kill.set_image(Gtk.Image.new_from_icon_name("faugus-kill-symbolic", Gtk.IconSize.BUTTON))
-        button_kill.set_margin_top(10)
-        button_kill.set_margin_end(10)
-        button_kill.set_margin_bottom(10)
-
         # Create button for settings
         button_settings = Gtk.Button()
         button_settings.connect("clicked", self.on_button_settings_clicked)
@@ -195,24 +183,14 @@ class Main(Gtk.ApplicationWindow):
         button_settings.set_size_request(50, 50)
         button_settings.set_image(Gtk.Image.new_from_icon_name("faugus-settings-symbolic", Gtk.IconSize.BUTTON))
         button_settings.set_margin_top(10)
-        button_settings.set_margin_start(10)
+        button_settings.set_margin_end(10)
         button_settings.set_margin_bottom(10)
-
-        # Create button for launching games
-        self.button_play = Gtk.Button()
-        self.button_play.connect("clicked", self.on_button_play_clicked)
-        self.button_play.set_can_focus(False)
-        self.button_play.set_size_request(50, 50)
-        self.button_play.set_image(Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
-        self.button_play.set_margin_top(10)
-        self.button_play.set_margin_end(10)
-        self.button_play.set_margin_bottom(10)
 
         self.entry_search = Gtk.Entry()
         self.entry_search.set_placeholder_text(_("Search..."))
         self.entry_search.connect("changed", self.on_search_changed)
 
-        self.entry_search.set_size_request(170, 50)
+        self.entry_search.set_size_request(300, 50)
         self.entry_search.set_margin_top(10)
         self.entry_search.set_margin_start(10)
         self.entry_search.set_margin_bottom(10)
@@ -253,10 +231,8 @@ class Main(Gtk.ApplicationWindow):
 
         # Pack buttons and other components into the bottom box
         self.box_bottom.pack_start(self.button_add, False, False, 0)
-        self.box_bottom.pack_start(button_settings, False, False, 0)
         self.box_bottom.pack_start(self.entry_search, True, True, 0)
-        self.box_bottom.pack_end(self.button_play, False, False, 0)
-        self.box_bottom.pack_end(button_kill, False, False, 0)
+        self.box_bottom.pack_end(button_settings, False, False, 0)
 
         # Pack top and bottom boxes into the main box
         self.box_main.pack_start(self.box_top, True, True, 0)
@@ -265,8 +241,6 @@ class Main(Gtk.ApplicationWindow):
 
         self.menu_item_edit.set_sensitive(False)
         self.menu_item_delete.set_sensitive(False)
-        self.menu_item_play.set_sensitive(False)
-        self.button_play.set_sensitive(False)
 
         self.select_first_child()
 
@@ -479,27 +453,15 @@ class Main(Gtk.ApplicationWindow):
             self.menu_item_delete.set_sensitive(True)
 
             processes = load_processes_from_file(running_games)
-            if title in self.button_locked:
-                self.menu_item_play.set_sensitive(False)
-                self.button_play.set_sensitive(False)
-                self.button_play.set_image(
-                    Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-            elif title in processes:
-                self.menu_item_play.set_sensitive(True)
-                self.button_play.set_sensitive(True)
-                self.button_play.set_image(
-                    Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
+            if title in processes:
+                self.menu_item_play.get_child().set_text(_("Stop"))
             else:
-                self.menu_item_play.set_sensitive(True)
-                self.button_play.set_sensitive(True)
-                self.button_play.set_image(
-                    Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
+                self.menu_item_play.get_child().set_text(_("Play"))
 
         else:
             self.menu_item_edit.set_sensitive(False)
             self.menu_item_delete.set_sensitive(False)
-            self.menu_item_play.set_sensitive(False)
-            self.button_play.set_sensitive(False)
+            self.menu_item_play.get_child().set_text(_("Play"))
 
     def on_item_double_click(self, item):
         selected_children = self.flowbox.get_selected_children()
@@ -514,7 +476,7 @@ class Main(Gtk.ApplicationWindow):
 
         processes = load_processes_from_file(running_games)
         if title not in processes:
-            self.on_button_play_clicked(selected_child)
+            self._launch_game(selected_child.game)
         else:
             show_warning_dialog(self, _("%s is already running.") % title)
 
@@ -556,7 +518,7 @@ class Main(Gtk.ApplicationWindow):
 
     def on_context_menu_play(self, menu_item):
         selected_item = self.flowbox.get_selected_children()[0]
-        self.on_button_play_clicked(selected_item)
+        self._launch_game(selected_item.game)
 
     def on_context_menu_edit(self, menu_item):
         selected_item = self.flowbox.get_selected_children()[0]
@@ -736,7 +698,6 @@ class Main(Gtk.ApplicationWindow):
 
                 # Remove the game from the latest-games file if it exists
                 remove_game_from_latest_games_file(latest_games, title)
-                self.button_play.set_sensitive(False)
                 self.select_first_child()
 
     # ── UMU-Launcher Install ──────────────────────────────────────────────
@@ -846,11 +807,6 @@ class Main(Gtk.ApplicationWindow):
         self.process = subprocess.Popen(
             [sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
 
-        self.menu_item_play.set_sensitive(False)
-        self.button_play.set_sensitive(False)
-        self.button_play.set_image(
-            Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-
         GLib.child_watch_add(self.process.pid, self.on_process_exit)
 
         def check_pid_periodically():
@@ -861,12 +817,12 @@ class Main(Gtk.ApplicationWindow):
         GLib.timeout_add(1000, check_pid_periodically)
 
     def on_button_play_clicked(self, widget):
+        """Legacy entry point — delegates to _launch_game after validation."""
         selected_children = self.flowbox.get_selected_children()
         if not selected_children:
             return
 
-        selected_child = selected_children[0]
-        game = selected_child.game
+        game = selected_children[0].game
         title = game.title
 
         # Validate that game-directories is configured before allowing launch
@@ -943,7 +899,6 @@ class Main(Gtk.ApplicationWindow):
             return
 
         processes = load_processes_from_file(running_games)
-        self.button_locked[title] = True
 
         if title in processes:
             data = processes[title]
@@ -960,18 +915,8 @@ class Main(Gtk.ApplicationWindow):
             self._show_umu_missing_dialog(game)
             return
 
-        if game:
-            update_latest_games_file(latest_games, title)
-            self._launch_game(game)
-
-    def on_button_kill_clicked(self, widget):
-        subprocess.run(r"""
-    for pid in $(ls -l /proc/*/exe 2>/dev/null | grep -E 'wine(64)?-preloader|wineserver|winedevice.exe' | awk -F'/' '{print $3}'); do
-        kill -9 "$pid"
-    done
-""", shell=True, check=False)
-        self.game_running = False
-        self.button_locked.clear()
+        update_latest_games_file(latest_games, title)
+        self._launch_game(game)
 
     # ── Dialog Response Handlers ─────────────────────────────────────────
 
@@ -1093,7 +1038,6 @@ class Main(Gtk.ApplicationWindow):
             if self.show_hidden != settings_dialog.checkbox_show_hidden.get_active():
                 self.load_config()
                 self.update_list()
-                self.button_play.set_sensitive(False)
 
             self.load_config()
             settings_dialog.destroy()
@@ -1120,15 +1064,9 @@ class Main(Gtk.ApplicationWindow):
                     selected_title = game_label.get_text()
 
                     if selected_title not in self.processes:
-                        self.menu_item_play.set_sensitive(True)
-                        self.button_play.set_sensitive(True)
-                        self.button_play.set_image(
-                            Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
+                        self.menu_item_play.get_child().set_text(_("Play"))
                     else:
-                        self.menu_item_play.set_sensitive(False)
-                        self.button_play.set_sensitive(False)
-                        self.button_play.set_image(
-                            Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
+                        self.menu_item_play.get_child().set_text(_("Stop"))
 
     def check_running_processes(self):
         processes = load_processes_from_file(running_games)
@@ -1151,8 +1089,6 @@ class Main(Gtk.ApplicationWindow):
         for title in to_remove:
             del processes[title]
             updated = True
-            if title in self.button_locked:
-                del self.button_locked[title]
 
         if updated:
             with open(running_games, "w") as f:
@@ -1180,24 +1116,11 @@ class Main(Gtk.ApplicationWindow):
 
         save_process_to_file(game.title, self.process.pid, running_games)
 
-        self.menu_item_play.set_sensitive(True)
-        self.button_play.set_sensitive(True)
-        self.button_play.set_image(
-            Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
-
-        if game.title in self.button_locked:
-            del self.button_locked[game.title]
-
         return True
 
     def on_process_exit(self, pid, status):
         if self.process and self.process.pid == pid:
             self.process = None
-
-        self.menu_item_play.set_sensitive(True)
-        self.button_play.set_sensitive(True)
-        self.button_play.set_image(
-            Gtk.Image.new_from_icon_name("faugus-play-symbolic", Gtk.IconSize.BUTTON))
 
     # ── Keyboard Events ──────────────────────────────────────────────────
 
@@ -1233,7 +1156,6 @@ class Main(Gtk.ApplicationWindow):
 
                 self.load_config()
                 self.update_list()
-                self.button_play.set_sensitive(False)
                 self.select_first_child()
                 return True
             except Exception:
@@ -1256,7 +1178,7 @@ class Main(Gtk.ApplicationWindow):
         if event.keyval == Gdk.KEY_Return:
             processes = load_processes_from_file(running_games)
             if title not in processes:
-                self.on_button_play_clicked(selected_child)
+                self._launch_game(selected_child.game)
             else:
                 show_warning_dialog(self, _("%s is already running.") % title)
         elif event.keyval == Gdk.KEY_Delete:
