@@ -15,7 +15,6 @@ from faugus.constants import (
 
     faugus_png,
     faugus_proton_manager,
-    setup_i18n,
 )
 from faugus.config_manager import ConfigManager
 from faugus.dialogs import show_warning_dialog
@@ -28,13 +27,10 @@ from faugus.umu_manager import (
 )
 
 
-
-_ = setup_i18n()
-
 class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def __init__(self, parent):
         # Initialize the Settings dialog
-        super().__init__(title=_("Settings"), transient_for=parent, modal=True)  # type: ignore[misc]
+        super().__init__(title="Settings", transient_for=parent, modal=True)  # type: ignore[misc]
         self.set_resizable(False)
         self.set_icon_from_file(faugus_png)
         self.parent = parent
@@ -51,7 +47,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER)
 
         # Create checkbox for 'Start maximized' option
-        self.checkbox_start_maximized = Gtk.CheckButton(label=_("Start maximized"))
+        self.checkbox_start_maximized = Gtk.CheckButton(label="Start maximized")
         self.checkbox_start_maximized.set_active(False)
 
         # Widgets for Game Directories list
@@ -74,7 +70,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         scrolled_window_game_dirs.set_min_content_height(130)
         scrolled_window_game_dirs.add(self.treeview_game_dirs)
 
-        self.button_add_gamedir = Gtk.Button(label=_("Add Directory"))
+        self.button_add_gamedir = Gtk.Button(label="Add Directory")
         self.button_add_gamedir.connect("clicked", self.on_button_add_gamedir_clicked)
 
         self.box_gamedirs_buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
@@ -82,7 +78,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         # Popup menu for game directories list
         self.gamedirs_context_menu = Gtk.Menu()
-        self.menu_item_remove_gamedir = Gtk.MenuItem(label=_("Remove"))
+        self.menu_item_remove_gamedir = Gtk.MenuItem(label="Remove")
         self.menu_item_remove_gamedir.connect("activate", self.on_context_menu_remove_gamedir)
         self.gamedirs_context_menu.append(self.menu_item_remove_gamedir)
         self.gamedirs_context_menu.show_all()
@@ -98,14 +94,14 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         # Widgets for runner
         self.combobox_runner = Gtk.ComboBoxText()
 
-        self.button_proton_manager = Gtk.Button(label=_("Proton Manager"))
+        self.button_proton_manager = Gtk.Button(label="Proton Manager")
         self.button_proton_manager.connect("clicked", self.on_button_proton_manager_clicked)
 
         # ── UMU-Launcher section ────────────────────────────────────────────
-        self.label_umu = Gtk.Label(label=_("UMU-Launcher"))
+        self.label_umu = Gtk.Label(label="UMU-Launcher")
         self.label_umu.set_halign(Gtk.Align.START)
 
-        self.label_umu_installed = Gtk.Label(label=_("Not installed"))
+        self.label_umu_installed = Gtk.Label(label="Not installed")
         self.label_umu_installed.set_halign(Gtk.Align.START)
         self.label_umu_installed.set_margin_start(10)
         self.label_umu_installed.set_max_width_chars(12)
@@ -117,11 +113,11 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.label_umu_latest.set_max_width_chars(12)
         self.label_umu_latest.set_ellipsize(Pango.EllipsizeMode.END)
 
-        self.button_umu_check = Gtk.Button(label=_("Check for Updates"))
+        self.button_umu_check = Gtk.Button(label="Check for Updates")
         self.button_umu_check.connect("clicked", self.on_button_umu_check_clicked)
         self.button_umu_check.set_size_request(140, -1)
 
-        self.button_umu_download = Gtk.Button(label=_("Download UMU"))
+        self.button_umu_download = Gtk.Button(label="Download UMU")
         self.button_umu_download.connect("clicked", self.on_button_umu_download_clicked)
         self.button_umu_download.set_size_request(140, -1)
         self.button_umu_download.set_sensitive(False)
@@ -132,16 +128,16 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.progress_umu.set_hexpand(True)
 
         # ── Steam Runtime section ─────────────────────────────────────────
-        self.label_umu_runtime = Gtk.Label(label=_("Steam Runtime"))
+        self.label_umu_runtime = Gtk.Label(label="Steam Runtime")
         self.label_umu_runtime.set_halign(Gtk.Align.START)
 
-        self.label_umu_runtime_status = Gtk.Label(label=_("Not checked"))
+        self.label_umu_runtime_status = Gtk.Label(label="Not checked")
         self.label_umu_runtime_status.set_halign(Gtk.Align.START)
         self.label_umu_runtime_status.set_margin_start(10)
         self.label_umu_runtime_status.set_max_width_chars(20)
         self.label_umu_runtime_status.set_ellipsize(Pango.EllipsizeMode.END)
 
-        self.button_umu_runtime = Gtk.Button(label=_("Update Runtime"))
+        self.button_umu_runtime = Gtk.Button(label="Update Runtime")
         self.button_umu_runtime.connect("clicked", self.on_button_umu_runtime_clicked)
         self.button_umu_runtime.set_size_request(140, -1)
 
@@ -149,28 +145,28 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.progress_umu_runtime.set_visible(False)
         self.progress_umu_runtime.set_hexpand(True)
 
-        self.label_miscellaneous = Gtk.Label(label=_("Miscellaneous"))
+        self.label_miscellaneous = Gtk.Label(label="Miscellaneous")
         self.label_miscellaneous.set_halign(Gtk.Align.START)
         self.label_miscellaneous.set_margin_start(10)
         self.label_miscellaneous.set_margin_end(10)
         #self.label_miscellaneous.set_margin_top(10)
 
         # Create checkbox for 'Use discrete GPU' option
-        self.checkbox_discrete_gpu = Gtk.CheckButton(label=_("Use discrete GPU"))
+        self.checkbox_discrete_gpu = Gtk.CheckButton(label="Use discrete GPU")
         self.checkbox_discrete_gpu.set_active(False)
 
-        self.checkbox_show_hidden = Gtk.CheckButton(label=_("Show hidden games"))
+        self.checkbox_show_hidden = Gtk.CheckButton(label="Show hidden games")
         self.checkbox_show_hidden.set_active(False)
-        self.checkbox_show_hidden.set_tooltip_text(_("Press Ctrl+H to show/hide games."))
+        self.checkbox_show_hidden.set_tooltip_text("Press Ctrl+H to show/hide games.")
 
         # Checkboxes for optional features
         # Button Cancel
-        self.button_cancel = Gtk.Button(label=_("Cancel"))
+        self.button_cancel = Gtk.Button(label="Cancel")
         self.button_cancel.connect("clicked", lambda widget: self.response(Gtk.ResponseType.CANCEL))
         self.button_cancel.set_size_request(150, -1)
 
         # Button Ok
-        self.button_ok = Gtk.Button(label=_("Ok"))
+        self.button_ok = Gtk.Button(label="Ok")
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 
@@ -298,31 +294,31 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         scrolled_window.set_hexpand(True)
 
         # Wrap each logical section in a Gtk.Frame for visual grouping
-        frame_game_dirs = Gtk.Frame(label=_("Game Directories"))
+        frame_game_dirs = Gtk.Frame(label="Game Directories")
         frame_game_dirs.set_label_align(0.0, 0.5)
         frame_game_dirs.set_shadow_type(Gtk.ShadowType.IN)
         frame_game_dirs.add(self.grid_game_dirs)
         frame_game_dirs.set_border_width(5)
 
-        frame_runner = Gtk.Frame(label=_("Default Proton"))
+        frame_runner = Gtk.Frame(label="Default Proton")
         frame_runner.set_label_align(0.0, 0.5)
         frame_runner.set_shadow_type(Gtk.ShadowType.IN)
         frame_runner.add(grid_runner)
         frame_runner.set_border_width(5)
 
-        frame_umu = Gtk.Frame(label=_("UMU-Launcher & Steam Runtime"))
+        frame_umu = Gtk.Frame(label="UMU-Launcher & Steam Runtime")
         frame_umu.set_label_align(0.0, 0.5)
         frame_umu.set_shadow_type(Gtk.ShadowType.IN)
         frame_umu.add(grid_umu)
         frame_umu.set_border_width(5)
 
-        frame_envar = Gtk.Frame(label=_("Global Environment Variables"))
+        frame_envar = Gtk.Frame(label="Global Environment Variables")
         frame_envar.set_label_align(0.0, 0.5)
         frame_envar.set_shadow_type(Gtk.ShadowType.IN)
         frame_envar.add(grid_envar)
         frame_envar.set_border_width(5)
 
-        frame_miscellaneous = Gtk.Frame(label=_("Miscellaneous"))
+        frame_miscellaneous = Gtk.Frame(label="Miscellaneous")
         frame_miscellaneous.set_label_align(0.0, 0.5)
         frame_miscellaneous.set_shadow_type(Gtk.ShadowType.IN)
         frame_miscellaneous.add(grid_miscellaneous)
@@ -440,11 +436,11 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def on_button_add_gamedir_clicked(self, widget):
         filechooser = Gtk.FileChooserNative(
-            title=_("Select a game directory"),
+            title="Select a game directory",
             transient_for=self,
             action=Gtk.FileChooserAction.SELECT_FOLDER,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
+            accept_label="Open",
+            cancel_label="Cancel",
         )
 
         response = filechooser.run()
@@ -532,10 +528,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def on_button_umu_check_clicked(self, widget):
         """Check for the latest UMU-Launcher version."""
         widget.set_sensitive(False)
-        self.label_umu_latest.set_text(_("Checking…"))
+        self.label_umu_latest.set_text("Checking…")
         self.progress_umu.set_visible(True)
         self.progress_umu.set_fraction(0.0)
-        self.progress_umu.set_text(_("Checking…"))
+        self.progress_umu.set_text("Checking…")
 
         def check_thread():
             latest = get_latest_umu_version()
@@ -549,18 +545,18 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.progress_umu.set_visible(False)
 
         if latest is None:
-            self.label_umu_latest.set_text(_("Could not check"))
+            self.label_umu_latest.set_text("Could not check")
             return
 
         installed = get_installed_umu_version()
         self.label_umu_latest.set_text(latest)
 
         if installed and latest != installed:
-            self.button_umu_download.set_label(_("Update UMU"))
+            self.button_umu_download.set_label("Update UMU")
             self.button_umu_download.set_sensitive(True)
             self.button_umu_download.show()
         elif not installed:
-            self.button_umu_download.set_label(_("Download UMU"))
+            self.button_umu_download.set_label("Download UMU")
             self.button_umu_download.set_sensitive(True)
             self.button_umu_download.show()
         else:
@@ -572,12 +568,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         widget.set_sensitive(False)
         self.progress_umu.set_visible(True)
         self.progress_umu.set_fraction(0.0)
-        self.progress_umu.set_text(_("0%"))
+        self.progress_umu.set_text("0%")
 
         def download_thread():
             def progress_cb(percent):
                 GLib.idle_add(self.progress_umu.set_fraction, percent / 100.0)
-                GLib.idle_add(self.progress_umu.set_text, _("{}%").format(percent))
+                GLib.idle_add(self.progress_umu.set_text, f"{percent}%")
 
             success, status = check_and_install_if_needed(progress_callback=progress_cb)
             GLib.idle_add(self.progress_umu.set_visible, False)
@@ -601,10 +597,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                     flags=Gtk.DialogFlags.MODAL,
                     message_type=Gtk.MessageType.INFO,
                     buttons=Gtk.ButtonsType.OK,
-                    text=_("UMU-Launcher is up to date"),
+                    text="UMU-Launcher is up to date",
                 )
                 info_dialog.format_secondary_text(
-                    _("The UMU-Launcher is already at the latest version."),
+                    "The UMU-Launcher is already at the latest version.",
                 )
                 info_dialog.run()
                 info_dialog.destroy()
@@ -614,10 +610,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                     flags=Gtk.DialogFlags.MODAL,
                     message_type=Gtk.MessageType.INFO,
                     buttons=Gtk.ButtonsType.OK,
-                    text=_("UMU-Launcher updated"),
+                    text="UMU-Launcher updated",
                 )
                 info_dialog.format_secondary_text(
-                    _("The UMU-Launcher has been updated successfully."),
+                    "The UMU-Launcher has been updated successfully.",
                 )
                 info_dialog.run()
                 info_dialog.destroy()
@@ -627,10 +623,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                     flags=Gtk.DialogFlags.MODAL,
                     message_type=Gtk.MessageType.INFO,
                     buttons=Gtk.ButtonsType.OK,
-                    text=_("UMU-Launcher installed"),
+                    text="UMU-Launcher installed",
                 )
                 info_dialog.format_secondary_text(
-                    _("The UMU-Launcher has been installed successfully."),
+                    "The UMU-Launcher has been installed successfully.",
                 )
                 info_dialog.run()
                 info_dialog.destroy()
@@ -640,12 +636,11 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.ERROR,
                 buttons=Gtk.ButtonsType.OK,
-                text=_("Download failed"),
+                text="Download failed",
             )
             error_dialog.format_secondary_text(
-                _("Could not download UMU-Launcher. "
+                "Could not download UMU-Launcher. "
                   "Please check your internet connection and try again.")
-            )
             error_dialog.run()
             error_dialog.destroy()
 
@@ -654,13 +649,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         widget.set_sensitive(False)
         self.progress_umu_runtime.set_visible(True)
         self.progress_umu_runtime.set_fraction(0.0)
-        self.progress_umu_runtime.set_text(_("0%"))
-        self.label_umu_runtime_status.set_text(_("Updating…"))
+        self.progress_umu_runtime.set_text("0%")
+        self.label_umu_runtime_status.set_text("Updating…")
 
         def runtime_thread():
             runner = self.get_default_runner()
             if not runner:
-                GLib.idle_add(self._on_runtime_done, False, _("No Proton selected"))
+                GLib.idle_add(self._on_runtime_done, False, "No Proton selected")
                 return
 
             def update_progress(line):
@@ -689,7 +684,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.ERROR,
                 buttons=Gtk.ButtonsType.OK,
-                text=_("Runtime update failed"),
+                text="Runtime update failed",
             )
             error_dialog.format_secondary_text(message)
             error_dialog.run()
@@ -714,7 +709,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def check_modified(self):
         self.track_modifications(self.box)
         if self.modified:
-            proceed = self.show_warning_dialog2(self.parent, _("Do you want to save the changes?"))
+            proceed = self.show_warning_dialog2(self.parent, "Do you want to save the changes?")
             if proceed:
                 self.update_envar_file()
                 self.update_config_file()
@@ -765,7 +760,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         if installed:
             self.label_umu_installed.set_text(installed)
         else:
-            self.label_umu_installed.set_text(_("Not installed"))
+            self.label_umu_installed.set_text("Not installed")
 
     def load_liststore_from_file(self, filename=envar_dir):
         self.liststore.clear()

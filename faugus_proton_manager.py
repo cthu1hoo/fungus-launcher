@@ -12,13 +12,11 @@ import tarfile
 import shutil
 import platform
 from pathlib import Path
-import gettext
 
 gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gtk, GLib # type: ignore
 from faugus.dark_theme import apply_dark_theme
-from faugus.language_config import LOCALE_DIR, lang
 from faugus.path_manager import PathManager
 
 faugus_png = PathManager.get_icon('faugus-launcher.png')
@@ -30,19 +28,9 @@ MACHINE_ARCH = platform.machine().lower()  # e.g. "x86_64", "aarch64"
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
 
-try:
-    translation = gettext.translation('faugus-proton-manager', localedir=LOCALE_DIR, languages=[lang])
-    translation.install()
-    _ = translation.gettext
-except FileNotFoundError:
-    gettext.install('faugus-proton-manager', localedir=LOCALE_DIR)
-    _ = gettext.gettext
-
 class ConfigManager:
     def __init__(self):
-        self.default_config = {
-            'language': lang,
-        }
+        self.default_config = {}
         self.config = {}
         self.load_config()
 
@@ -73,7 +61,7 @@ class ConfigManager:
 
 class ProtonDownloader(Gtk.Dialog):
     def __init__(self):
-        super().__init__(title=_("Faugus Proton Manager (fork)"))
+        super().__init__(title="Faugus Proton Manager (fork)")
         self.set_resizable(False)
         self.set_modal(True)
         self.set_icon_from_file(faugus_png)
@@ -116,7 +104,7 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_ge.set_hexpand(True)
         self.grid_ge.set_row_spacing(5)
         self.grid_ge.set_column_spacing(10)
-        self._loading_label_ge = Gtk.Label(label=_("Loading..."))
+        self._loading_label_ge = Gtk.Label(label="Loading...")
         self._loading_label_ge.set_halign(Gtk.Align.CENTER)
         self._loading_label_ge.set_valign(Gtk.Align.CENTER)
         self.grid_ge.attach(self._loading_label_ge, 0, 0, 2, 1)
@@ -142,7 +130,7 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_em.set_hexpand(True)
         self.grid_em.set_row_spacing(5)
         self.grid_em.set_column_spacing(10)
-        self._loading_label_em = Gtk.Label(label=_("Loading..."))
+        self._loading_label_em = Gtk.Label(label="Loading...")
         self._loading_label_em.set_halign(Gtk.Align.CENTER)
         self._loading_label_em.set_valign(Gtk.Align.CENTER)
         self.grid_em.attach(self._loading_label_em, 0, 0, 2, 1)
@@ -177,7 +165,7 @@ class ProtonDownloader(Gtk.Dialog):
         # Add a refresh button to the action area.
         action_area = self.get_action_area()
         self._refresh_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic", Gtk.IconSize.BUTTON)
-        self._refresh_button.set_tooltip_text(_("Refresh releases list"))
+        self._refresh_button.set_tooltip_text("Refresh releases list")
         self._refresh_button.connect("clicked", self._on_refresh_clicked)
         self._refresh_button.set_sensitive(False)
         self._refresh_button.set_margin_end(10)
@@ -206,10 +194,6 @@ class ProtonDownloader(Gtk.Dialog):
             self._show_loading_state()
             self._refresh_button.set_sensitive(False)
             threading.Thread(target=self._fetch_releases_async, daemon=True).start()
-
-    def load_config(self):
-        cfg = ConfigManager()
-        self.language = cfg.config.get('language', '')
 
     @property
     def _cache_dir(self):
@@ -282,7 +266,7 @@ class ProtonDownloader(Gtk.Dialog):
 
     def _show_loading_state(self):
         """Show the bottom progress bar with pulsing animation during the initial fetch."""
-        self.progress_label.set_text(_("Loading..."))
+        self.progress_label.set_text("Loading...")
         self.progress_label.set_visible(True)
         self.progress_bar.set_visible(True)
         self.progress_bar.set_fraction(0)
@@ -363,7 +347,7 @@ class ProtonDownloader(Gtk.Dialog):
                             (self.grid_em, self._loading_label_em)]:
             if label.get_parent():
                 grid.remove(label)
-            err_label = Gtk.Label(label=_(f"Error: {error_msg}"))
+            err_label = Gtk.Label(label=f"Error: {error_msg}")
             err_label.set_halign(Gtk.Align.CENTER)
             err_label.set_valign(Gtk.Align.CENTER)
             grid.attach(err_label, 0, 0, 2, 1)
@@ -374,7 +358,7 @@ class ProtonDownloader(Gtk.Dialog):
         """Show a rate-limit message in both grids (called on the main thread)."""
         self._hide_loading_state()
         self._refresh_button.set_sensitive(True)
-        msg = _("GitHub API rate limit reached. Please try again later or use the refresh button.")
+        msg = "GitHub API rate limit reached. Please try again later or use the refresh button."
         for grid, label in [(self.grid_ge, self._loading_label_ge),
                             (self.grid_em, self._loading_label_em)]:
             if label.get_parent():
@@ -389,7 +373,7 @@ class ProtonDownloader(Gtk.Dialog):
 
     def _show_no_releases(self):
         """Show a 'no releases found' message when filtering yields nothing."""
-        no_release_msg = Gtk.Label(label=_("No releases found."))
+        no_release_msg = Gtk.Label(label="No releases found.")
         no_release_msg.set_halign(Gtk.Align.CENTER)
         no_release_msg.set_valign(Gtk.Align.CENTER)
         self.grid_ge.attach(no_release_msg, 0, 0, 2, 1)
@@ -545,7 +529,7 @@ class ProtonDownloader(Gtk.Dialog):
         version_path = self.get_installed_path(display_tag_name)
         is_installed = os.path.exists(version_path)
 
-        button = Gtk.Button(label=_("Remove") if is_installed else _("Download"))
+        button = Gtk.Button(label="Remove" if is_installed else "Download")
         button.connect("clicked", self.on_button_clicked, release)
         button.set_size_request(120, -1)
         grid.attach(button, 1, row_index, 1, 1)
@@ -607,13 +591,13 @@ class ProtonDownloader(Gtk.Dialog):
             )
         else:
             print(f"[ProtonManager] No suitable asset found for {release['tag_name']}")
-            self.update_button(widget, _("Download"))
+            self.update_button(widget, "Download")
             self.enable_all_buttons()
 
     def download_and_extract(self, url, filename, tag_name, button):
-        button.set_label(_("Downloading..."))
+        button.set_label("Downloading...")
         display_tag_name = f"proton-{tag_name}" if tag_name.startswith("EM-") else tag_name
-        self.progress_label.set_text(_("Downloading %s...") % display_tag_name)
+        self.progress_label.set_text("Downloading %s..." % display_tag_name)
         self.progress_label.set_visible(True)
         self.progress_bar.set_visible(True)
         self.progress_bar.set_fraction(0)
@@ -646,9 +630,9 @@ class ProtonDownloader(Gtk.Dialog):
         self.extract_tar_and_update_button(tar_file_path, tag_name, button)
 
     def extract_tar_and_update_button(self, tar_file_path, tag_name, button):
-        button.set_label(_("Extracting..."))
+        button.set_label("Extracting...")
         display_tag_name = f"proton-{tag_name}" if tag_name.startswith("EM-") else tag_name
-        self.progress_label.set_text(_("Extracting %s...") % display_tag_name)
+        self.progress_label.set_text("Extracting %s..." % display_tag_name)
         self.progress_bar.set_fraction(0)
         self.progress_bar.set_text("0%")
 
@@ -692,14 +676,14 @@ class ProtonDownloader(Gtk.Dialog):
 
             os.remove(tar_file_path)
 
-            self.update_button(button, _("Remove"))
+            self.update_button(button, "Remove")
             self.progress_bar.set_visible(False)
             self.progress_label.set_visible(False)
 
         except Exception as e:
             print(f"Error during extraction: {e}")
-            self.progress_label.set_text(_("Error during extraction"))
-            self.update_button(button, _("Download"))
+            self.progress_label.set_text("Error during extraction")
+            self.update_button(button, "Download")
         finally:
             self.enable_all_buttons()
             button.set_sensitive(True)
@@ -709,7 +693,7 @@ class ProtonDownloader(Gtk.Dialog):
         if version_path and os.path.exists(version_path):
             try:
                 shutil.rmtree(version_path)
-                self.update_button(widget, _("Download"))
+                self.update_button(widget, "Download")
             except Exception:
                 pass
 

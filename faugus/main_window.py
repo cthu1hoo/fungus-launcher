@@ -29,7 +29,6 @@ from faugus.constants import (
     icons_dir,
     latest_games,
     running_games,
-    setup_i18n,
     VERSION,
 )
 from faugus.dialogs import show_warning_dialog
@@ -52,8 +51,6 @@ from faugus.umu_manager import (
     check_and_install_if_needed,
     is_umu_installed,
 )
-
-_ = setup_i18n()
 
 
 class Main(Gtk.ApplicationWindow):
@@ -104,31 +101,31 @@ class Main(Gtk.ApplicationWindow):
 
         self.context_menu.append(Gtk.SeparatorMenuItem())
 
-        self.menu_item_play = Gtk.MenuItem(label=_("Play"))
+        self.menu_item_play = Gtk.MenuItem(label="Play")
         self.menu_item_play.connect("activate", self.on_context_menu_play)
         self.context_menu.append(self.menu_item_play)
 
-        self.menu_item_edit = Gtk.MenuItem(label=_("Edit"))
+        self.menu_item_edit = Gtk.MenuItem(label="Edit")
         self.menu_item_edit.connect("activate", self.on_context_menu_edit)
         self.context_menu.append(self.menu_item_edit)
 
-        self.menu_item_delete = Gtk.MenuItem(label=_("Delete"))
+        self.menu_item_delete = Gtk.MenuItem(label="Delete")
         self.menu_item_delete.connect("activate", self.on_context_menu_delete)
         self.context_menu.append(self.menu_item_delete)
 
-        self.menu_item_hide = Gtk.MenuItem(label=_("Hide"))
+        self.menu_item_hide = Gtk.MenuItem(label="Hide")
         self.menu_item_hide.connect("activate", self.on_context_menu_hide)
         self.context_menu.append(self.menu_item_hide)
 
-        self.menu_item_favorite = Gtk.MenuItem(label=_("Add to favorites"))
+        self.menu_item_favorite = Gtk.MenuItem(label="Add to favorites")
         self.menu_item_favorite.connect("activate", self.on_context_menu_favorite)
         self.context_menu.append(self.menu_item_favorite)
 
-        self.menu_item_game = Gtk.MenuItem(label=_("Open game location"))
+        self.menu_item_game = Gtk.MenuItem(label="Open game location")
         self.menu_item_game.connect("activate", self.on_context_menu_game)
         self.context_menu.append(self.menu_item_game)
 
-        self.menu_item_prefix = Gtk.MenuItem(label=_("Open prefix location"))
+        self.menu_item_prefix = Gtk.MenuItem(label="Open prefix location")
         self.menu_item_prefix.connect("activate", self.on_context_menu_prefix)
         self.context_menu.append(self.menu_item_prefix)
 
@@ -187,7 +184,7 @@ class Main(Gtk.ApplicationWindow):
         button_settings.set_margin_bottom(10)
 
         self.entry_search = Gtk.Entry()
-        self.entry_search.set_placeholder_text(_("Search..."))
+        self.entry_search.set_placeholder_text("Search...")
         self.entry_search.connect("changed", self.on_search_changed)
 
         self.entry_search.set_size_request(300, 50)
@@ -314,14 +311,14 @@ class Main(Gtk.ApplicationWindow):
                         break
 
                 if game.hidden:
-                    self.menu_item_hide.get_child().set_text(_("Remove from hidden"))
+                    self.menu_item_hide.get_child().set_text("Remove from hidden")
                 else:
-                    self.menu_item_hide.get_child().set_text(_("Hide"))
+                    self.menu_item_hide.get_child().set_text("Hide")
 
                 if game.favorite:
-                    self.menu_item_favorite.get_child().set_text(_("Remove from favorites"))
+                    self.menu_item_favorite.get_child().set_text("Remove from favorites")
                 else:
-                    self.menu_item_favorite.get_child().set_text(_("Add to favorites"))
+                    self.menu_item_favorite.get_child().set_text("Add to favorites")
 
                 # All games use Proton variants now — always show game-related menu items
                 self.menu_item_game.set_visible(True)
@@ -329,9 +326,9 @@ class Main(Gtk.ApplicationWindow):
 
                 processes = load_processes_from_file(running_games)
                 if title in processes:
-                    self.menu_item_play.get_child().set_text(_("Stop"))
+                    self.menu_item_play.get_child().set_text("Stop")
                 else:
-                    self.menu_item_play.get_child().set_text(_("Play"))
+                    self.menu_item_play.get_child().set_text("Play")
 
                 if os.path.dirname(game.path):
                     self.menu_item_game.set_sensitive(True)
@@ -454,14 +451,14 @@ class Main(Gtk.ApplicationWindow):
 
             processes = load_processes_from_file(running_games)
             if title in processes:
-                self.menu_item_play.get_child().set_text(_("Stop"))
+                self.menu_item_play.get_child().set_text("Stop")
             else:
-                self.menu_item_play.get_child().set_text(_("Play"))
+                self.menu_item_play.get_child().set_text("Play")
 
         else:
             self.menu_item_edit.set_sensitive(False)
             self.menu_item_delete.set_sensitive(False)
-            self.menu_item_play.get_child().set_text(_("Play"))
+            self.menu_item_play.get_child().set_text("Play")
 
     def on_item_double_click(self, item):
         selected_children = self.flowbox.get_selected_children()
@@ -478,7 +475,7 @@ class Main(Gtk.ApplicationWindow):
         if title not in processes:
             self._launch_game(selected_child.game)
         else:
-            show_warning_dialog(self, _("%s is already running.") % title)
+            show_warning_dialog(self, "%s is already running." % title)
 
     # ── Playtime Formatting ──────────────────────────────────────────────
 
@@ -497,10 +494,10 @@ class Main(Gtk.ApplicationWindow):
         if hours == 0 and minutes == 0:
             return None
 
-        txt_hour   = _("hour")
-        txt_hours  = _("hours")
-        txt_minute = _("minute")
-        txt_minutes = _("minutes")
+        txt_hour   = "hour"
+        txt_hours  = "hours"
+        txt_minute = "minute"
+        txt_minutes = "minutes"
 
         parts = []
 
@@ -621,7 +618,7 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.entry_prefix.set_text(game.prefix)
             edit_game_dialog.entry_launch_arguments.set_text(game.launch_arguments)
             edit_game_dialog.entry_game_arguments.set_text(game.game_arguments)
-            edit_game_dialog.set_title(_("Edit %s") % game.title)
+            edit_game_dialog.set_title("Edit %s" % game.title)
             edit_game_dialog.entry_protonfix.set_text(game.protonfix)
             edit_game_dialog.grid_launcher.set_visible(False)
 
@@ -630,11 +627,11 @@ class Main(Gtk.ApplicationWindow):
 
             if self.game_running:
                 edit_game_dialog.button_winecfg.set_sensitive(False)
-                edit_game_dialog.button_winecfg.set_tooltip_text(_("%s is running. Please close it first.") % game.title)
+                edit_game_dialog.button_winecfg.set_tooltip_text("%s is running. Please close it first." % game.title)
                 edit_game_dialog.button_winetricks.set_sensitive(False)
-                edit_game_dialog.button_winetricks.set_tooltip_text(_("%s is running. Please close it first.") % game.title)
+                edit_game_dialog.button_winetricks.set_tooltip_text("%s is running. Please close it first." % game.title)
                 edit_game_dialog.button_run.set_sensitive(False)
-                edit_game_dialog.button_run.set_tooltip_text(_("%s is running. Please close it first.") % game.title)
+                edit_game_dialog.button_run.set_tooltip_text("%s is running. Please close it first." % game.title)
 
             edit_game_dialog.show()
 
@@ -648,7 +645,7 @@ class Main(Gtk.ApplicationWindow):
         if game:
             if show_warning_dialog(
                 self,
-                _("Are you sure you want to delete %s? This will also remove its Wine prefix.") % title,
+                "Are you sure you want to delete %s? This will also remove its Wine prefix." % title,
                 confirm=True,
             ):
                 processes = load_processes_from_file(running_games)
@@ -670,7 +667,7 @@ class Main(Gtk.ApplicationWindow):
                 if not is_safe_prefix_path(prefix_path):
                     self.show_warning_dialog(
                         self,
-                        _("Cannot delete prefix: the path is too broad and would remove important files."),
+                        "Cannot delete prefix: the path is too broad and would remove important files.",
                     )
                     return
 
@@ -683,7 +680,7 @@ class Main(Gtk.ApplicationWindow):
                     except Exception as e2:
                         self.show_warning_dialog(
                             self,
-                            _("Failed to remove prefix."),
+                            "Failed to remove prefix.",
                             str(e2)
                         )
                 except FileNotFoundError:
@@ -709,14 +706,14 @@ class Main(Gtk.ApplicationWindow):
             flags=Gtk.DialogFlags.MODAL,
             message_type=Gtk.MessageType.WARNING,
             buttons=Gtk.ButtonsType.NONE,
-            text=_("UMU-Launcher is not installed"),
+            text="UMU-Launcher is not installed",
         )
         dialog.format_secondary_text(
-            _("UMU-Launcher is required to launch games. "
-              "Would you like to download it now?")
+            "UMU-Launcher is required to launch games. "
+              "Would you like to download it now?"
         )
-        dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
-        dialog.add_button(_("Download"), Gtk.ResponseType.YES)
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Download", Gtk.ResponseType.YES)
         dialog.set_default_response(Gtk.ResponseType.YES)
 
         response = dialog.run()
@@ -740,15 +737,15 @@ class Main(Gtk.ApplicationWindow):
         box.set_margin_top(20)
         box.set_margin_bottom(20)
 
-        label = Gtk.Label(label=_("Downloading UMU-Launcher..."))
+        label = Gtk.Label(label="Downloading UMU-Launcher...")
         label.set_halign(Gtk.Align.CENTER)
 
         self._umu_progress = Gtk.ProgressBar()
         self._umu_progress.set_fraction(0.0)
-        self._umu_progress.set_text(_("0%"))
+        self._umu_progress.set_text("0%")
         self._umu_progress.set_show_text(True)
 
-        cancel_button = Gtk.Button(label=_("Cancel"))
+        cancel_button = Gtk.Button(label="Cancel")
         cancel_button.set_halign(Gtk.Align.CENTER)
 
         box.pack_start(label, False, False, 0)
@@ -769,7 +766,7 @@ class Main(Gtk.ApplicationWindow):
             if cancelled[0]:
                 return
             GLib.idle_add(self._umu_progress.set_fraction, percent / 100.0)
-            GLib.idle_add(self._umu_progress.set_text, _("{}%").format(percent))
+            GLib.idle_add(self._umu_progress.set_text, f"{percent}%")
 
         def download_thread():
             success, status = check_and_install_if_needed(progress_callback=on_download_progress)
@@ -790,11 +787,11 @@ class Main(Gtk.ApplicationWindow):
                 flags=Gtk.DialogFlags.MODAL,
                 message_type=Gtk.MessageType.ERROR,
                 buttons=Gtk.ButtonsType.OK,
-                text=_("Download failed"),
+                text="Download failed",
             )
             error_dialog.format_secondary_text(
-                _("Could not download UMU-Launcher. "
-                  "Please check your internet connection and try again.")
+                "Could not download UMU-Launcher. "
+                  "Please check your internet connection and try again."
             )
             error_dialog.run()
             error_dialog.destroy()
@@ -828,7 +825,7 @@ class Main(Gtk.ApplicationWindow):
         # Validate that game-directories is configured before allowing launch
         if not self.game_directories:
             dialog = Gtk.Dialog(
-                title=_("Game Directories Not Configured"),
+                title="Game Directories Not Configured",
                 parent=self,
                 modal=True
             )
@@ -845,23 +842,23 @@ class Main(Gtk.ApplicationWindow):
             box.set_margin_bottom(20)
 
             label_title = Gtk.Label()
-            label_title.set_markup(_("<b>Game Directories Not Configured</b>"))
+            label_title.set_markup("<b>Game Directories Not Configured</b>")
             label_title.set_halign(Gtk.Align.CENTER)
 
             label_desc = Gtk.Label()
             label_desc.set_line_wrap(True)
             label_desc.set_max_width_chars(50)
             label_desc.set_halign(Gtk.Align.CENTER)
-            label_desc.set_markup(_(
+            label_desc.set_markup(
                 "The game-directories setting is currently empty. "
                 "Without at least one directory configured, the sandboxed "
                 "game environment will have no access to your game files.\n\n"
                 "Please add at least one game directory in Settings before launching."
-            ))
+            )
 
-            button_open_settings = Gtk.Button(label=_("Open Settings"))
+            button_open_settings = Gtk.Button(label="Open Settings")
             button_open_settings.set_size_request(180, -1)
-            button_cancel = Gtk.Button(label=_("Cancel"))
+            button_cancel = Gtk.Button(label="Cancel")
             button_cancel.set_size_request(120, -1)
 
             def on_open_settings(_btn):
@@ -935,7 +932,7 @@ class Main(Gtk.ApplicationWindow):
                 if any(g.title == title for g in existing):
                     self.show_warning_dialog(
                         add_game_dialog,
-                        _("%s already exists.") % title,
+                        "%s already exists." % title,
                     )
                     return True
 
@@ -1064,9 +1061,9 @@ class Main(Gtk.ApplicationWindow):
                     selected_title = game_label.get_text()
 
                     if selected_title not in self.processes:
-                        self.menu_item_play.get_child().set_text(_("Play"))
+                        self.menu_item_play.get_child().set_text("Play")
                     else:
-                        self.menu_item_play.get_child().set_text(_("Stop"))
+                        self.menu_item_play.get_child().set_text("Stop")
 
     def check_running_processes(self):
         processes = load_processes_from_file(running_games)
@@ -1180,7 +1177,7 @@ class Main(Gtk.ApplicationWindow):
             if title not in processes:
                 self._launch_game(selected_child.game)
             else:
-                show_warning_dialog(self, _("%s is already running.") % title)
+                show_warning_dialog(self, "%s is already running." % title)
         elif event.keyval == Gdk.KEY_Delete:
             self.on_button_delete_clicked(selected_child)
 

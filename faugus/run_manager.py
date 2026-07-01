@@ -25,14 +25,11 @@ from faugus.constants import (
     games_json,
     share_dir,
     umu_run,
-    setup_i18n,
 )
 from faugus.game_model import load_games_json, save_games_json
 from faugus.path_manager import PathManager
 from faugus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
 from faugus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
-
-_ = setup_i18n()
 
 # Path to the UMU Steam Runtime (used by umu-run)
 UMU_STEAMRT_DIR = os.path.expanduser("~/.local/share/umu/steamrt3")
@@ -208,10 +205,10 @@ class FaugusRun:
         if error_lines:
             error_msg = "\n".join(error_lines)
         else:
-            error_msg = _("No diagnostic output available.")
+            error_msg = "No diagnostic output available."
 
         self.label.set_text(
-            _("Process exited with code %d") % exit_code
+            "Process exited with code %d" % exit_code
         )
         if self.splash_window:
             self.splash_window.show_all()
@@ -245,14 +242,14 @@ class FaugusRun:
         box_top.set_margin_bottom(20)
 
         label = Gtk.Label(
-            label=_("The game runner terminated with exit code %d.") % exit_code,
+            label="The game runner terminated with exit code %d." % exit_code,
         )
         label.set_halign(Gtk.Align.CENTER)
         label.set_line_wrap(True)
         label.set_max_width_chars(60)
 
         label2 = Gtk.Label(
-            label=_("Check the terminal output for details."),
+            label="Check the terminal output for details.",
         )
         label2.set_halign(Gtk.Align.CENTER)
 
@@ -260,7 +257,7 @@ class FaugusRun:
         box_top.pack_start(label2, True, True, 0)
 
         # Error output details in a scrolled text view
-        if error_msg and error_msg != _("No diagnostic output available."):
+        if error_msg and error_msg != "No diagnostic output available.":
             scrolled = Gtk.ScrolledWindow()
             scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
             scrolled.set_min_content_height(120)
@@ -272,7 +269,7 @@ class FaugusRun:
             scrolled.add(text_view)
             box_top.pack_start(scrolled, True, True, 0)
 
-        button_ok = Gtk.Button(label=_("Ok"))
+        button_ok = Gtk.Button(label="Ok")
         button_ok.set_size_request(150, -1)
         button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
 
@@ -312,18 +309,18 @@ class FaugusRun:
         box_top.set_margin_top(20)
         box_top.set_margin_bottom(20)
 
-        label = Gtk.Label(label=_("No Proton version is installed."))
+        label = Gtk.Label(label="No Proton version is installed.")
         label.set_halign(Gtk.Align.CENTER)
 
         label2 = Gtk.Label(
-            label=_("Please install one via Settings → Proton Manager."),
+            label="Please install one via Settings → Proton Manager.",
         )
         label2.set_halign(Gtk.Align.CENTER)
 
         box_top.pack_start(label, True, True, 0)
         box_top.pack_start(label2, True, True, 0)
 
-        button_ok = Gtk.Button(label=_("Ok"))
+        button_ok = Gtk.Button(label="Ok")
         button_ok.set_size_request(150, -1)
         button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
 
@@ -362,22 +359,22 @@ class FaugusRun:
         box_top.set_margin_bottom(20)
 
         if network_error:
-            label = Gtk.Label(label=_("Internet connection error."))
+            label = Gtk.Label(label="Internet connection error.")
             label.set_halign(Gtk.Align.CENTER)
             box_top.pack_start(label, True, True, 0)
         else:
-            label = Gtk.Label(label=_("%s was not found.") % protonpath)
+            label = Gtk.Label(label="%s was not found." % protonpath)
             label.set_halign(Gtk.Align.CENTER)
 
             label2 = Gtk.Label(
-                label=_("Please install it or use another Proton version."),
+                label="Please install it or use another Proton version.",
             )
             label2.set_halign(Gtk.Align.CENTER)
 
             box_top.pack_start(label, True, True, 0)
             box_top.pack_start(label2, True, True, 0)
 
-        button_ok = Gtk.Button(label=_("Ok"))
+        button_ok = Gtk.Button(label="Ok")
         button_ok.set_size_request(150, -1)
         button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
 
@@ -576,46 +573,46 @@ class FaugusRun:
                 self.splash_window.show_all()
 
         if "Updating UMU-Launcher..." in clean_line:
-            self.label.set_text(_("Updating UMU-Launcher..."))
+            self.label.set_text("Updating UMU-Launcher...")
         if "UMU-Launcher is up to date." in clean_line:
-            self.label.set_text(_("UMU-Launcher is up to date"))
+            self.label.set_text("UMU-Launcher is up to date")
         if "Updating BattlEye..." in clean_line:
-            self.label.set_text(_("Updating BattlEye..."))
+            self.label.set_text("Updating BattlEye...")
         if "Updating Easy Anti-Cheat..." in clean_line:
-            self.label.set_text(_("Updating Easy Anti-Cheat..."))
+            self.label.set_text("Updating Easy Anti-Cheat...")
         if "Components are up to date." in clean_line:
-            self.label.set_text(_("Components are up to date"))
+            self.label.set_text("Components are up to date")
         if "Downloading UMU-Proton" in clean_line:
-            self.label.set_text(_("Downloading UMU-Proton..."))
+            self.label.set_text("Downloading UMU-Proton...")
         if "Downloading steamrt3 (latest)" in clean_line:
-            self.label.set_text(_("Downloading Steam Runtime..."))
+            self.label.set_text("Downloading Steam Runtime...")
         if "SteamLinuxRuntime_sniper.tar.xz" in clean_line:
-            self.label.set_text(_("Extracting Steam Runtime..."))
+            self.label.set_text("Extracting Steam Runtime...")
         if "Extracting UMU-Proton" in clean_line:
-            self.label.set_text(_("Extracting UMU-Proton..."))
+            self.label.set_text("Extracting UMU-Proton...")
         if "UMU-Proton is up to date" in clean_line:
-            self.label.set_text(_("UMU-Proton is up to date"))
+            self.label.set_text("UMU-Proton is up to date")
         if "steamrt3 is up to date" in clean_line:
-            self.label.set_text(_("Steam Runtime is up to date"))
+            self.label.set_text("Steam Runtime is up to date")
         if "->" in clean_line and "GE-Proton" in clean_line:
-            self.label.set_text(_("GE-Proton is up to date"))
+            self.label.set_text("GE-Proton is up to date")
         if "->" in clean_line and "UMU-Proton" in clean_line:
-            self.label.set_text(_("UMU-Proton is up to date"))
+            self.label.set_text("UMU-Proton is up to date")
         if "mtree is OK" in clean_line:
-            self.label.set_text(_("Steam Runtime is up to date"))
+            self.label.set_text("Steam Runtime is up to date")
 
         if "Downloading GE-Proton" in clean_line:
-            self.label.set_text(_("Downloading GE-Proton..."))
+            self.label.set_text("Downloading GE-Proton...")
         if "Extracting GE-Proton" in clean_line:
-            self.label.set_text(_("Extracting GE-Proton..."))
+            self.label.set_text("Extracting GE-Proton...")
         if "GE-Proton is up to date" in clean_line:
-            self.label.set_text(_("GE-Proton is up to date"))
+            self.label.set_text("GE-Proton is up to date")
         if "Downloading Proton-EM" in clean_line:
-            self.label.set_text(_("Downloading Proton-EM..."))
+            self.label.set_text("Downloading Proton-EM...")
         if "Extracting Proton-EM" in clean_line:
-            self.label.set_text(_("Extracting Proton-EM..."))
+            self.label.set_text("Extracting Proton-EM...")
         if "Proton-EM is up to date" in clean_line:
-            self.label.set_text(_("Proton-EM is up to date"))
+            self.label.set_text("Proton-EM is up to date")
 
         if "network error" in clean_line:
             self.show_error_dialog(network_error=True)
