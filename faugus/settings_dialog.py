@@ -1,7 +1,6 @@
 #!/usr/bin/python3
 
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -13,7 +12,7 @@ from gi.repository import Gtk, Gdk, GLib # type: ignore
 from faugus.constants import (
     VERSION,
     envar_dir,
-    faugus_launcher_dir,
+
     faugus_png,
     faugus_proton_manager,
     setup_i18n,
@@ -271,20 +270,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 
-        self.label_settings = Gtk.Label(label=_("Backup/Restore Settings"))
-        self.label_settings.set_halign(Gtk.Align.START)
-        self.label_settings.set_margin_start(10)
-        self.label_settings.set_margin_end(10)
-        self.label_settings.set_margin_top(10)
-
-        # Button Backup
-        button_backup = Gtk.Button(label=_("Backup"))
-        button_backup.connect("clicked", self.on_button_backup_clicked)
-
-        # Button Restore
-        button_restore = Gtk.Button(label=_("Restore"))
-        button_restore.connect("clicked", self.on_button_restore_clicked)
-
         self.label_envar = Gtk.Label(label=_("Global Environment Variables"))
         self.label_envar.set_halign(Gtk.Align.START)
 
@@ -388,15 +373,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_support.set_margin_top(10)
         grid_support.set_margin_bottom(10)
 
-        grid_backup = Gtk.Grid()
-        grid_backup.set_column_homogeneous(True)
-        grid_backup.set_row_spacing(10)
-        grid_backup.set_column_spacing(10)
-        grid_backup.set_margin_start(10)
-        grid_backup.set_margin_end(10)
-        grid_backup.set_margin_top(10)
-        grid_backup.set_margin_bottom(10)
-
         grid_language.attach(self.label_language, 0, 0, 1, 1)
         grid_language.attach(self.combobox_language, 0, 1, 1, 1)
         self.combobox_language.set_hexpand(True)
@@ -428,9 +404,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_envar.attach(scrolled_window, 0, 1, 1, 1)
         scrolled_window.set_hexpand(True)
 
-        grid_backup.attach(button_backup, 0, 1, 1, 1)
-        grid_backup.attach(button_restore, 1, 1, 1, 1)
-
         box_left.pack_start(self.grid_game_dirs, False, False, 0)
         box_left.pack_start(grid_runner, False, False, 0)
         box_left.pack_start(grid_umu, False, False, 0)
@@ -439,9 +412,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         box_right.pack_start(grid_envar, False, False, 0)
         box_right.pack_start(self.label_miscellaneous, False, False, 0)
         box_right.pack_start(grid_miscellaneous, False, False, 0)
-        box_right.pack_end(grid_backup, False, False, 0)
-        box_right.pack_end(self.label_settings, False, False, 0)
-
         box_main.attach(box_left, 0, 0, 1, 1)
         box_main.attach(box_right, 1, 0, 1, 1)
         box_left.set_hexpand(True)
@@ -759,127 +729,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             else:
                 self.load_config()
                 self.modified = False
-
-    def on_button_backup_clicked(self, widget):
-        self.check_modified()
-
-        self.response(Gtk.ResponseType.OK)
-        self.show_warning_dialog(self, _("Prefixes and runners will not be backed up!"))
-
-        items = ["banners", "games-backup", "icons", "config.ini", "envar.txt", "games.json", "latest-games.txt"]
-
-        temp_dir = os.path.join(faugus_launcher_dir, "temp-backup")
-        os.makedirs(temp_dir, exist_ok=True)
-
-        for item in items:
-            src = os.path.join(faugus_launcher_dir, item)
-            dst = os.path.join(temp_dir, item)
-            if os.path.isdir(src):
-                shutil.copytree(src, dst, dirs_exist_ok=True)
-            elif os.path.isfile(src):
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(src, dst)
-
-        marker_path = os.path.join(temp_dir, ".faugus_marker")
-        with open(marker_path, "w") as f:
-            f.write("faugus-launcher-backup")
-
-        current_date = os.popen("date +%Y-%m-%d").read().strip()
-        zip_filename = f"faugus-launcher-{current_date}"
-        zip_path = os.path.join(faugus_launcher_dir, zip_filename)
-
-        shutil.make_archive(zip_path, "zip", temp_dir)
-        shutil.rmtree(temp_dir)
-
-        filechooser = Gtk.FileChooserNative(
-            title=_("Save the backup file as..."),
-            transient_for=self,
-            action=Gtk.FileChooserAction.SAVE,
-            accept_label=_("Save"),
-            cancel_label=_("Cancel"),
-        )
-
-        filechooser.set_current_folder(os.path.expanduser("~"))
-        filechooser.set_current_name(f"{zip_filename}.zip")
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            dest = filechooser.get_filename()
-
-            if not dest.endswith(".zip"):
-                dest += ".zip"
-
-            try:
-                if os.path.exists(dest):
-                    os.remove(dest)
-
-                shutil.copy2(zip_path + ".zip", dest)
-                print(f"Backup saved at: {dest}")
-            except Exception as e:
-                print(f"Error saving backup: {e}")
-
-        filechooser.destroy()
-
-        os.remove(zip_path + ".zip")
-
-    def on_button_restore_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
-            title=_("Select a backup file to restore"),
-            transient_for=self,
-            action=Gtk.FileChooserAction.OPEN,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
-        )
-
-        zip_filter = Gtk.FileFilter()
-        zip_filter.set_name(_("ZIP files"))
-        zip_filter.add_pattern("*.zip")
-        filechooser.add_filter(zip_filter)
-        filechooser.set_filter(zip_filter)
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            zip_file = filechooser.get_filename()
-            if not os.path.isfile(zip_file):
-                filechooser.destroy()
-                self.show_warning_dialog(self, _("This is not a valid Faugus Launcher backup file."))
-                return
-
-            temp_dir = os.path.join(faugus_launcher_dir, "temp-restore")
-            shutil.unpack_archive(zip_file, temp_dir, "zip")
-
-            marker_path = os.path.join(temp_dir, ".faugus_marker")
-            if not os.path.exists(marker_path):
-                shutil.rmtree(temp_dir)
-                filechooser.destroy()
-                self.show_warning_dialog(self, _("This is not a valid Faugus Launcher backup file."))
-                return
-
-            if self.show_warning_dialog2(self, _("Are you sure you want to overwrite the settings?")):
-                for item in os.listdir(temp_dir):
-                    if item == ".faugus_marker":
-                        continue
-                    src = os.path.join(temp_dir, item)
-                    dst = os.path.join(faugus_launcher_dir, item)
-
-                    if os.path.isdir(dst):
-                        shutil.rmtree(dst)
-                    elif os.path.isfile(dst):
-                        os.remove(dst)
-
-                    if os.path.isdir(src):
-                        shutil.copytree(src, dst)
-                    elif os.path.isfile(src):
-                        shutil.copy2(src, dst)
-
-                shutil.rmtree(temp_dir)
-                global faugus_backup
-                faugus_backup = True
-                self.response(Gtk.ResponseType.OK)
-
-        filechooser.destroy()
 
     def show_warning_dialog(self, parent, title):
         return show_warning_dialog(parent, title)
