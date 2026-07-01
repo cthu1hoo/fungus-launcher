@@ -109,7 +109,7 @@ class FaugusRun:
         self.execute_final_command()
 
     def execute_final_command(self):
-        cmd = f"{sys.executable} -m faugus.components; {self.message}"
+        cmd = self.message
 
         prevent_sleep = os.environ.get("PREVENT_SLEEP")
         use_inhibit = os.path.exists("/run/dbus/system_bus_socket")
