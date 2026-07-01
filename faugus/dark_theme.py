@@ -1,5 +1,7 @@
 __all__ = ["apply_dark_theme"]
 
+import gi
+gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gio # type: ignore
 
 def apply_dark_theme():

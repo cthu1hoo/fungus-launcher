@@ -10,6 +10,8 @@ from pathlib import Path
 
 _ = gettext.gettext
 
+import gi
+gi.require_version('Pango', '1.0')
 from gi.repository import Pango  # type: ignore
 
 from faugus.config_manager import ConfigManager

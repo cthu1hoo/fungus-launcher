@@ -11,6 +11,8 @@ import threading
 
 import psutil
 
+import gi
+gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from faugus.config_manager import ConfigManager
