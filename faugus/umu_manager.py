@@ -10,9 +10,9 @@ import os
 import requests
 
 UMU_URL_TEMPLATE = (
-    "https://github.com/Faugus/umu-launcher/releases/download/{}/umu-run"
+    "https://github.com/Open-Wine-Components/umu-launcher/releases/download/{}/umu-run"
 )
-UMU_VERSION_API = "https://api.github.com/repos/Faugus/umu-launcher/releases"
+UMU_VERSION_API = "https://api.github.com/repos/Open-Wine-Components/umu-launcher/releases"
 
 xdg_data_home = os.getenv("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
 UMU_INSTALL_DIR = os.path.join(xdg_data_home, "faugus-launcher")
