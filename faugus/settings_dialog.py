@@ -22,6 +22,11 @@ from faugus.language_config import LOCALE_DIR
 from faugus.config_manager import ConfigManager
 from faugus.dialogs import show_warning_dialog
 from faugus.utils import EntryTooltipMixin, pick_folder
+from faugus.umu_manager import (
+    check_and_install_if_needed,
+    get_installed_umu_version,
+    get_latest_umu_version,
+)
 
 
 
@@ -236,6 +241,32 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.button_proton_manager = Gtk.Button(label=_("Proton Manager"))
         self.button_proton_manager.connect("clicked", self.on_button_proton_manager_clicked)
 
+        # ── UMU-Launcher section ────────────────────────────────────────────
+        self.label_umu = Gtk.Label(label=_("UMU-Launcher"))
+        self.label_umu.set_halign(Gtk.Align.START)
+
+        self.label_umu_installed = Gtk.Label(label=_("Not installed"))
+        self.label_umu_installed.set_halign(Gtk.Align.START)
+        self.label_umu_installed.set_margin_start(10)
+
+        self.label_umu_latest = Gtk.Label(label="—")
+        self.label_umu_latest.set_halign(Gtk.Align.START)
+        self.label_umu_latest.set_margin_start(10)
+
+        self.button_umu_check = Gtk.Button(label=_("Check for Updates"))
+        self.button_umu_check.connect("clicked", self.on_button_umu_check_clicked)
+        self.button_umu_check.set_size_request(140, -1)
+
+        self.button_umu_download = Gtk.Button(label=_("Download UMU"))
+        self.button_umu_download.connect("clicked", self.on_button_umu_download_clicked)
+        self.button_umu_download.set_size_request(140, -1)
+        self.button_umu_download.set_sensitive(False)
+        self.button_umu_download.hide()
+
+        self.progress_umu = Gtk.ProgressBar()
+        self.progress_umu.set_visible(False)
+        self.progress_umu.set_hexpand(True)
+
         self.label_miscellaneous = Gtk.Label(label=_("Miscellaneous"))
         self.label_miscellaneous.set_halign(Gtk.Align.START)
         self.label_miscellaneous.set_margin_start(10)
@@ -403,6 +434,14 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_runner.set_margin_top(10)
         grid_runner.set_margin_bottom(10)
 
+        grid_umu = Gtk.Grid()
+        grid_umu.set_row_spacing(6)
+        grid_umu.set_column_spacing(10)
+        grid_umu.set_margin_start(10)
+        grid_umu.set_margin_end(10)
+        grid_umu.set_margin_top(10)
+        grid_umu.set_margin_bottom(10)
+
         grid_tools = Gtk.Grid()
         grid_tools.set_row_spacing(10)
         grid_tools.set_column_spacing(10)
@@ -466,6 +505,14 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.combobox_runner.set_hexpand(True)
         self.button_proton_manager.set_hexpand(True)
 
+        # UMU section
+        grid_umu.attach(self.label_umu, 0, 0, 1, 1)
+        grid_umu.attach(self.label_umu_installed, 0, 1, 1, 1)
+        grid_umu.attach(self.label_umu_latest, 0, 2, 1, 1)
+        grid_umu.attach(self.button_umu_check, 0, 3, 1, 1)
+        grid_umu.attach(self.button_umu_download, 1, 3, 1, 1)
+        grid_umu.attach(self.progress_umu, 0, 4, 2, 1)
+
         box_buttons.pack_start(self.button_winetricks_default, True, True, 0)
         box_buttons.pack_start(self.button_winecfg_default, True, True, 0)
         box_buttons.pack_start(self.button_run_default, True, True, 0)
@@ -493,6 +540,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         box_left.pack_start(grid_prefix, False, False, 0)
         box_left.pack_start(self.grid_game_dirs, False, False, 0)
         box_left.pack_start(grid_runner, False, False, 0)
+        box_left.pack_start(grid_umu, False, False, 0)
         box_left.pack_start(self.label_default_prefix_tools, False, False, 0)
         box_left.pack_start(grid_tools, False, False, 0)
         box_left.pack_end(grid_language, False, False, 0)
@@ -744,6 +792,83 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         command_thread = threading.Thread(target=run_command)
         command_thread.start()
+
+    # ── UMU-Launcher handlers ───────────────────────────────────────────
+
+    def on_button_umu_check_clicked(self, widget):
+        """Check for the latest UMU-Launcher version."""
+        widget.set_sensitive(False)
+        self.label_umu_latest.set_text(_("Checking…"))
+
+        def check_thread():
+            latest = get_latest_umu_version()
+            GLib.idle_add(self._on_umu_version_checked, latest, widget)
+
+        threading.Thread(target=check_thread, daemon=True).start()
+
+    def _on_umu_version_checked(self, latest, widget):
+        """Callback after version check completes."""
+        widget.set_sensitive(True)
+
+        if latest is None:
+            self.label_umu_latest.set_text(_("Could not check"))
+            return
+
+        installed = get_installed_umu_version()
+        self.label_umu_latest.set_text(latest)
+
+        if installed and latest != installed:
+            self.button_umu_download.set_label(_("Update UMU"))
+            self.button_umu_download.set_sensitive(True)
+            self.button_umu_download.show()
+        elif not installed:
+            self.button_umu_download.set_label(_("Download UMU"))
+            self.button_umu_download.set_sensitive(True)
+            self.button_umu_download.show()
+        else:
+            self.button_umu_download.hide()
+
+    def on_button_umu_download_clicked(self, widget):
+        """Download UMU-Launcher in a background thread."""
+        widget.set_sensitive(False)
+        self.progress_umu.set_visible(True)
+        self.progress_umu.set_fraction(0.0)
+        self.progress_umu.set_text(_("0%"))
+
+        def download_thread():
+            def progress_cb(percent):
+                GLib.idle_add(self.progress_umu.set_fraction, percent / 100.0)
+                GLib.idle_add(self.progress_umu.set_text, _("{}%").format(percent))
+
+            success = check_and_install_if_needed(progress_callback=progress_cb)
+            GLib.idle_add(self.progress_umu.set_visible, False)
+            GLib.idle_add(self._on_umu_download_done, success)
+
+        threading.Thread(target=download_thread, daemon=True).start()
+
+    def _on_umu_download_done(self, success):
+        """Callback after UMU download completes."""
+        self.button_umu_check.set_sensitive(True)
+        self.button_umu_download.set_sensitive(False)
+
+        if success:
+            installed = get_installed_umu_version()
+            self.label_umu_installed.set_text(installed)
+            self.button_umu_download.hide()
+        else:
+            error_dialog = Gtk.MessageDialog(
+                parent=self.parent,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text=_("Download failed"),
+            )
+            error_dialog.set_secondary_text(
+                _("Could not download UMU-Launcher. "
+                  "Please check your internet connection and try again.")
+            )
+            error_dialog.run()
+            error_dialog.destroy()
 
     def track_modifications(self, container):
         for child in container.get_children():
@@ -1087,6 +1212,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 self.liststore_game_dirs.append([path])
 
         self.load_liststore_from_file(envar_dir)
+
+        # Load UMU-Launcher version info
+        installed = get_installed_umu_version()
+        if installed:
+            self.label_umu_installed.set_text(installed)
+        else:
+            self.label_umu_installed.set_text(_("Not installed"))
 
     def load_liststore_from_file(self, filename=envar_dir):
         self.liststore.clear()
