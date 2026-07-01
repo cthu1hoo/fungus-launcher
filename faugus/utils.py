@@ -88,6 +88,11 @@ def update_games_and_config():
     Handles runner-name renames, empty playtime normalisation,
     and deprecated key removal.  Called once at startup by both
     the launcher (app.py) and the standalone runner (faugus_run.py).
+
+    Note: This function intentionally works with raw dicts instead of
+    ``Game`` objects.  It runs before any ``Game`` instances are
+    constructed and needs to touch fields that may not match the
+    current ``Game`` dataclass schema (e.g. deprecated keys).
     """
     from faugus.constants import games_json, config_file_dir
 

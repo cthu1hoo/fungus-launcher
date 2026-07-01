@@ -36,8 +36,10 @@ from faugus.dialogs import ConfirmationDialog, show_warning_dialog
 from faugus.game_model import (
     Game,
     backup_games_file,
+    load_games_json,
     remove_game_from_latest_games_file,
     save_games_json,
+    update_game_field,
     update_latest_games_file,
 )
 from faugus.process_manager import (
@@ -332,12 +334,10 @@ class Main(Gtk.ApplicationWindow):
 
                 self.menu_item_title.get_child().set_text(title)
 
-                with open(games_json) as f:
-                    data = json.load(f)
-
-                for item in data:
-                    if isinstance(item, dict) and item.get("gameid") == game.gameid:
-                        game.playtime = item.get("playtime", 0)
+                games_data = load_games_json(games_json)
+                for game_data in games_data:
+                    if game_data.gameid == game.gameid:
+                        game.playtime = game_data.playtime
                         formatted = self.format_playtime(game.playtime)
                         if not formatted:
                             self.menu_item_playtime.hide()
@@ -582,21 +582,8 @@ class Main(Gtk.ApplicationWindow):
         if not game:
             return
 
-        try:
-            with open(games_json, encoding="utf-8") as f:
-                data = json.load(f)
-
-            for item in data:
-                if item.get("gameid") == game.gameid:
-                    item["hidden"] = not item.get("hidden", False)
-                    game.hidden = item["hidden"]
-                    break
-
-            with open(games_json, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4, ensure_ascii=False)
-
-        except Exception:
-            return
+        game.hidden = not game.hidden
+        update_game_field(games_json, game.gameid, "hidden", game.hidden)
 
         self.update_list()
         self.select_first_child()
@@ -610,28 +597,13 @@ class Main(Gtk.ApplicationWindow):
         if not game:
             return
 
-        selected_gameid = game.gameid
-
-        try:
-            with open(games_json, encoding="utf-8") as f:
-                data = json.load(f)
-
-            for item in data:
-                if item.get("gameid") == game.gameid:
-                    item["favorite"] = not item.get("favorite", False)
-                    game.favorite = item["favorite"]
-                    break
-
-            with open(games_json, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4, ensure_ascii=False)
-
-        except Exception:
-            return
+        game.favorite = not game.favorite
+        update_game_field(games_json, game.gameid, "favorite", game.favorite)
 
         self.update_list()
 
         for child in self.flowbox.get_children():
-            if hasattr(child, "game") and child.game.gameid == selected_gameid:
+            if hasattr(child, "game") and child.game.gameid == game.gameid:
                 self.flowbox.select_child(child)
                 self.flowbox.set_focus_child(child)
                 break
@@ -1028,10 +1000,8 @@ class Main(Gtk.ApplicationWindow):
                 title = add_game_dialog.combobox_launcher.get_active_text()
 
             if os.path.exists(games_json):
-                with open(games_json, encoding="utf-8") as f:
-                    games = json.load(f)
-
-                if any(game.get("title") == title for game in games):
+                existing = load_games_json(games_json)
+                if any(g.title == title for g in existing):
                     self.show_warning_dialog(
                         add_game_dialog,
                         _("%s already exists.") % title,
@@ -1064,36 +1034,8 @@ class Main(Gtk.ApplicationWindow):
             icon_temp = os.path.expanduser(add_game_dialog.icon_temp)
             icon_final = f'{add_game_dialog.icons_path}/{title_formatted}.ico'
 
-            game_info = {
-                "gameid": title_formatted,
-                "title": title,
-                "path": path,
-                "prefix": prefix,
-                "launch_arguments": launch_arguments,
-                "game_arguments": game_arguments,
-                "disable_hidraw": disable_hidraw,
-                "protonfix": protonfix,
-                "runner": runner,
-                "playtime": playtime,
-                "hidden": hidden,
-                "favorite": favorite,
-            }
-
-            games = []
-            if os.path.exists("games.json"):
-                try:
-                    with open("games.json", encoding="utf-8") as file:
-                        games = json.load(file)
-                except json.JSONDecodeError as e:
-                    print(f"Error reading the JSON file: {e}")
-
-            games.append(game_info)
-
             self.backup_games()
-
-            with open("games.json", "w", encoding="utf-8") as file:
-                json.dump(games, file, ensure_ascii=False, indent=4)
-
+            save_games_json(games_json, [*self.games, game])
             self.games.append(game)
 
             if add_game_dialog.combobox_launcher.get_active() in (0, 1, 2):
@@ -1382,12 +1324,11 @@ class Main(Gtk.ApplicationWindow):
 
     def reload_playtimes(self):
         try:
-            with open("games.json", encoding="utf-8") as f:
-                games_data = json.load(f)
-        except FileNotFoundError:
+            games_data = load_games_json(games_json)
+        except Exception:
             return
 
-        playtime_map = {g["gameid"]: g.get("playtime", 0) for g in games_data}
+        playtime_map = {g.gameid: g.playtime for g in games_data}
 
         for game in self.games:
             if game.gameid in playtime_map:
@@ -1397,39 +1338,10 @@ class Main(Gtk.ApplicationWindow):
         backup_games_file(games_json, backup_dir)
 
     def save_games(self):
-        try:
-            with open("games.json", encoding="utf-8") as file:
-                all_games_data = json.load(file)
-        except (FileNotFoundError, json.JSONDecodeError):
-            all_games_data = []
-
-        visible_games_map = {game.gameid: game for game in self.games}
         deleted_id = getattr(self, "_deleted_gameid", None)
-        new_games_data = []
-
-        for game_data in all_games_data:
-            gameid = game_data.get("gameid")
-            hidden = game_data.get("hidden", False)
-
-            if deleted_id and gameid == deleted_id:
-                continue
-            if not hidden and gameid not in visible_games_map:
-                continue
-
-            if gameid in visible_games_map:
-                game = visible_games_map.pop(gameid)
-                new_game_data = game.to_dict()
-                new_game_data["hidden"] = hidden
-
-                new_games_data.append(new_game_data)
-
+        save_games_json(games_json, self.games, deleted_gameid=deleted_id)
         if hasattr(self, "_deleted_gameid"):
             del self._deleted_gameid
-
-        backup_games_file(games_json, backup_dir)
-
-        with open("games.json", "w", encoding="utf-8") as file:
-            json.dump(new_games_data, file, ensure_ascii=False, indent=4)
 
     # ── Shortcut & Icon Helpers ──────────────────────────────────────────
 

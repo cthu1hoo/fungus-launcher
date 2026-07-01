@@ -3,7 +3,6 @@
 import argparse
 import dbus  # type: ignore
 import gi  # type: ignore
-import json
 import os
 import re
 import shlex
@@ -27,6 +26,7 @@ from faugus.constants import (
     umu_run,
     setup_i18n,
 )
+from faugus.game_model import load_games_json, save_games_json
 from faugus.path_manager import PathManager
 from faugus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
 from faugus.dialogs import SandboxWarningDialog
@@ -585,18 +585,12 @@ class FaugusRun:
 
         if game_id and os.path.exists(games_json):
             try:
-                with open(games_json, encoding="utf-8") as f:
-                    games = json.load(f)
-
+                games = load_games_json(games_json)
                 for game in games:
-                    if game.get("gameid") == game_id:
-                        old_time = game.get("playtime", 0)
-                        game["playtime"] = old_time + runtime
+                    if game.gameid == game_id:
+                        game.playtime = int(game.playtime or 0) + runtime
                         break
-
-                with open(games_json, "w", encoding="utf-8") as f:
-                    json.dump(games, f, indent=4)
-
+                save_games_json(games_json, games)
             except Exception:
                 pass
 
@@ -634,14 +628,25 @@ def handle_command(message, command=None):
 
 
 def build_launch_command(game):
-    gameid = game.get("gameid", "")
-    path = game.get("path", "")
-    prefix = game.get("prefix", "")
-    launch_arguments = game.get("launch_arguments", "")
-    game_arguments = game.get("game_arguments", "")
-    protonfix = game.get("protonfix", "")
-    runner = game.get("runner", "")
-    disable_hidraw = game.get("disable_hidraw", "")
+    # Accept both Game objects and raw dicts for backwards compatibility
+    if hasattr(game, "gameid"):
+        gameid = game.gameid
+        path = game.path
+        prefix = game.prefix
+        launch_arguments = game.launch_arguments
+        game_arguments = game.game_arguments
+        protonfix = game.protonfix
+        runner = game.runner
+        disable_hidraw = game.disable_hidraw
+    else:
+        gameid = game.get("gameid", "")
+        path = game.get("path", "")
+        prefix = game.get("prefix", "")
+        launch_arguments = game.get("launch_arguments", "")
+        game_arguments = game.get("game_arguments", "")
+        protonfix = game.get("protonfix", "")
+        runner = game.get("runner", "")
+        disable_hidraw = game.get("disable_hidraw", "")
 
     command_parts = []
 
@@ -657,7 +662,7 @@ def build_launch_command(game):
     if protonfix:
         command_parts.append(f"GAMEID={protonfix}")
     else:
-        command_parts.append(f"GAMEID={game['gameid']}")
+        command_parts.append(f"GAMEID={gameid}")
     if runner:
         command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
         command_parts.append(f"PROTONPATH='{runner}'")
@@ -675,19 +680,9 @@ def build_launch_command(game):
 
 
 def load_game_from_json(gameid):
-    if not os.path.exists(games_json):
-        return None
-
-    try:
-        with open(games_json, encoding="utf-8") as f:
-            games = json.load(f)
-    except json.JSONDecodeError:
-        return None
-
-    for game in games:
-        if game.get("gameid") == gameid:
+    for game in load_games_json(games_json):
+        if game.gameid == gameid:
             return game
-
     return None
 
 
