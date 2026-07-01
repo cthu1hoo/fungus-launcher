@@ -565,61 +565,6 @@ class FaugusRun:
     def on_log_window_delete_event(self, widget, event):
         return True
 
-    def show_exit_warning(self):
-        parts = self.message.split()
-        if parts:
-            last_part = parts[-1].strip('"')
-
-            if last_part.endswith(".reg"):
-                dialog = Gtk.Dialog(title="Faugus Launcher", modal=True)
-                dialog.set_resizable(False)
-                dialog.set_icon_from_file(faugus_png)
-                subprocess.Popen(["canberra-gtk-play", "-i", "dialog-information"])
-
-                label = Gtk.Label()
-                label.set_label(
-                    _("The keys and values were successfully added to the registry.")
-                )
-                label.set_halign(Gtk.Align.CENTER)
-
-                button_yes = Gtk.Button(label=_("Ok"))
-                button_yes.set_size_request(150, -1)
-                button_yes.connect(
-                    "clicked", lambda w: dialog.response(Gtk.ResponseType.OK)
-                )
-
-                content_area = dialog.get_content_area()
-                content_area.set_border_width(0)
-                content_area.set_halign(Gtk.Align.CENTER)
-                content_area.set_valign(Gtk.Align.CENTER)
-                content_area.set_vexpand(True)
-                content_area.set_hexpand(True)
-
-                box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-                box_top.set_margin_start(20)
-                box_top.set_margin_end(20)
-                box_top.set_margin_top(20)
-                box_top.set_margin_bottom(20)
-
-                box_bottom = Gtk.Box(
-                    orientation=Gtk.Orientation.HORIZONTAL, spacing=10
-                )
-                box_bottom.set_margin_start(10)
-                box_bottom.set_margin_end(10)
-                box_bottom.set_margin_bottom(10)
-
-                box_top.pack_start(label, True, True, 0)
-                box_bottom.pack_start(button_yes, True, True, 0)
-
-                content_area.add(box_top)
-                content_area.add(box_bottom)
-
-                dialog.show_all()
-                dialog.run()
-                dialog.destroy()
-                Gtk.main_quit()
-                sys.exit()
-
     def on_process_exit(self, pid, condition):
         import psutil
 
@@ -657,7 +602,6 @@ class FaugusRun:
 
         GLib.idle_add(self.close_warning_dialog)
         GLib.idle_add(self.close_log_window)
-        GLib.idle_add(self.show_exit_warning)
         GLib.idle_add(Gtk.main_quit)
         kill_child_proc()
 
