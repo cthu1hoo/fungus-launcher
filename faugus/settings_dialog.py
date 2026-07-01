@@ -42,16 +42,8 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         css_provider = Gtk.CssProvider()
         css = """
-        .entry {
+        .required {
             border-color: Red;
-        }
-        .paypal {
-            color: white;
-            background: #001C64;
-        }
-        .kofi {
-            color: white;
-            background: #1AC0FF;
         }
         """
         css_provider.load_from_data(css.encode('utf-8'))
@@ -470,7 +462,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def on_entry_changed(self, widget, entry):
         if entry.get_text():
-            entry.get_style_context().remove_class("entry")
+            entry.get_style_context().remove_class("required")
 
     def update_config_file(self):
         combobox_default_runner = self.get_default_runner()

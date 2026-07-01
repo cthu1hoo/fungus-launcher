@@ -157,7 +157,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         css_provider = Gtk.CssProvider()
         css = """
-        .entry {
+        .required {
             border-color: Red;
         }
         .combobox {
@@ -430,9 +430,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.entry_protonfix.set_text("")
             self.entry_launch_arguments.set_text("")
             self.entry_game_arguments.set_text("")
-            self.entry_title.get_style_context().remove_class("entry")
-            self.entry_prefix.get_style_context().remove_class("entry")
-            self.entry_path.get_style_context().remove_class("entry")
+            self.entry_title.get_style_context().remove_class("required")
+            self.entry_prefix.get_style_context().remove_class("required")
+            self.entry_path.get_style_context().remove_class("required")
 
         cleanup_fields()
 
@@ -469,7 +469,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
     def on_entry_changed(self, widget, entry):
         if entry.get_text():
-            entry.get_style_context().remove_class("entry")
+            entry.get_style_context().remove_class("required")
 
     def load_config(self):
         cfg = ConfigManager()
@@ -961,35 +961,35 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         prefix = self.entry_prefix.get_text()
         path = self.entry_path.get_text()
 
-        self.entry_title.get_style_context().remove_class("entry")
-        self.entry_prefix.get_style_context().remove_class("entry")
-        self.entry_path.get_style_context().remove_class("entry")
+        self.entry_title.get_style_context().remove_class("required")
+        self.entry_prefix.get_style_context().remove_class("required")
+        self.entry_path.get_style_context().remove_class("required")
 
         if entry == "prefix":
             if not title or not prefix:
                 if not title:
-                    self.entry_title.get_style_context().add_class("entry")
+                    self.entry_title.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 if not prefix:
-                    self.entry_prefix.get_style_context().add_class("entry")
+                    self.entry_prefix.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 return False
 
             if not is_safe_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("entry")
+                self.entry_prefix.get_style_context().add_class("required")
                 self.notebook.set_current_page(0)
                 return False
 
         if entry == "path":
             if not title or not path:
                 if not title:
-                    self.entry_title.get_style_context().add_class("entry")
+                    self.entry_title.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 if not path:
-                    self.entry_path.get_style_context().add_class("entry")
+                    self.entry_path.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 return False
@@ -997,21 +997,21 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         if entry == "path+prefix":
             if not title or not path or not prefix:
                 if not title:
-                    self.entry_title.get_style_context().add_class("entry")
+                    self.entry_title.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 if not path:
-                    self.entry_path.get_style_context().add_class("entry")
+                    self.entry_path.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 if not prefix:
-                    self.entry_prefix.get_style_context().add_class("entry")
+                    self.entry_prefix.get_style_context().add_class("required")
                     self.notebook.set_current_page(0)
 
                 return False
 
             if not is_safe_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("entry")
+                self.entry_prefix.get_style_context().add_class("required")
                 self.notebook.set_current_page(0)
                 return False
 
