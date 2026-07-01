@@ -22,8 +22,10 @@ include:
 
 ruff:
   extends: .ruff
+
+signals:
+  extends: .ruff
   script:
-    - ruff check .
     - python scripts/check_handlers.py
 
 pyright:
