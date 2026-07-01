@@ -169,6 +169,37 @@ class ProtonDownloader(Gtk.Dialog):
 
         # Show the bottom progress bar during the initial fetch.
         GLib.idle_add(self._show_loading_state)
+        self._refresh_button.set_sensitive(False)
+
+        # Add a refresh button to the action area.
+        action_area = self.get_action_area()
+        self._refresh_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic", Gtk.IconSize.BUTTON)
+        self._refresh_button.set_tooltip_text(_("Refresh releases list"))
+        self._refresh_button.connect("clicked", self._on_refresh_clicked)
+        action_area.pack_start(self._refresh_button, False, False, 0)
+        self._refresh_button.show()
+
+    def _clear_cache(self):
+        """Remove cached release data for both upstreams."""
+        urls = [
+            "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
+            "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
+        ]
+        for url in urls:
+            cache_path = self._cache_dir / self._cache_key(url)
+            try:
+                cache_path.unlink(missing_ok=True)
+                print(f"[ProtonManager] Cache removed: {url}")
+            except OSError as exc:
+                print(f"[ProtonManager] Cache removal failed: {exc}")
+
+    def _on_refresh_clicked(self, widget):
+        """Clear cache and re-fetch releases."""
+        if self._refresh_button.get_sensitive():
+            self._clear_cache()
+            self._show_loading_state()
+            self._refresh_button.set_sensitive(False)
+            threading.Thread(target=self._fetch_releases_async, daemon=True).start()
 
     def load_config(self):
         cfg = ConfigManager()
@@ -277,6 +308,7 @@ class ProtonDownloader(Gtk.Dialog):
             print("[ProtonManager] Removing EM loading label")
             self.grid_em.remove(self._loading_label_em)
         self._hide_loading_state()
+        self._refresh_button.set_sensitive(True)
 
         if not ge_releases and not em_releases:
             print("[ProtonManager] No releases to show")
@@ -296,6 +328,7 @@ class ProtonDownloader(Gtk.Dialog):
     def _render_error(self, error_msg):
         """Show an error label in both grids (called on the main thread)."""
         self._hide_loading_state()
+        self._refresh_button.set_sensitive(True)
         for grid, label in [(self.grid_ge, self._loading_label_ge),
                             (self.grid_em, self._loading_label_em)]:
             if label.get_parent():
