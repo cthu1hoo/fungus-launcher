@@ -1,3 +1,5 @@
+#!/bin/sh -e
+
 export VERSION=1.2.3
 export DIST=.fc43 # note dot before 43
 
