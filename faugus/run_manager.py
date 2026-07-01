@@ -331,7 +331,6 @@ class FaugusRun:
 
         self.discrete_gpu = cfg.config.get("discrete-gpu", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
-        self.language = cfg.config.get("language", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
 
     def _extract_executable_path(self, command: str) -> str | None:

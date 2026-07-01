@@ -1,6 +1,6 @@
 import os
 
-from faugus.language_config import config_file_dir, lang
+from faugus.language_config import config_file_dir
 from faugus.path_manager import PathManager
 
 __all__ = ["ConfigManager", "faugus_launcher_dir"]
@@ -15,7 +15,6 @@ class ConfigManager:
             'discrete-gpu': 'False',
             'start-boot': 'False',
             'start-maximized': 'False',
-            'language': lang,
             'show-hidden': 'False',
             'game-directories': '',
         }

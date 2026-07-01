@@ -153,7 +153,6 @@ class Main(Gtk.ApplicationWindow):
 
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
 
-        self.language = cfg.config.get('language', '')
         self.show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         self.game_directories = cfg.config.get('game-directories', '').strip()
 
@@ -1088,11 +1087,6 @@ class Main(Gtk.ApplicationWindow):
 
         if response_id == Gtk.ResponseType.OK:
             settings_dialog.update_config_file()
-
-            combobox_language = settings_dialog.combobox_language.get_active_text()
-            if self.language != settings_dialog.lang_codes.get(combobox_language, "en_US"):
-                subprocess.Popen([sys.executable, __file__])
-                self.destroy()
 
             settings_dialog.update_envar_file()
 
