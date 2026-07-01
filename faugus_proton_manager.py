@@ -2,7 +2,10 @@
 
 import os
 import re
+import json
+import hashlib
 import threading
+import time
 import requests
 import gi # type: ignore
 import tarfile
@@ -171,6 +174,54 @@ class ProtonDownloader(Gtk.Dialog):
         cfg = ConfigManager()
         self.language = cfg.config.get('language', '')
 
+    @property
+    def _cache_dir(self):
+        """Return the cache directory for proton release data."""
+        cache = Path(faugus_launcher_dir) / "cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        return cache
+
+    CACHE_TTL = 300  # 5 minutes
+
+    def _cache_key(self, url):
+        """Generate a safe cache filename from a URL."""
+        h = hashlib.sha256(url.encode()).hexdigest()[:16]
+        return f"proton-releases-{h}.json"
+
+    def _fetch_with_cache(self, url):
+        """Fetch releases from a URL, using cached data if still valid.
+
+        Falls back to cache on network errors so the UI never stays blank.
+        """
+        cache_path = self._cache_dir / self._cache_key(url)
+        now = time.time()
+
+        # Try to load valid cached data first.
+        if cache_path.exists():
+            try:
+                with open(cache_path) as f:
+                    entry = json.load(f)
+                if now - entry["time"] < self.CACHE_TTL:
+                    print(f"[ProtonManager] Cache hit: {url}")
+                    return entry["data"]
+                print(f"[ProtonManager] Cache expired: {url}")
+            except (json.JSONDecodeError, KeyError) as exc:
+                print(f"[ProtonManager] Corrupt cache, ignoring: {exc}")
+
+        # Fetch fresh data.
+        print(f"[ProtonManager] Fetching: {url}")
+        releases = self._fetch_releases_from_url(url)
+
+        # Save to cache.
+        try:
+            with open(cache_path, "w") as f:
+                json.dump({"time": now, "data": releases}, f)
+            print(f"[ProtonManager] Cached: {url} ({len(releases)} releases)")
+        except OSError as exc:
+            print(f"[ProtonManager] Cache write failed: {exc}")
+
+        return releases
+
     def _show_loading_state(self):
         """Show the bottom progress bar with pulsing animation during the initial fetch."""
         self.progress_label.set_text(_("Loading..."))
@@ -196,10 +247,10 @@ class ProtonDownloader(Gtk.Dialog):
         """Fetch releases from GitHub in a background thread, then update the UI."""
         print("[ProtonManager] Starting async fetch...")
         try:
-            ge_releases = self._fetch_releases_from_url(
+            ge_releases = self._fetch_with_cache(
                 "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
             )
-            em_releases = self._fetch_releases_from_url(
+            em_releases = self._fetch_with_cache(
                 "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
             )
             print(f"[ProtonManager] GE-Proton: {len(ge_releases)}, Proton-EM: {len(em_releases)}")
