@@ -13,7 +13,7 @@ into prefix or game binaries if using portable games).
 Another minor addition is improving support for NVIDIA GPU offload: instead of setting `DRI_PRIME=1` only, we also set several other
 environment variables (` __NV_PRIME_RENDER_OFFLOAD`, etc.) which improves game startup time when offloading.
 
-This also removes a bunch of (subjectively) niche and/or badly designed features and a lot of copypasta, reducing scope creep and
+This also removes a bunch of (subjectively) niche, half-baked and/or badly designed features, reducing scope creep and
 bringing the application back to its description (i.e. a simple and lightweight app):
 
 - Store launcher installers (Epic, Battle.net, Ubisoft Connect, EA App, Rockstar);
@@ -21,10 +21,13 @@ bringing the application back to its description (i.e. a simple and lightweight 
 - Proton-Cachyos hardcoding;
 - Lossless Scaling (proprietary paid application) / LSFG-VK integration;
 - Flatpak support (all `IS_FLATPAK` branches collapsed to native);
-- Run at startup / system tray icon;
+- Run at startup / system tray icon / close on game launch;
 - MangoHud / GameMode checkboxes;
 - Add App batch launcher (two-step `.bat` generation for secondary executables);
 - Minor nagware dialogs;
+- HDR / WOW64 experimental checkboxes;
+- Default prefix location / prefix tools (Winetricks, Winecfg, Run) / hidraw toggle;
+- Global `PROTON_ENABLE_WAYLAND` toggle;
 
 ### Known issues:
 - The 'stop' button won't close games/apps
