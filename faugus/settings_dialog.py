@@ -40,6 +40,24 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.parent = parent
         self.modified = False
 
+        css_provider = Gtk.CssProvider()
+        css = """
+        .entry {
+            border-color: Red;
+        }
+        .paypal {
+            color: white;
+            background: #001C64;
+        }
+        .kofi {
+            color: white;
+            background: #1AC0FF;
+        }
+        """
+        css_provider.load_from_data(css.encode('utf-8'))
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css_provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_USER)
+
         # Create checkbox for 'Start maximized' option
         self.checkbox_start_maximized = Gtk.CheckButton(label=_("Start maximized"))
         self.checkbox_start_maximized.set_active(False)
