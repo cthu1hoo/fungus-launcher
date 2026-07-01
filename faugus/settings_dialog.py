@@ -279,10 +279,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_discrete_gpu = Gtk.CheckButton(label=_("Use discrete GPU"))
         self.checkbox_discrete_gpu.set_active(False)
 
-        # Create checkbox for 'Close after launch' option
-        self.checkbox_close_after_launch = Gtk.CheckButton(label=_("Close when running a game/app"))
-        self.checkbox_close_after_launch.set_active(False)
-
         self.checkbox_mono_icon = Gtk.CheckButton(label=_("Monochrome icon"))
         self.checkbox_mono_icon.set_active(False)
         self.checkbox_mono_icon.set_sensitive(False)
@@ -526,7 +522,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_splash_disable, 0, 3, 1, 1)
         grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_close_after_launch, 0, 7, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 8, 1, 1)
         grid_miscellaneous.attach(self.checkbox_wayland_driver, 0, 9, 1, 1)
         grid_miscellaneous.attach(self.checkbox_enable_hdr, 0, 10, 1, 1)
@@ -719,7 +714,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_splash_disable = self.checkbox_splash_disable.get_active()
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
-        checkbox_close_after_launcher = self.checkbox_close_after_launch.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
         checkbox_wayland_driver = self.checkbox_wayland_driver.get_active()
         checkbox_enable_hdr = self.checkbox_enable_hdr.get_active()
@@ -730,7 +724,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         config = ConfigManager()
         config.save_with_values(
-            checkbox_close_after_launcher,
             entry_default_prefix,
             checkbox_disable_hidraw,
             checkbox_prevent_sleep,
@@ -1152,7 +1145,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def load_config(self):
         cfg = ConfigManager()
 
-        close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.default_prefix = cfg.config.get('default-prefix', '').strip('"')
         disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
         prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
@@ -1168,7 +1160,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.language = cfg.config.get('language', '')
         game_dirs_str = cfg.config.get('game-directories', '').strip()
 
-        self.checkbox_close_after_launch.set_active(close_on_launch)
         self.entry_default_prefix.set_text(self.default_prefix)
 
         self.checkbox_disable_hidraw.set_active(disable_hidraw)

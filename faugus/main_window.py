@@ -153,7 +153,6 @@ class Main(Gtk.ApplicationWindow):
         cfg = ConfigManager()
 
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
-        self.close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
 
         self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
@@ -849,12 +848,6 @@ class Main(Gtk.ApplicationWindow):
         """Launch the given game via faugus_run."""
         game_directory = os.path.dirname(game.path)
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
-
-        if self.close_on_launch:
-            self.process = subprocess.Popen(
-                [sys.executable, faugus_run, "--game", game.gameid],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd)
-            sys.exit()
 
         self.process = subprocess.Popen(
             [sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)

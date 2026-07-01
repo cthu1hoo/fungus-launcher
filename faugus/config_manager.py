@@ -12,7 +12,6 @@ prefixes_dir = str(Path.home() / 'Faugus')
 class ConfigManager:
     def __init__(self):
         self.default_config = {
-            'close-onlaunch': 'False',
             'default-prefix': prefixes_dir,
 
             'disable-hidraw': 'False',
