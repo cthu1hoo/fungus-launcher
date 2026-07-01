@@ -21,7 +21,6 @@ from faugus.constants import (
     config_file_dir,
     desktop_dir,
     faugus_launcher_dir,
-    faugus_notification,
     faugus_png,
     faugus_run,
     icons_dir,
@@ -284,27 +283,6 @@ class Main(Gtk.ApplicationWindow):
         x, y = event.x, event.y
         return self.flowbox.get_child_at_pos(x, y)
 
-    def on_game_selected(self, widget, game_name):
-        # Find the game in the FlowBox by name and select it
-        self.flowbox.unselect_all()
-        child = None
-        title = ""
-        for child in self.flowbox.get_children():
-            hbox = child.get_children()[0]  # Assuming HBox structure
-            game_label = hbox.get_children()[1]  # The label should be the second item in HBox
-            title = game_label.get_text()
-            if game_label.get_text() == game_name:
-                # Select this item in FlowBox
-                self.flowbox.select_child(child)
-                break
-
-        # Call the function to run the selected game
-        processes = load_processes_from_file(running_games)
-        if title not in processes:
-            self.on_button_play_clicked(widget)
-        else:
-            self.running_dialog(title)
-
     def select_game_by_title(self, title):
         # Selects an item from the FlowBox based on the title
         child = None
@@ -538,7 +516,7 @@ class Main(Gtk.ApplicationWindow):
         if title not in processes:
             self.on_button_play_clicked(selected_child)
         else:
-            self.running_dialog(title)
+            show_warning_dialog(self, _("%s is already running.") % title)
 
     # ── Playtime Formatting ──────────────────────────────────────────────
 
@@ -1258,7 +1236,7 @@ class Main(Gtk.ApplicationWindow):
             if title not in processes:
                 self.on_button_play_clicked(selected_child)
             else:
-                self.running_dialog(title)
+                show_warning_dialog(self, _("%s is already running.") % title)
         elif event.keyval == Gdk.KEY_Delete:
             self.on_button_delete_clicked(selected_child)
 
@@ -1279,49 +1257,7 @@ class Main(Gtk.ApplicationWindow):
 
         return False
 
-    # ── Dialogs (Running, Warning, Logs) ─────────────────────────────────
-
-    def running_dialog(self, title):
-        dialog = Gtk.Dialog(title="Faugus Launcher", parent=self, modal=True)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label = Gtk.Label()
-        label.set_label(_("%s is already running.") % title)
-        label.set_halign(Gtk.Align.CENTER)
-
-        button_yes = Gtk.Button(label=_("Ok"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.YES))
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
+    # ── Dialogs (Warning, Logs) ──────────────────────────────────────────
 
     def show_warning_dialog(self, parent, text1, text2=None):
         return show_warning_dialog(parent, text1, secondary=text2)
