@@ -6,35 +6,41 @@ import subprocess
 import sys
 import threading
 
+import gi
+gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GLib # type: ignore
 
 from faugus.constants import (
     VERSION,
     envar_dir,
     faugus_launcher_dir,
-    faugus_notification,
     faugus_png,
     faugus_proton_manager,
     faugus_run,
-    logs_dir,
     setup_i18n,
     umu_run
 )
 from faugus.language_config import LOCALE_DIR
 from faugus.config_manager import ConfigManager
+from faugus.dialogs import show_warning_dialog
+from faugus.utils import EntryTooltipMixin, pick_folder
+from faugus.umu_manager import (
+    check_and_install_if_needed,
+    get_installed_umu_version,
+    get_latest_umu_version,
+)
 
 
 
 _ = setup_i18n()
 
-class SettingsDialog(Gtk.Dialog):
+class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def __init__(self, parent):
         # Initialize the Settings dialog
-        super().__init__(title=_("Settings"), transient_for=parent, modal=True)
+        super().__init__(title=_("Settings"), transient_for=parent, modal=True)  # type: ignore[misc]
         self.set_resizable(False)
         self.set_icon_from_file(faugus_png)
         self.parent = parent
-        self.logging_warning = False
         self.modified = False
 
         css_provider = Gtk.CssProvider()
@@ -163,12 +169,6 @@ class SettingsDialog(Gtk.Dialog):
         self.checkbox_start_maximized = Gtk.CheckButton(label=_("Start maximized"))
         self.checkbox_start_maximized.set_active(False)
 
-        self.checkbox_show_labels = Gtk.CheckButton(label=_("Show labels"))
-        self.checkbox_show_labels.set_active(False)
-
-        self.checkbox_smaller_banners = Gtk.CheckButton(label=_("Smaller banners"))
-        self.checkbox_smaller_banners.set_active(False)
-
         # Widgets for prefix
         self.label_default_prefix = Gtk.Label(label=_("Default Prefixes Location"))
         self.label_default_prefix.set_halign(Gtk.Align.START)
@@ -243,6 +243,32 @@ class SettingsDialog(Gtk.Dialog):
         self.button_proton_manager = Gtk.Button(label=_("Proton Manager"))
         self.button_proton_manager.connect("clicked", self.on_button_proton_manager_clicked)
 
+        # ── UMU-Launcher section ────────────────────────────────────────────
+        self.label_umu = Gtk.Label(label=_("UMU-Launcher"))
+        self.label_umu.set_halign(Gtk.Align.START)
+
+        self.label_umu_installed = Gtk.Label(label=_("Not installed"))
+        self.label_umu_installed.set_halign(Gtk.Align.START)
+        self.label_umu_installed.set_margin_start(10)
+
+        self.label_umu_latest = Gtk.Label(label="—")
+        self.label_umu_latest.set_halign(Gtk.Align.START)
+        self.label_umu_latest.set_margin_start(10)
+
+        self.button_umu_check = Gtk.Button(label=_("Check for Updates"))
+        self.button_umu_check.connect("clicked", self.on_button_umu_check_clicked)
+        self.button_umu_check.set_size_request(140, -1)
+
+        self.button_umu_download = Gtk.Button(label=_("Download UMU"))
+        self.button_umu_download.connect("clicked", self.on_button_umu_download_clicked)
+        self.button_umu_download.set_size_request(140, -1)
+        self.button_umu_download.set_sensitive(False)
+        self.button_umu_download.hide()
+
+        self.progress_umu = Gtk.ProgressBar()
+        self.progress_umu.set_visible(False)
+        self.progress_umu.set_hexpand(True)
+
         self.label_miscellaneous = Gtk.Label(label=_("Miscellaneous"))
         self.label_miscellaneous.set_halign(Gtk.Align.START)
         self.label_miscellaneous.set_margin_start(10)
@@ -253,10 +279,6 @@ class SettingsDialog(Gtk.Dialog):
         self.checkbox_discrete_gpu = Gtk.CheckButton(label=_("Use discrete GPU"))
         self.checkbox_discrete_gpu.set_active(False)
 
-        # Create checkbox for 'Close after launch' option
-        self.checkbox_close_after_launch = Gtk.CheckButton(label=_("Close when running a game/app"))
-        self.checkbox_close_after_launch.set_active(False)
-
         self.checkbox_mono_icon = Gtk.CheckButton(label=_("Monochrome icon"))
         self.checkbox_mono_icon.set_active(False)
         self.checkbox_mono_icon.set_sensitive(False)
@@ -264,10 +286,6 @@ class SettingsDialog(Gtk.Dialog):
         # Create checkbox for 'Splash screen' option
         self.checkbox_splash_disable = Gtk.CheckButton(label=_("Disable splash window"))
         self.checkbox_splash_disable.set_active(False)
-
-        # Create checkbox for 'Enable logging' option
-        self.checkbox_enable_logging = Gtk.CheckButton(label=_("Enable logging"))
-        self.checkbox_enable_logging.set_active(False)
 
         self.checkbox_show_hidden = Gtk.CheckButton(label=_("Show hidden games"))
         self.checkbox_show_hidden.set_active(False)
@@ -332,10 +350,6 @@ class SettingsDialog(Gtk.Dialog):
         # Button Restore
         button_restore = Gtk.Button(label=_("Restore"))
         button_restore.connect("clicked", self.on_button_restore_clicked)
-
-        self.button_clearlogs = Gtk.Button()
-        self.update_button_label()
-        self.button_clearlogs.connect("clicked", self.on_clear_logs_clicked)
 
         self.label_envar = Gtk.Label(label=_("Global Environment Variables"))
         self.label_envar.set_halign(Gtk.Align.START)
@@ -418,6 +432,14 @@ class SettingsDialog(Gtk.Dialog):
         grid_runner.set_margin_top(10)
         grid_runner.set_margin_bottom(10)
 
+        grid_umu = Gtk.Grid()
+        grid_umu.set_row_spacing(6)
+        grid_umu.set_column_spacing(10)
+        grid_umu.set_margin_start(10)
+        grid_umu.set_margin_end(10)
+        grid_umu.set_margin_top(10)
+        grid_umu.set_margin_bottom(10)
+
         grid_tools = Gtk.Grid()
         grid_tools.set_row_spacing(10)
         grid_tools.set_column_spacing(10)
@@ -425,14 +447,6 @@ class SettingsDialog(Gtk.Dialog):
         grid_tools.set_margin_end(10)
         grid_tools.set_margin_top(10)
         grid_tools.set_margin_bottom(10)
-
-        grid_logs = Gtk.Grid()
-        grid_logs.set_row_spacing(10)
-        grid_logs.set_column_spacing(10)
-        grid_logs.set_margin_start(10)
-        grid_logs.set_margin_end(10)
-        grid_logs.set_margin_top(10)
-        grid_logs.set_margin_bottom(10)
 
         grid_miscellaneous = Gtk.Grid()
         grid_miscellaneous.set_row_spacing(10)
@@ -449,14 +463,6 @@ class SettingsDialog(Gtk.Dialog):
         grid_envar.set_margin_end(10)
         #grid_envar.set_margin_top(10)
         grid_envar.set_margin_bottom(10)
-
-        grid_interface_mode = Gtk.Grid()
-        grid_interface_mode.set_row_spacing(10)
-        grid_interface_mode.set_column_spacing(10)
-        grid_interface_mode.set_margin_start(10)
-        grid_interface_mode.set_margin_end(10)
-        grid_interface_mode.set_margin_top(10)
-        grid_interface_mode.set_margin_bottom(10)
 
         grid_support = Gtk.Grid()
         grid_support.set_column_homogeneous(True)
@@ -497,6 +503,14 @@ class SettingsDialog(Gtk.Dialog):
         self.combobox_runner.set_hexpand(True)
         self.button_proton_manager.set_hexpand(True)
 
+        # UMU section
+        grid_umu.attach(self.label_umu, 0, 0, 1, 1)
+        grid_umu.attach(self.label_umu_installed, 0, 1, 1, 1)
+        grid_umu.attach(self.label_umu_latest, 0, 2, 1, 1)
+        grid_umu.attach(self.button_umu_check, 0, 3, 1, 1)
+        grid_umu.attach(self.button_umu_download, 1, 3, 1, 1)
+        grid_umu.attach(self.progress_umu, 0, 4, 2, 1)
+
         box_buttons.pack_start(self.button_winetricks_default, True, True, 0)
         box_buttons.pack_start(self.button_winecfg_default, True, True, 0)
         box_buttons.pack_start(self.button_run_default, True, True, 0)
@@ -505,14 +519,9 @@ class SettingsDialog(Gtk.Dialog):
         grid_tools.attach(self.checkbox_disable_hidraw, 0, 3, 1, 1)
         grid_tools.attach(box_buttons, 2, 0, 1, 4)
 
-        grid_logs.attach(self.checkbox_enable_logging, 0, 0, 1, 1)
-        grid_logs.attach(self.button_clearlogs, 0, 1, 1, 1)
-        self.button_clearlogs.set_hexpand(True)
-
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_splash_disable, 0, 3, 1, 1)
         grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
-        grid_miscellaneous.attach(self.checkbox_close_after_launch, 0, 7, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 8, 1, 1)
         grid_miscellaneous.attach(self.checkbox_wayland_driver, 0, 9, 1, 1)
         grid_miscellaneous.attach(self.checkbox_enable_hdr, 0, 10, 1, 1)
@@ -528,13 +537,13 @@ class SettingsDialog(Gtk.Dialog):
         box_left.pack_start(grid_prefix, False, False, 0)
         box_left.pack_start(self.grid_game_dirs, False, False, 0)
         box_left.pack_start(grid_runner, False, False, 0)
+        box_left.pack_start(grid_umu, False, False, 0)
         box_left.pack_start(self.label_default_prefix_tools, False, False, 0)
         box_left.pack_start(grid_tools, False, False, 0)
         box_left.pack_end(grid_language, False, False, 0)
 
         box_mid.pack_start(self.label_miscellaneous, False, False, 0)
         box_mid.pack_start(grid_miscellaneous, False, False, 0)
-        box_mid.pack_start(grid_logs, False, False, 0)
 
         box_right.pack_start(grid_envar, False, False, 0)
         box_right.pack_end(grid_backup, False, False, 0)
@@ -615,20 +624,6 @@ class SettingsDialog(Gtk.Dialog):
             total /= 1024.0
         return f"{total:.1f} TB"
 
-    def update_button_label(self):
-        if os.path.exists(logs_dir):
-            size = self.get_dir_size(logs_dir)
-            self.button_clearlogs.set_label(_("Clear Logs (%s)") % size)
-            self.button_clearlogs.set_sensitive(True)
-        else:
-            self.button_clearlogs.set_label(_("Clear Logs"))
-            self.button_clearlogs.set_sensitive(False)
-
-    def on_clear_logs_clicked(self, button):
-        if os.path.exists(logs_dir):
-            shutil.rmtree(logs_dir)
-        self.update_button_label()
-
     def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         result = widget.get_path_at_pos(x, y)
         if result is not None:
@@ -695,14 +690,6 @@ class SettingsDialog(Gtk.Dialog):
 
         self.combobox_language.set_active(0)
 
-    def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        current_text = widget.get_text()
-        if current_text.strip():
-            tooltip.set_text(current_text)
-        else:
-            tooltip.set_text(widget.get_tooltip_text())
-        return True
-
     def on_checkbox_wayland_driver_toggled(self, widget):
         if not widget.get_active():
             self.checkbox_enable_hdr.set_active(False)
@@ -727,23 +714,16 @@ class SettingsDialog(Gtk.Dialog):
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_splash_disable = self.checkbox_splash_disable.get_active()
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
-        checkbox_close_after_launcher = self.checkbox_close_after_launch.get_active()
-        checkbox_enable_logging = self.checkbox_enable_logging.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
         checkbox_wayland_driver = self.checkbox_wayland_driver.get_active()
         checkbox_enable_hdr = self.checkbox_enable_hdr.get_active()
         checkbox_enable_wow64 = self.checkbox_enable_wow64.get_active()
-        combobox_interface = self.combobox_interface.get_active_text()
         checkbox_start_maximized = self.checkbox_start_maximized.get_active()
-        checkbox_show_labels = self.checkbox_show_labels.get_active()
-        checkbox_smaller_banners = self.checkbox_smaller_banners.get_active()
 
         language = self.lang_codes.get(combobox_language, "en_US")
-        logging_warning = self.logging_warning
 
         config = ConfigManager()
         config.save_with_values(
-            checkbox_close_after_launcher,
             entry_default_prefix,
             checkbox_disable_hidraw,
             checkbox_prevent_sleep,
@@ -751,16 +731,11 @@ class SettingsDialog(Gtk.Dialog):
             checkbox_discrete_gpu_state,
             checkbox_splash_disable,
             checkbox_mono_icon,
-            combobox_interface,
             checkbox_start_maximized,
-            checkbox_show_labels,
-            checkbox_smaller_banners,
-            checkbox_enable_logging,
             checkbox_wayland_driver,
             checkbox_enable_hdr,
             checkbox_enable_wow64,
             language,
-            logging_warning,
             checkbox_show_hidden
         )
 
@@ -812,6 +787,83 @@ class SettingsDialog(Gtk.Dialog):
 
         command_thread = threading.Thread(target=run_command)
         command_thread.start()
+
+    # ── UMU-Launcher handlers ───────────────────────────────────────────
+
+    def on_button_umu_check_clicked(self, widget):
+        """Check for the latest UMU-Launcher version."""
+        widget.set_sensitive(False)
+        self.label_umu_latest.set_text(_("Checking…"))
+
+        def check_thread():
+            latest = get_latest_umu_version()
+            GLib.idle_add(self._on_umu_version_checked, latest, widget)
+
+        threading.Thread(target=check_thread, daemon=True).start()
+
+    def _on_umu_version_checked(self, latest, widget):
+        """Callback after version check completes."""
+        widget.set_sensitive(True)
+
+        if latest is None:
+            self.label_umu_latest.set_text(_("Could not check"))
+            return
+
+        installed = get_installed_umu_version()
+        self.label_umu_latest.set_text(latest)
+
+        if installed and latest != installed:
+            self.button_umu_download.set_label(_("Update UMU"))
+            self.button_umu_download.set_sensitive(True)
+            self.button_umu_download.show()
+        elif not installed:
+            self.button_umu_download.set_label(_("Download UMU"))
+            self.button_umu_download.set_sensitive(True)
+            self.button_umu_download.show()
+        else:
+            self.button_umu_download.hide()
+
+    def on_button_umu_download_clicked(self, widget):
+        """Download UMU-Launcher in a background thread."""
+        widget.set_sensitive(False)
+        self.progress_umu.set_visible(True)
+        self.progress_umu.set_fraction(0.0)
+        self.progress_umu.set_text(_("0%"))
+
+        def download_thread():
+            def progress_cb(percent):
+                GLib.idle_add(self.progress_umu.set_fraction, percent / 100.0)
+                GLib.idle_add(self.progress_umu.set_text, _("{}%").format(percent))
+
+            success = check_and_install_if_needed(progress_callback=progress_cb)
+            GLib.idle_add(self.progress_umu.set_visible, False)
+            GLib.idle_add(self._on_umu_download_done, success)
+
+        threading.Thread(target=download_thread, daemon=True).start()
+
+    def _on_umu_download_done(self, success):
+        """Callback after UMU download completes."""
+        self.button_umu_check.set_sensitive(True)
+        self.button_umu_download.set_sensitive(False)
+
+        if success:
+            installed = get_installed_umu_version()
+            self.label_umu_installed.set_text(installed)
+            self.button_umu_download.hide()
+        else:
+            error_dialog = Gtk.MessageDialog(
+                parent=self.parent,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text=_("Download failed"),
+            )
+            error_dialog.format_secondary_text(
+                _("Could not download UMU-Launcher. "
+                  "Please check your internet connection and try again.")
+            )
+            error_dialog.run()
+            error_dialog.destroy()
 
     def track_modifications(self, container):
         for child in container.get_children():
@@ -1076,123 +1128,23 @@ class SettingsDialog(Gtk.Dialog):
         filechooser.destroy()
 
     def show_warning_dialog(self, parent, title):
-        dialog = Gtk.Dialog(title="Faugus Launcher", transient_for=parent, modal=True)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label = Gtk.Label()
-        label.set_label(title)
-        label.set_halign(Gtk.Align.CENTER)
-
-        button_yes = Gtk.Button(label=_("Ok"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog.destroy())
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
+        return show_warning_dialog(parent, title)
 
     def show_warning_dialog2(self, parent, title):
-        dialog = Gtk.Dialog(title="Faugus Launcher", transient_for=parent, modal=True)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label = Gtk.Label()
-        label.set_label(title)
-        label.set_halign(Gtk.Align.CENTER)
-
-        button_no = Gtk.Button(label=_("No"))
-        button_no.set_size_request(150, -1)
-        button_no.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.CANCEL))
-
-        button_yes = Gtk.Button(label=_("Yes"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.OK))
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label, True, True, 0)
-        box_bottom.pack_start(button_no, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        response = dialog.run()
-        dialog.destroy()
-
-        return response == Gtk.ResponseType.OK
+        return show_warning_dialog(parent, title, confirm=True)
 
     def on_button_search_prefix_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
+        folder = pick_folder(
             title=_("Select a prefix location"),
             transient_for=self,
-            action=Gtk.FileChooserAction.SELECT_FOLDER,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
+            current_folder=self.default_prefix,
         )
-
-        if os.path.isdir(self.default_prefix):
-            filechooser.set_current_folder(self.default_prefix)
-        else:
-            filechooser.set_current_folder(os.path.expanduser("~"))
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            folder = filechooser.get_filename()
-            if folder:
-                self.entry_default_prefix.set_text(folder)
-
-        filechooser.destroy()
+        if folder:
+            self.entry_default_prefix.set_text(folder)
 
     def load_config(self):
         cfg = ConfigManager()
 
-        close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.default_prefix = cfg.config.get('default-prefix', '').strip('"')
         disable_hidraw = cfg.config.get('disable-hidraw', 'False') == 'True'
         prevent_sleep = cfg.config.get('prevent-sleep', 'False') == 'True'
@@ -1201,18 +1153,13 @@ class SettingsDialog(Gtk.Dialog):
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        show_labels = cfg.config.get('show-labels', 'False') == 'True'
-        smaller_banners = cfg.config.get('smaller-banners', 'False') == 'True'
-        enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
         show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
         enable_hdr = cfg.config.get('enable-hdr', 'False') == 'True'
         enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
         self.language = cfg.config.get('language', '')
-        self.logging_warning = cfg.config.get('logging-warning', 'False') == 'True'
         game_dirs_str = cfg.config.get('game-directories', '').strip()
 
-        self.checkbox_close_after_launch.set_active(close_on_launch)
         self.entry_default_prefix.set_text(self.default_prefix)
 
         self.checkbox_disable_hidraw.set_active(disable_hidraw)
@@ -1230,9 +1177,6 @@ class SettingsDialog(Gtk.Dialog):
         self.checkbox_splash_disable.set_active(splash_disable)
         self.checkbox_mono_icon.set_active(self.mono_icon)
         self.checkbox_start_maximized.set_active(start_maximized)
-        self.checkbox_show_labels.set_active(show_labels)
-        self.checkbox_smaller_banners.set_active(smaller_banners)
-        self.checkbox_enable_logging.set_active(enable_logging)
         self.checkbox_show_hidden.set_active(show_hidden)
         self.checkbox_wayland_driver.set_active(wayland_driver)
         self.checkbox_enable_hdr.set_active(enable_hdr)
@@ -1261,6 +1205,13 @@ class SettingsDialog(Gtk.Dialog):
                 self.liststore_game_dirs.append([path])
 
         self.load_liststore_from_file(envar_dir)
+
+        # Load UMU-Launcher version info
+        installed = get_installed_umu_version()
+        if installed:
+            self.label_umu_installed.set_text(installed)
+        else:
+            self.label_umu_installed.set_text(_("Not installed"))
 
     def load_liststore_from_file(self, filename=envar_dir):
         self.liststore.clear()

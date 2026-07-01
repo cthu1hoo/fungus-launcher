@@ -3,14 +3,16 @@
 
 import json
 import os
-import re
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 
 import psutil
 
+import gi
+gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from faugus.config_manager import ConfigManager
@@ -19,26 +21,25 @@ from faugus.constants import (
     backup_dir,
     faugus_backup,
     games_json,
-    banners_dir,
     config_file_dir,
     desktop_dir,
     faugus_launcher_dir,
-    faugus_notification,
     faugus_png,
     faugus_run,
     icons_dir,
     latest_games,
-    logs_dir,
     running_games,
     setup_i18n,
     VERSION,
 )
-from faugus.dialogs import ConfirmationDialog
+from faugus.dialogs import ConfirmationDialog, show_warning_dialog
 from faugus.game_model import (
     Game,
     backup_games_file,
+    load_games_json,
     remove_game_from_latest_games_file,
     save_games_json,
+    update_game_field,
     update_latest_games_file,
 )
 from faugus.process_manager import (
@@ -47,6 +48,10 @@ from faugus.process_manager import (
 )
 from faugus.settings_dialog import SettingsDialog
 from faugus.utils import format_title
+from faugus.umu_manager import (
+    check_and_install_if_needed,
+    is_umu_installed,
+)
 
 _ = setup_i18n()
 
@@ -129,10 +134,6 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_prefix.connect("activate", self.on_context_menu_prefix)
         self.context_menu.append(self.menu_item_prefix)
 
-        self.menu_show_logs = Gtk.MenuItem(label=_("Show logs"))
-        self.menu_show_logs.connect("activate", self.on_context_show_logs)
-        self.context_menu.append(self.menu_show_logs)
-
         self.context_menu.show_all()
 
         self.small_interface()
@@ -152,11 +153,8 @@ class Main(Gtk.ApplicationWindow):
         cfg = ConfigManager()
 
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
-        self.close_on_launch = cfg.config.get('close-onlaunch', 'False') == 'True'
         self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        self.show_labels = cfg.config.get('show-labels', 'False') == 'True'
-        self.smaller_banners = cfg.config.get('smaller-banners', 'False') == 'True'
-        self.enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
+
         self.wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
         self.enable_hdr = cfg.config.get('enable-hdr', 'False') == 'True'
         self.enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
@@ -293,27 +291,6 @@ class Main(Gtk.ApplicationWindow):
         x, y = event.x, event.y
         return self.flowbox.get_child_at_pos(x, y)
 
-    def on_game_selected(self, widget, game_name):
-        # Find the game in the FlowBox by name and select it
-        self.flowbox.unselect_all()
-        child = None
-        title = ""
-        for child in self.flowbox.get_children():
-            hbox = child.get_children()[0]  # Assuming HBox structure
-            game_label = hbox.get_children()[1]  # The label should be the second item in HBox
-            title = game_label.get_text()
-            if game_label.get_text() == game_name:
-                # Select this item in FlowBox
-                self.flowbox.select_child(child)
-                break
-
-        # Call the function to run the selected game
-        processes = load_processes_from_file(running_games)
-        if title not in processes:
-            self.on_button_play_clicked(widget)
-        else:
-            self.running_dialog(title)
-
     def select_game_by_title(self, title):
         # Selects an item from the FlowBox based on the title
         child = None
@@ -356,12 +333,10 @@ class Main(Gtk.ApplicationWindow):
 
                 self.menu_item_title.get_child().set_text(title)
 
-                with open(games_json) as f:
-                    data = json.load(f)
-
-                for item in data:
-                    if isinstance(item, dict) and item.get("gameid") == game.gameid:
-                        game.playtime = item.get("playtime", 0)
+                games_data = load_games_json(games_json)
+                for game_data in games_data:
+                    if game_data.gameid == game.gameid:
+                        game.playtime = game_data.playtime
                         formatted = self.format_playtime(game.playtime)
                         if not formatted:
                             self.menu_item_playtime.hide()
@@ -369,27 +344,6 @@ class Main(Gtk.ApplicationWindow):
                             self.menu_item_playtime.show()
                             self.menu_item_playtime.get_child().set_text(formatted)
                         break
-
-                if game.protonfix:
-                    match = re.search(r"umu-(\d+)", game.protonfix)
-                    if match:
-                        log_id = match.group(1)
-                    else:
-                        log_id = "0"
-                    self.log_file_path = f"{logs_dir}/{game.gameid}/steam-{log_id}.log"
-                else:
-                    self.log_file_path = f"{logs_dir}/{game.gameid}/steam-0.log"
-                self.umu_log_file_path = f"{logs_dir}/{game.gameid}/umu.log"
-
-                if self.enable_logging:
-                    self.menu_show_logs.set_visible(True)
-                    if os.path.exists(self.log_file_path):
-                        self.menu_show_logs.set_sensitive(True)
-                        self.current_title = title
-                    else:
-                        self.menu_show_logs.set_sensitive(False)
-                else:
-                    self.menu_show_logs.set_visible(False)
 
                 if game.hidden:
                     self.menu_item_hide.get_child().set_text(_("Remove from hidden"))
@@ -568,7 +522,7 @@ class Main(Gtk.ApplicationWindow):
         if title not in processes:
             self.on_button_play_clicked(selected_child)
         else:
-            self.running_dialog(title)
+            show_warning_dialog(self, _("%s is already running.") % title)
 
     # ── Playtime Formatting ──────────────────────────────────────────────
 
@@ -627,21 +581,8 @@ class Main(Gtk.ApplicationWindow):
         if not game:
             return
 
-        try:
-            with open(games_json, encoding="utf-8") as f:
-                data = json.load(f)
-
-            for item in data:
-                if item.get("gameid") == game.gameid:
-                    item["hidden"] = not item.get("hidden", False)
-                    game.hidden = item["hidden"]
-                    break
-
-            with open(games_json, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4, ensure_ascii=False)
-
-        except Exception:
-            return
+        game.hidden = not game.hidden
+        update_game_field(games_json, game.gameid, "hidden", game.hidden)
 
         self.update_list()
         self.select_first_child()
@@ -655,28 +596,13 @@ class Main(Gtk.ApplicationWindow):
         if not game:
             return
 
-        selected_gameid = game.gameid
-
-        try:
-            with open(games_json, encoding="utf-8") as f:
-                data = json.load(f)
-
-            for item in data:
-                if item.get("gameid") == game.gameid:
-                    item["favorite"] = not item.get("favorite", False)
-                    game.favorite = item["favorite"]
-                    break
-
-            with open(games_json, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=4, ensure_ascii=False)
-
-        except Exception:
-            return
+        game.favorite = not game.favorite
+        update_game_field(games_json, game.gameid, "favorite", game.favorite)
 
         self.update_list()
 
         for child in self.flowbox.get_children():
-            if hasattr(child, "game") and child.game.gameid == selected_gameid:
+            if hasattr(child, "game") and child.game.gameid == game.gameid:
                 self.flowbox.select_child(child)
                 self.flowbox.set_focus_child(child)
                 break
@@ -690,10 +616,6 @@ class Main(Gtk.ApplicationWindow):
         if not self.current_prefix:
             return
         subprocess.run(["xdg-open", self.current_prefix], check=True)
-
-    def on_context_show_logs(self, menu_item):
-        selected_item = self.flowbox.get_selected_children()[0]
-        self.on_show_logs_clicked(selected_item)
 
     # ── Button Handlers (Add / Edit / Delete / Play / Kill / Settings) ───
 
@@ -811,7 +733,6 @@ class Main(Gtk.ApplicationWindow):
 
                 # Remove the shortcut
                 self.remove_shortcut(game, "both")
-                self.remove_banner_icon(game)
 
                 self._deleted_gameid = game.gameid
                 save_games_json(games_json, self.games, deleted_gameid=self._deleted_gameid)
@@ -824,6 +745,127 @@ class Main(Gtk.ApplicationWindow):
 
             confirmation_dialog.destroy()
 
+    # ── UMU-Launcher Install ──────────────────────────────────────────────
+
+    def _show_umu_missing_dialog(self, game):
+        """Show a dialog asking the user to install UMU-Launcher."""
+        dialog = Gtk.MessageDialog(
+            parent=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text=_("UMU-Launcher is not installed"),
+        )
+        dialog.format_secondary_text(
+            _("UMU-Launcher is required to launch games. "
+              "Would you like to download it now?")
+        )
+        dialog.add_button(_("Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(_("Download"), Gtk.ResponseType.YES)
+        dialog.set_default_response(Gtk.ResponseType.YES)
+
+        response = dialog.run()
+        dialog.destroy()
+
+        if response == Gtk.ResponseType.YES:
+            self._download_and_install_umu(game)
+
+    def _download_and_install_umu(self, game):
+        """Download UMU-Launcher in a background thread with a progress dialog."""
+        progress_window = Gtk.Window()
+        progress_window.set_transient_for(self)
+        progress_window.set_decorated(False)
+        progress_window.set_modal(True)
+        progress_window.set_resizable(False)
+        progress_window.set_default_size(320, -1)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_start(20)
+        box.set_margin_end(20)
+        box.set_margin_top(20)
+        box.set_margin_bottom(20)
+
+        label = Gtk.Label(label=_("Downloading UMU-Launcher..."))
+        label.set_halign(Gtk.Align.CENTER)
+
+        self._umu_progress = Gtk.ProgressBar()
+        self._umu_progress.set_fraction(0.0)
+        self._umu_progress.set_text(_("0%"))
+        self._umu_progress.set_show_text(True)
+
+        cancel_button = Gtk.Button(label=_("Cancel"))
+        cancel_button.set_halign(Gtk.Align.CENTER)
+
+        box.pack_start(label, False, False, 0)
+        box.pack_start(self._umu_progress, False, False, 0)
+        box.pack_start(cancel_button, False, False, 0)
+        progress_window.add(box)
+        progress_window.show_all()
+
+        cancelled = [False]
+
+        def on_cancel(_btn):
+            cancelled[0] = True
+            GLib.idle_add(progress_window.destroy)
+
+        cancel_button.connect("clicked", on_cancel)
+
+        def on_download_progress(percent):
+            if cancelled[0]:
+                return
+            GLib.idle_add(self._umu_progress.set_fraction, percent / 100.0)
+            GLib.idle_add(self._umu_progress.set_text, _("{}%").format(percent))
+
+        def download_thread():
+            success = check_and_install_if_needed(progress_callback=on_download_progress)
+            GLib.idle_add(progress_window.destroy)
+            GLib.idle_add(self._on_umu_download_done, success, game)
+
+        thread = threading.Thread(target=download_thread, daemon=True)
+        thread.start()
+
+    def _on_umu_download_done(self, success, game):
+        """Callback when UMU download completes."""
+        if success:
+            # Continue with game launch
+            self._launch_game(game)
+        else:
+            error_dialog = Gtk.MessageDialog(
+                parent=self,
+                flags=Gtk.DialogFlags.MODAL,
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.OK,
+                text=_("Download failed"),
+            )
+            error_dialog.format_secondary_text(
+                _("Could not download UMU-Launcher. "
+                  "Please check your internet connection and try again.")
+            )
+            error_dialog.run()
+            error_dialog.destroy()
+
+    def _launch_game(self, game):
+        """Launch the given game via faugus_run."""
+        game_directory = os.path.dirname(game.path)
+        cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
+
+        self.process = subprocess.Popen(
+            [sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
+
+        self.menu_item_play.set_sensitive(False)
+        self.button_play.set_sensitive(False)
+        self.button_play.set_image(
+            Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
+
+        GLib.child_watch_add(self.process.pid, self.on_process_exit)
+
+        def check_pid_periodically():
+            if self.find_pid(game):
+                return False
+            return True
+
+        GLib.timeout_add(1000, check_pid_periodically)
+
     def on_button_play_clicked(self, widget):
         selected_children = self.flowbox.get_selected_children()
         if not selected_children:
@@ -832,8 +874,6 @@ class Main(Gtk.ApplicationWindow):
         selected_child = selected_children[0]
         game = selected_child.game
         title = game.title
-        game_directory = os.path.dirname(game.path)
-        cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
         # Validate that game-directories is configured before allowing launch
         if not self.game_directories:
@@ -921,30 +961,14 @@ class Main(Gtk.ApplicationWindow):
                     pass
             return
 
+        # Check for UMU-Launcher before launching
+        if not is_umu_installed():
+            self._show_umu_missing_dialog(game)
+            return
+
         if game:
             update_latest_games_file(latest_games, title)
-
-            if self.close_on_launch:
-                self.process = subprocess.Popen(
-                    [sys.executable, faugus_run, "--game", game.gameid],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd)
-                sys.exit()
-
-            self.process = subprocess.Popen([sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
-
-            self.menu_item_play.set_sensitive(False)
-            self.button_play.set_sensitive(False)
-            self.button_play.set_image(
-                Gtk.Image.new_from_icon_name("faugus-stop-symbolic", Gtk.IconSize.BUTTON))
-
-            GLib.child_watch_add(self.process.pid, self.on_process_exit)
-
-            def check_pid_periodically():
-                if self.find_pid(game):
-                    return False
-                return True
-
-            GLib.timeout_add(1000, check_pid_periodically)
+            self._launch_game(game)
 
     def on_button_kill_clicked(self, widget):
         subprocess.run(r"""
@@ -969,14 +993,11 @@ class Main(Gtk.ApplicationWindow):
                 title = add_game_dialog.combobox_launcher.get_active_text()
 
             if os.path.exists(games_json):
-                with open(games_json, encoding="utf-8") as f:
-                    games = json.load(f)
-
-                if any(game.get("title") == title for game in games):
+                existing = load_games_json(games_json)
+                if any(g.title == title for g in existing):
                     self.show_warning_dialog(
                         add_game_dialog,
                         _("%s already exists.") % title,
-                        ""
                     )
                     return True
 
@@ -1006,36 +1027,8 @@ class Main(Gtk.ApplicationWindow):
             icon_temp = os.path.expanduser(add_game_dialog.icon_temp)
             icon_final = f'{add_game_dialog.icons_path}/{title_formatted}.ico'
 
-            game_info = {
-                "gameid": title_formatted,
-                "title": title,
-                "path": path,
-                "prefix": prefix,
-                "launch_arguments": launch_arguments,
-                "game_arguments": game_arguments,
-                "disable_hidraw": disable_hidraw,
-                "protonfix": protonfix,
-                "runner": runner,
-                "playtime": playtime,
-                "hidden": hidden,
-                "favorite": favorite,
-            }
-
-            games = []
-            if os.path.exists("games.json"):
-                try:
-                    with open("games.json", encoding="utf-8") as file:
-                        games = json.load(file)
-                except json.JSONDecodeError as e:
-                    print(f"Error reading the JSON file: {e}")
-
-            games.append(game_info)
-
             self.backup_games()
-
-            with open("games.json", "w", encoding="utf-8") as file:
-                json.dump(games, file, ensure_ascii=False, indent=4)
-
+            save_games_json(games_json, [*self.games, game])
             self.games.append(game)
 
             if add_game_dialog.combobox_launcher.get_active() in (0, 1, 2):
@@ -1052,8 +1045,6 @@ class Main(Gtk.ApplicationWindow):
             if os.path.isdir(add_game_dialog.icon_directory):
                 shutil.rmtree(add_game_dialog.icon_directory)
             add_game_dialog.destroy()
-        if os.path.isfile(add_game_dialog.banner_path_temp):
-            os.remove(add_game_dialog.banner_path_temp)
         add_game_dialog.destroy()
         return True
 
@@ -1112,13 +1103,6 @@ class Main(Gtk.ApplicationWindow):
             if not validation_result:
                 return
 
-            if not settings_dialog.logging_warning:
-                if settings_dialog.checkbox_enable_logging.get_active():
-                    self.show_warning_dialog(
-                        self, _("Proton may generate huge log files."),
-                        _("Enable logging only when debugging a problem."))
-                    settings_dialog.logging_warning = True
-
             settings_dialog.update_config_file()
 
             if validation_result:
@@ -1140,13 +1124,6 @@ class Main(Gtk.ApplicationWindow):
             settings_dialog.destroy()
 
     def validate_settings_fields(self, settings_dialog, default_prefix):
-        settings_dialog.entry_default_prefix.get_style_context().remove_class("entry")
-
-        if settings_dialog.combobox_interface.get_active_text() == "Banners":
-            if not default_prefix:
-                settings_dialog.entry_default_prefix.get_style_context().add_class("entry")
-                return False
-            return True
         if not default_prefix:
             settings_dialog.entry_default_prefix.get_style_context().add_class("entry")
             return False
@@ -1310,7 +1287,7 @@ class Main(Gtk.ApplicationWindow):
             if title not in processes:
                 self.on_button_play_clicked(selected_child)
             else:
-                self.running_dialog(title)
+                show_warning_dialog(self, _("%s is already running.") % title)
         elif event.keyval == Gdk.KEY_Delete:
             self.on_button_delete_clicked(selected_child)
 
@@ -1331,201 +1308,20 @@ class Main(Gtk.ApplicationWindow):
 
         return False
 
-    # ── Dialogs (Running, Warning, Logs) ─────────────────────────────────
+    # ── Dialogs (Warning, Logs) ──────────────────────────────────────────
 
-    def running_dialog(self, title):
-        dialog = Gtk.Dialog(title="Faugus Launcher", parent=self, modal=True)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label = Gtk.Label()
-        label.set_label(_("%s is already running.") % title)
-        label.set_halign(Gtk.Align.CENTER)
-
-        button_yes = Gtk.Button(label=_("Ok"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.YES))
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
-
-    def show_warning_dialog(self, parent, text1, text2):
-        dialog = Gtk.Dialog(title="Faugus Launcher", transient_for=parent, modal=True)
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label1 = Gtk.Label()
-        label1.set_label(text1)
-        label1.set_halign(Gtk.Align.CENTER)
-
-        label2 = Gtk.Label()
-        label2.set_label(text2)
-        label2.set_halign(Gtk.Align.CENTER)
-
-        button_yes = Gtk.Button(label=_("Ok"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog.response(Gtk.ResponseType.YES))
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label1, True, True, 0)
-        if text2:
-            box_top.pack_start(label2, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
-
-    def on_show_logs_clicked(self, widget):
-        dialog = Gtk.Dialog(title=_("%s Logs") % self.current_title, parent=self, modal=True)
-        dialog.set_icon_from_file(faugus_png)
-        dialog.set_default_size(1280, 720)
-
-        scrolled_window1 = Gtk.ScrolledWindow()
-        scrolled_window1.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        text_view1 = Gtk.TextView()
-        text_view1.set_editable(False)
-        text_buffer1 = text_view1.get_buffer()
-        with open(self.log_file_path) as log_file:
-            text_buffer1.set_text(log_file.read())
-        scrolled_window1.add(text_view1)
-
-        scrolled_window2 = Gtk.ScrolledWindow()
-        scrolled_window2.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        text_view2 = Gtk.TextView()
-        text_view2.set_editable(False)
-        text_buffer2 = text_view2.get_buffer()
-        with open(self.umu_log_file_path) as log_file:
-            text_buffer2.set_text(log_file.read())
-        scrolled_window2.add(text_view2)
-
-        def copy_to_clipboard(button):
-            current_page = notebook.get_current_page()
-            if current_page == 0:
-                start_iter, end_iter = text_buffer1.get_bounds()
-                text_to_copy = text_buffer1.get_text(start_iter, end_iter, False)
-            elif current_page == 1:
-                start_iter, end_iter = text_buffer2.get_bounds()
-                text_to_copy = text_buffer2.get_text(start_iter, end_iter, False)
-            else:
-                text_to_copy = ""
-
-            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-            clipboard.set_text(text_to_copy, -1)
-            clipboard.store()
-
-        def open_location(button):
-            subprocess.run(["xdg-open", os.path.dirname(self.log_file_path)], check=True)
-
-        button_copy_clipboard = Gtk.Button(label=_("Copy to clipboard"))
-        button_copy_clipboard.set_size_request(150, -1)
-        button_copy_clipboard.connect("clicked", copy_to_clipboard)
-
-        button_open_location = Gtk.Button(label=_("Open file location"))
-        button_open_location.set_size_request(150, -1)
-        button_open_location.connect("clicked", open_location)
-
-        notebook = Gtk.Notebook()
-        notebook.set_margin_start(10)
-        notebook.set_margin_end(10)
-        notebook.set_margin_top(10)
-        notebook.set_margin_bottom(10)
-        notebook.set_halign(Gtk.Align.FILL)
-        notebook.set_valign(Gtk.Align.FILL)
-        notebook.set_vexpand(True)
-        notebook.set_hexpand(True)
-
-        tab_box1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        tab_label1 = Gtk.Label(label="Proton")
-        tab_label1.set_width_chars(15)
-        tab_label1.set_xalign(0.5)
-        tab_box1.pack_start(tab_label1, True, True, 0)
-        tab_box1.set_hexpand(True)
-
-        tab_box2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        tab_label2 = Gtk.Label(label="UMU-Launcher")
-        tab_label2.set_width_chars(15)
-        tab_label2.set_xalign(0.5)
-        tab_box2.pack_start(tab_label2, True, True, 0)
-        tab_box2.set_hexpand(True)
-
-        notebook.append_page(scrolled_window1, tab_box1)
-        notebook.append_page(scrolled_window2, tab_box2)
-
-        content_area = dialog.get_content_area()
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_copy_clipboard, True, True, 0)
-        box_bottom.pack_start(button_open_location, True, True, 0)
-
-        content_area.add(notebook)
-        content_area.add(box_bottom)
-
-        tab_box1.show_all()
-        tab_box2.show_all()
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
+    def show_warning_dialog(self, parent, text1, text2=None):
+        return show_warning_dialog(parent, text1, secondary=text2)
 
     # ── Game Data Operations ─────────────────────────────────────────────
 
     def reload_playtimes(self):
         try:
-            with open("games.json", encoding="utf-8") as f:
-                games_data = json.load(f)
-        except FileNotFoundError:
+            games_data = load_games_json(games_json)
+        except Exception:
             return
 
-        playtime_map = {g["gameid"]: g.get("playtime", 0) for g in games_data}
+        playtime_map = {g.gameid: g.playtime for g in games_data}
 
         for game in self.games:
             if game.gameid in playtime_map:
@@ -1535,39 +1331,10 @@ class Main(Gtk.ApplicationWindow):
         backup_games_file(games_json, backup_dir)
 
     def save_games(self):
-        try:
-            with open("games.json", encoding="utf-8") as file:
-                all_games_data = json.load(file)
-        except (FileNotFoundError, json.JSONDecodeError):
-            all_games_data = []
-
-        visible_games_map = {game.gameid: game for game in self.games}
         deleted_id = getattr(self, "_deleted_gameid", None)
-        new_games_data = []
-
-        for game_data in all_games_data:
-            gameid = game_data.get("gameid")
-            hidden = game_data.get("hidden", False)
-
-            if deleted_id and gameid == deleted_id:
-                continue
-            if not hidden and gameid not in visible_games_map:
-                continue
-
-            if gameid in visible_games_map:
-                game = visible_games_map.pop(gameid)
-                new_game_data = game.to_dict()
-                new_game_data["hidden"] = hidden
-
-                new_games_data.append(new_game_data)
-
+        save_games_json(games_json, self.games, deleted_gameid=deleted_id)
         if hasattr(self, "_deleted_gameid"):
             del self._deleted_gameid
-
-        backup_games_file(games_json, backup_dir)
-
-        with open("games.json", "w", encoding="utf-8") as file:
-            json.dump(new_games_data, file, ensure_ascii=False, indent=4)
 
     # ── Shortcut & Icon Helpers ──────────────────────────────────────────
 
@@ -1638,14 +1405,6 @@ class Main(Gtk.ApplicationWindow):
             with open(desktop_shortcut_path, 'w') as desktop_file:
                 desktop_file.write(desktop_file_content)
             os.chmod(desktop_shortcut_path, 0o755)
-
-    def remove_banner_icon(self, game):
-        banner_file_path = f"{banners_dir}/{game.gameid}.png"
-        icon_file_path = f"{icons_dir}/{game.gameid}.ico"
-        if os.path.exists(banner_file_path):
-            os.remove(banner_file_path)
-        if os.path.exists(icon_file_path):
-            os.remove(icon_file_path)
 
     def remove_shortcut(self, game, shortcut):
         applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"

@@ -3,7 +3,6 @@
 import argparse
 import dbus  # type: ignore
 import gi  # type: ignore
-import json
 import os
 import re
 import shlex
@@ -22,12 +21,12 @@ from faugus.constants import (
     envar_dir,
     faugus_notification,
     faugus_png,
-    games_json as games_dir,
-    logs_dir,
+    games_json,
     share_dir,
     umu_run,
     setup_i18n,
 )
+from faugus.game_model import load_games_json, save_games_json
 from faugus.path_manager import PathManager
 from faugus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
 from faugus.dialogs import SandboxWarningDialog
@@ -68,19 +67,6 @@ class FaugusRun:
         self.extract_env_from_message()
 
         self.start_time = time.time()
-
-        if self.enable_logging:
-            if os.environ.get("LOG_DIR"):
-                self.log_dir = os.environ.get("LOG_DIR")
-            else:
-                self.log_dir = "default"
-
-        if not os.environ.get("UMU_NO_PROTON"):
-            if self.enable_logging:
-                os.environ["UMU_LOG"] = "1"
-                os.environ["PROTON_LOG_DIR"] = f"{logs_dir}/{self.log_dir}"
-                os.environ["PROTON_LOG"] = "1"
-                self._env_set.update(["UMU_LOG", "PROTON_LOG_DIR", "PROTON_LOG"])
 
         if not os.environ.get("WINEPREFIX"):
             if not os.environ.get("UMU_NO_PROTON"):
@@ -123,7 +109,7 @@ class FaugusRun:
         self.execute_final_command()
 
     def execute_final_command(self):
-        cmd = f"{sys.executable} -m faugus.components; {self.message}"
+        cmd = self.message
 
         prevent_sleep = os.environ.get("PREVENT_SLEEP")
         use_inhibit = os.path.exists("/run/dbus/system_bus_socket")
@@ -360,7 +346,6 @@ class FaugusRun:
         self.splash_disable = cfg.config.get("splash-disable", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
         self.default_prefix = cfg.config.get("default-prefix", "")
-        self.enable_logging = cfg.config.get("enable-logging", "False") == "True"
         self.wayland_driver = cfg.config.get("wayland-driver", "False") == "True"
         self.enable_hdr = cfg.config.get("enable-hdr", "False") == "True"
         self.enable_wow64 = cfg.config.get("enable-wow64", "False") == "True"
@@ -459,17 +444,6 @@ class FaugusRun:
         except Exception:
             pass
 
-        log_dir = ""
-        if self.enable_logging:
-            log_dir = f"{logs_dir}/{self.log_dir}"
-            if not os.path.exists(log_dir):
-                os.makedirs(log_dir)
-
-            if not hasattr(self, "_log_file_cleaned"):
-                with open(f"{log_dir}/umu.log", "w") as log_file:
-                    log_file.write("")
-                self._log_file_cleaned = True
-
         def remove_ansi_escape(text):
             ansi_escape = re.compile(
                 r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])"
@@ -484,11 +458,6 @@ class FaugusRun:
                 line = raw
 
             clean_line = remove_ansi_escape(line).strip()
-
-            if self.enable_logging:
-                with open(f"{log_dir}/umu.log", "a", encoding="utf-8") as log_file:
-                    log_file.write(clean_line + "\n")
-                    log_file.flush()
 
             self.check_game_output(clean_line)
 
@@ -596,61 +565,6 @@ class FaugusRun:
     def on_log_window_delete_event(self, widget, event):
         return True
 
-    def show_exit_warning(self):
-        parts = self.message.split()
-        if parts:
-            last_part = parts[-1].strip('"')
-
-            if last_part.endswith(".reg"):
-                dialog = Gtk.Dialog(title="Faugus Launcher", modal=True)
-                dialog.set_resizable(False)
-                dialog.set_icon_from_file(faugus_png)
-                subprocess.Popen(["canberra-gtk-play", "-i", "dialog-information"])
-
-                label = Gtk.Label()
-                label.set_label(
-                    _("The keys and values were successfully added to the registry.")
-                )
-                label.set_halign(Gtk.Align.CENTER)
-
-                button_yes = Gtk.Button(label=_("Ok"))
-                button_yes.set_size_request(150, -1)
-                button_yes.connect(
-                    "clicked", lambda w: dialog.response(Gtk.ResponseType.OK)
-                )
-
-                content_area = dialog.get_content_area()
-                content_area.set_border_width(0)
-                content_area.set_halign(Gtk.Align.CENTER)
-                content_area.set_valign(Gtk.Align.CENTER)
-                content_area.set_vexpand(True)
-                content_area.set_hexpand(True)
-
-                box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-                box_top.set_margin_start(20)
-                box_top.set_margin_end(20)
-                box_top.set_margin_top(20)
-                box_top.set_margin_bottom(20)
-
-                box_bottom = Gtk.Box(
-                    orientation=Gtk.Orientation.HORIZONTAL, spacing=10
-                )
-                box_bottom.set_margin_start(10)
-                box_bottom.set_margin_end(10)
-                box_bottom.set_margin_bottom(10)
-
-                box_top.pack_start(label, True, True, 0)
-                box_bottom.pack_start(button_yes, True, True, 0)
-
-                content_area.add(box_top)
-                content_area.add(box_bottom)
-
-                dialog.show_all()
-                dialog.run()
-                dialog.destroy()
-                Gtk.main_quit()
-                sys.exit()
-
     def on_process_exit(self, pid, condition):
         import psutil
 
@@ -669,26 +583,19 @@ class FaugusRun:
 
         game_id = os.environ.get("GAMEID")
 
-        if game_id and os.path.exists(games_dir):
+        if game_id and os.path.exists(games_json):
             try:
-                with open(games_dir, encoding="utf-8") as f:
-                    games = json.load(f)
-
+                games = load_games_json(games_json)
                 for game in games:
-                    if game.get("gameid") == game_id:
-                        old_time = game.get("playtime", 0)
-                        game["playtime"] = old_time + runtime
+                    if game.gameid == game_id:
+                        game.playtime = int(game.playtime or 0) + runtime
                         break
-
-                with open(games_dir, "w", encoding="utf-8") as f:
-                    json.dump(games, f, indent=4)
-
+                save_games_json(games_json, games)
             except Exception:
                 pass
 
         GLib.idle_add(self.close_warning_dialog)
         GLib.idle_add(self.close_log_window)
-        GLib.idle_add(self.show_exit_warning)
         GLib.idle_add(Gtk.main_quit)
         kill_child_proc()
 
@@ -721,14 +628,25 @@ def handle_command(message, command=None):
 
 
 def build_launch_command(game):
-    gameid = game.get("gameid", "")
-    path = game.get("path", "")
-    prefix = game.get("prefix", "")
-    launch_arguments = game.get("launch_arguments", "")
-    game_arguments = game.get("game_arguments", "")
-    protonfix = game.get("protonfix", "")
-    runner = game.get("runner", "")
-    disable_hidraw = game.get("disable_hidraw", "")
+    # Accept both Game objects and raw dicts for backwards compatibility
+    if hasattr(game, "gameid"):
+        gameid = game.gameid
+        path = game.path
+        prefix = game.prefix
+        launch_arguments = game.launch_arguments
+        game_arguments = game.game_arguments
+        protonfix = game.protonfix
+        runner = game.runner
+        disable_hidraw = game.disable_hidraw
+    else:
+        gameid = game.get("gameid", "")
+        path = game.get("path", "")
+        prefix = game.get("prefix", "")
+        launch_arguments = game.get("launch_arguments", "")
+        game_arguments = game.get("game_arguments", "")
+        protonfix = game.get("protonfix", "")
+        runner = game.get("runner", "")
+        disable_hidraw = game.get("disable_hidraw", "")
 
     command_parts = []
 
@@ -744,7 +662,7 @@ def build_launch_command(game):
     if protonfix:
         command_parts.append(f"GAMEID={protonfix}")
     else:
-        command_parts.append(f"GAMEID={game['gameid']}")
+        command_parts.append(f"GAMEID={gameid}")
     if runner:
         command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
         command_parts.append(f"PROTONPATH='{runner}'")
@@ -762,19 +680,9 @@ def build_launch_command(game):
 
 
 def load_game_from_json(gameid):
-    if not os.path.exists(games_dir):
-        return None
-
-    try:
-        with open(games_dir, encoding="utf-8") as f:
-            games = json.load(f)
-    except json.JSONDecodeError:
-        return None
-
-    for game in games:
-        if game.get("gameid") == gameid:
+    for game in load_games_json(games_json):
+        if game.gameid == gameid:
             return game
-
     return None
 
 

@@ -12,7 +12,6 @@ prefixes_dir = str(Path.home() / 'Faugus')
 class ConfigManager:
     def __init__(self):
         self.default_config = {
-            'close-onlaunch': 'False',
             'default-prefix': prefixes_dir,
 
             'disable-hidraw': 'False',
@@ -22,16 +21,11 @@ class ConfigManager:
             'splash-disable': 'False',
             'start-boot': 'False',
             'mono-icon': 'False',
-            'interface-mode': 'List',
             'start-maximized': 'False',
-            'show-labels': 'False',
-            'smaller-banners': 'False',
-            'enable-logging': 'False',
             'wayland-driver': 'False',
             'enable-hdr': 'False',
             'enable-wow64': 'False',
             'language': lang,
-            'logging-warning': 'False',
             'show-hidden': 'False',
             'game-directories': '',
         }

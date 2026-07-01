@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 
+import gettext
 import json
 import os
 import re
@@ -7,6 +8,10 @@ import subprocess
 import unicodedata
 from pathlib import Path
 
+_ = gettext.gettext
+
+import gi
+gi.require_version('Pango', '1.0')
 from gi.repository import Pango  # type: ignore
 
 from faugus.config_manager import ConfigManager
@@ -83,6 +88,11 @@ def update_games_and_config():
     Handles runner-name renames, empty playtime normalisation,
     and deprecated key removal.  Called once at startup by both
     the launcher (app.py) and the standalone runner (faugus_run.py).
+
+    Note: This function intentionally works with raw dicts instead of
+    ``Game`` objects.  It runs before any ``Game`` instances are
+    constructed and needs to touch fields that may not match the
+    current ``Game`` dataclass schema (e.g. deprecated keys).
     """
     from faugus.constants import games_json, config_file_dir
 
@@ -226,6 +236,45 @@ def is_executable_in_whitelist(exec_path: str, game_dirs: list[str]) -> bool:
     return False
 
 
+def pick_folder(title: str, transient_for, current_folder: str | None = None) -> str | None:
+    """Open a GTK folder picker and return the selected path (or ``None``).
+
+    Parameters
+    ----------
+    title : str
+        Dialog window title.
+    transient_for : Gtk.Window
+        Transient parent window.
+    current_folder : str, optional
+        Folder to open by default.  Falls back to ``~/`` if omitted or
+        the path does not exist.
+    """
+    from gi.repository import Gtk  # type: ignore
+
+    chooser = Gtk.FileChooserNative(
+        title=title,
+        transient_for=transient_for,
+        action=Gtk.FileChooserAction.SELECT_FOLDER,
+        accept_label=_("Open"),
+        cancel_label=_("Cancel"),
+    )
+
+    if current_folder and os.path.isdir(current_folder):
+        chooser.set_current_folder(current_folder)
+    else:
+        chooser.set_current_folder(os.path.expanduser("~"))
+
+    response = chooser.run()
+
+    if response == Gtk.ResponseType.ACCEPT:
+        result = chooser.get_filename()
+    else:
+        result = None
+
+    chooser.destroy()
+    return result
+
+
 def run_file(file_path):
     """Launch a file (e.g. .reg) via faugus_run.
 
@@ -263,3 +312,19 @@ def run_file(file_path):
 
     command = " ".join(command_parts)
     subprocess.run([faugus_run, command], cwd=file_dir, check=False)
+
+
+class EntryTooltipMixin:
+    """Mixin providing a standard ``query-tooltip`` handler for GTK Entry widgets.
+
+    Displays the entry's current text when non-empty, otherwise falls back
+    to the entry's ``tooltip-text`` property.
+    """
+
+    def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        current_text = widget.get_text()
+        if current_text.strip():
+            tooltip.set_text(current_text)
+        else:
+            tooltip.set_text(widget.get_tooltip_text())
+        return True

@@ -31,14 +31,14 @@ from faugus.constants import (
 
 # ── i18n (must happen before any UI code) ─────────────────────────────
 _ = setup_i18n()
-from faugus.utils import format_title, _validate_text
+from faugus.utils import EntryTooltipMixin, format_title, pick_folder, _validate_text
 
 
 
-class AddGame(Gtk.Dialog):
+class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def __init__(self, parent, game_running2, file_path):
         # Initialize the AddGame dialog
-        super().__init__(title=_("New Game/App"), parent=parent)
+        super().__init__(title=_("New Game/App"), parent=parent)  # type: ignore[misc]
         self.set_resizable(False)
         self.set_modal(True)
         self.parent_window = parent
@@ -421,61 +421,8 @@ class AddGame(Gtk.Dialog):
         self.tab_box2.show_all()
         self.show_all()
 
-    def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        current_text = widget.get_text()
-        if current_text.strip():
-            tooltip.set_text(current_text)
-        else:
-            tooltip.set_text(widget.get_tooltip_text())
-        return True
-
     def on_image_clicked(self, widget, event):
         self.menu.popup_at_pointer(event)
-
-    def show_invalid_image_dialog(self):
-        dialog_image = Gtk.Dialog(title="Faugus Launcher", transient_for=self, modal=True)
-        dialog_image.set_resizable(False)
-        dialog_image.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
-
-        label = Gtk.Label(label=_("The selected file is not a valid image."))
-        label.set_halign(Gtk.Align.CENTER)
-
-        label2 = Gtk.Label(label=_("Please choose another one."))
-        label2.set_halign(Gtk.Align.CENTER)
-
-        button_yes = Gtk.Button(label=_("Ok"))
-        button_yes.set_size_request(150, -1)
-        button_yes.connect("clicked", lambda x: dialog_image.response(Gtk.ResponseType.YES))
-
-        content_area = dialog_image.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-
-        box_top.pack_start(label, True, True, 0)
-        box_top.pack_start(label2, True, True, 0)
-        box_bottom.pack_start(button_yes, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog_image.show_all()
-        dialog_image.run()
-        dialog_image.destroy()
 
     def on_combobox_changed(self, combobox):
         active_index = combobox.get_active()
@@ -586,8 +533,6 @@ class AddGame(Gtk.Dialog):
             escaped_file_run = file_run.replace("'", "'\\''")
             command_parts = []
 
-            if title_formatted:
-                command_parts.append(f"LOG_DIR={title_formatted}")
             if prefix:
                 command_parts.append(f"WINEPREFIX='{prefix}'")
             if title_formatted:
@@ -852,8 +797,6 @@ class AddGame(Gtk.Dialog):
         command_parts = []
 
         # Add command parts if they are not empty
-        if title_formatted:
-            command_parts.append(f"LOG_DIR='{title_formatted}'")
         if prefix:
             command_parts.append(f"WINEPREFIX='{prefix}'")
         if title_formatted:
@@ -896,18 +839,10 @@ class AddGame(Gtk.Dialog):
             self.set_sensitive(True)
             return
 
-        title = self.entry_title.get_text()
-        prefix = self.entry_prefix.get_text()
-        title_formatted = format_title(title)
         runner = self.combobox_runner.get_active_text()
 
         command_parts = []
 
-        # Add command parts if they are not empty
-        if title_formatted:
-            command_parts.append(f"LOG_DIR={title_formatted}")
-        if prefix:
-            command_parts.append(f"WINEPREFIX='{prefix}'")
         command_parts.append(f"GAMEID=winetricks-gui")
         command_parts.append(f"STORE=none")
         if runner:
@@ -1021,27 +956,15 @@ class AddGame(Gtk.Dialog):
         filechooser.destroy()
 
     def on_button_search_prefix_clicked(self, widget):
-        filechooser = Gtk.FileChooserNative(
+        current = self.entry_prefix.get_text()
+        folder = pick_folder(
             title=_("Select a prefix location"),
             transient_for=self,
-            action=Gtk.FileChooserAction.SELECT_FOLDER,
-            accept_label=_("Open"),
-            cancel_label=_("Cancel"),
+            current_folder=current if current else os.path.expanduser(self.default_prefix),
         )
-
-        if not self.entry_prefix.get_text():
-            filechooser.set_current_folder(os.path.expanduser(self.default_prefix))
-        else:
-            filechooser.set_current_folder(self.entry_prefix.get_text())
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            new_prefix = filechooser.get_filename()
-            self.default_prefix = new_prefix
-            self.entry_prefix.set_text(self.default_prefix)
-
-        filechooser.destroy()
+        if folder:
+            self.default_prefix = folder
+            self.entry_prefix.set_text(folder)
 
     def validate_fields(self, entry):
         # Validate the input fields for title, prefix and path
