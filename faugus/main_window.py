@@ -977,6 +977,8 @@ class Main(Gtk.ApplicationWindow):
                 return True
 
             prefix = os.path.normpath(add_game_dialog.entry_prefix.get_text())
+            if prefix:
+                os.makedirs(prefix, exist_ok=True)
             title = add_game_dialog.entry_title.get_text()
 
             if os.path.exists(games_json):

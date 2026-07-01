@@ -27,6 +27,7 @@ from faugus.constants import (
     icons_dir,
      setup_i18n,
     umu_run,
+    prefixes_dir,
 )
 
 # ── i18n (must happen before any UI code) ─────────────────────────────
@@ -172,6 +173,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.label_title.set_halign(Gtk.Align.START)
         self.entry_title = Gtk.Entry()
         self.entry_title.connect("changed", self.on_entry_changed, self.entry_title)
+        self.entry_title.connect("changed", self.update_prefix_entry)
         self.entry_title.connect("changed", _validate_text)
         self.entry_title.set_tooltip_text(_("Game Title"))
         self.entry_title.set_has_tooltip(True)
@@ -286,7 +288,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         self.load_config()
 
-
+        self.default_prefix = prefixes_dir
 
         self.notebook = Gtk.Notebook()
         self.notebook.set_margin_start(10)
@@ -473,6 +475,16 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         cfg = ConfigManager()
 
         self.default_runner = cfg.config.get('default-runner', '')
+
+    def update_prefix_entry(self, entry):
+        # Auto-fill the prefix entry based on the game title
+        title = entry.get_text().strip()
+        if title:
+            title_formatted = format_title(title)
+            prefix = os.path.join(self.default_prefix, title_formatted)
+            self.entry_prefix.set_text(prefix)
+        else:
+            self.entry_prefix.set_text("")
 
     def on_button_run_clicked(self, widget):
         self.set_sensitive(False)
