@@ -45,7 +45,7 @@ class FaugusRun:
         self.splash_window = None
         self.log_window = None
         self.text_view = None
-        self._env_set = set()
+
         self.load_config()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
         signal.signal(signal.SIGTERM, self.on_sigterm)
@@ -53,13 +53,12 @@ class FaugusRun:
     def start_process(self, command):
         if self.discrete_gpu:
             os.environ["DRI_PRIME"] = "1"
-            self._env_set.add("DRI_PRIME")
 
         self.extract_env_from_message()
 
         self.start_time = time.time()
 
-
+        os.environ["UMU_RUNTIME_UPDATE"] = "0"
 
         if os.environ.get("GAMEID") != "winetricks-gui":
             if (
@@ -67,7 +66,6 @@ class FaugusRun:
                 and not (os.environ.get("GAMEID", "").isnumeric())
             ):
                 os.environ["PROTONFIXES_DISABLE"] = "1"
-                self._env_set.add("PROTONFIXES_DISABLE")
 
         # Validate that the selected Proton directory exists
         protonpath = os.environ.get("PROTONPATH")
@@ -87,8 +85,8 @@ class FaugusRun:
                 print(f"{key}={env_from_file[key]}")
 
         print("\n=== ENVIRONMENT VARIABLES ===")
-        for key in sorted(self._env_set):
-            print(f"{key}={os.environ.get(key)}")
+        for key in sorted(os.environ):
+            print(f"{key}={os.environ[key]}")
 
         print("\n=== UMU-LAUNCHER COMMAND ===")
         print(f"{self.message}\n")
@@ -298,7 +296,6 @@ class FaugusRun:
 
                 if key.isidentifier():
                     os.environ[key] = value
-                    self._env_set.add(key)
                     continue
 
             new_tokens.append(token)
