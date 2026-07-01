@@ -164,9 +164,33 @@ class ProtonDownloader(Gtk.Dialog):
         # Fetch releases in a background thread to avoid blocking the UI.
         threading.Thread(target=self._fetch_releases_async, daemon=True).start()
 
+        # Show the bottom progress bar during the initial fetch.
+        GLib.idle_add(self._show_loading_state)
+
     def load_config(self):
         cfg = ConfigManager()
         self.language = cfg.config.get('language', '')
+
+    def _show_loading_state(self):
+        """Show the bottom progress bar with pulsing animation during the initial fetch."""
+        self.progress_label.set_text(_("Loading..."))
+        self.progress_label.set_visible(True)
+        self.progress_bar.set_visible(True)
+        self.progress_bar.set_fraction(0)
+        GLib.timeout_add(50, self._pulse_loading_bar)
+        return False
+
+    def _hide_loading_state(self):
+        """Hide the bottom progress bar and label."""
+        self.progress_bar.set_visible(False)
+        self.progress_label.set_visible(False)
+
+    def _pulse_loading_bar(self):
+        """Pulse the loading progress bar and reschedule."""
+        if self.progress_bar.get_visible():
+            self.progress_bar.pulse()
+            return True
+        return False
 
     def _fetch_releases_async(self):
         """Fetch releases from GitHub in a background thread, then update the UI."""
@@ -194,13 +218,14 @@ class ProtonDownloader(Gtk.Dialog):
         print(f"[ProtonManager] _render_releases called: GE={len(ge_releases)}, EM={len(em_releases)}")
         print(f"[ProtonManager] Grids: grid_ge children={len(self.grid_ge.get_children())}, grid_em children={len(self.grid_em.get_children())}")
 
-        # Remove loading labels.
+        # Remove loading labels and hide the bottom progress bar.
         if self._loading_label_ge.get_parent():
             print("[ProtonManager] Removing GE loading label")
             self.grid_ge.remove(self._loading_label_ge)
         if self._loading_label_em.get_parent():
             print("[ProtonManager] Removing EM loading label")
             self.grid_em.remove(self._loading_label_em)
+        self._hide_loading_state()
 
         if not ge_releases and not em_releases:
             print("[ProtonManager] No releases to show")
@@ -219,6 +244,7 @@ class ProtonDownloader(Gtk.Dialog):
 
     def _render_error(self, error_msg):
         """Show an error label in both grids (called on the main thread)."""
+        self._hide_loading_state()
         for grid, label in [(self.grid_ge, self._loading_label_ge),
                             (self.grid_em, self._loading_label_em)]:
             if label.get_parent():
