@@ -24,7 +24,6 @@ faugus_notification = PathManager.system_data('faugus-launcher/faugus-notificati
 # ── User config / data paths ────────────────────────────────────────────
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
 prefixes_dir = str(Path.home() / 'Faugus')
-logs_dir = PathManager.user_config('faugus-launcher/logs')
 icons_dir = PathManager.user_config('faugus-launcher/icons')
 config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 envar_dir = PathManager.user_config('faugus-launcher/envar.txt')

@@ -23,7 +23,6 @@ from faugus.constants import (
     faugus_notification,
     faugus_png,
     games_json as games_dir,
-    logs_dir,
     share_dir,
     umu_run,
     setup_i18n,
@@ -70,17 +69,9 @@ class FaugusRun:
         self.start_time = time.time()
 
         if self.enable_logging:
-            if os.environ.get("LOG_DIR"):
-                self.log_dir = os.environ.get("LOG_DIR")
-            else:
-                self.log_dir = "default"
-
-        if not os.environ.get("UMU_NO_PROTON"):
-            if self.enable_logging:
+            if not os.environ.get("UMU_NO_PROTON"):
                 os.environ["UMU_LOG"] = "1"
-                os.environ["PROTON_LOG_DIR"] = f"{logs_dir}/{self.log_dir}"
-                os.environ["PROTON_LOG"] = "1"
-                self._env_set.update(["UMU_LOG", "PROTON_LOG_DIR", "PROTON_LOG"])
+                self._env_set.add("UMU_LOG")
 
         if not os.environ.get("WINEPREFIX"):
             if not os.environ.get("UMU_NO_PROTON"):
@@ -459,17 +450,6 @@ class FaugusRun:
         except Exception:
             pass
 
-        log_dir = ""
-        if self.enable_logging:
-            log_dir = f"{logs_dir}/{self.log_dir}"
-            if not os.path.exists(log_dir):
-                os.makedirs(log_dir)
-
-            if not hasattr(self, "_log_file_cleaned"):
-                with open(f"{log_dir}/umu.log", "w") as log_file:
-                    log_file.write("")
-                self._log_file_cleaned = True
-
         def remove_ansi_escape(text):
             ansi_escape = re.compile(
                 r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])"
@@ -484,11 +464,6 @@ class FaugusRun:
                 line = raw
 
             clean_line = remove_ansi_escape(line).strip()
-
-            if self.enable_logging:
-                with open(f"{log_dir}/umu.log", "a", encoding="utf-8") as log_file:
-                    log_file.write(clean_line + "\n")
-                    log_file.flush()
 
             self.check_game_output(clean_line)
 

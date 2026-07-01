@@ -3,7 +3,6 @@
 
 import json
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -27,7 +26,6 @@ from faugus.constants import (
     faugus_run,
     icons_dir,
     latest_games,
-    logs_dir,
     running_games,
     setup_i18n,
     VERSION,
@@ -127,10 +125,6 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_prefix = Gtk.MenuItem(label=_("Open prefix location"))
         self.menu_item_prefix.connect("activate", self.on_context_menu_prefix)
         self.context_menu.append(self.menu_item_prefix)
-
-        self.menu_show_logs = Gtk.MenuItem(label=_("Show logs"))
-        self.menu_show_logs.connect("activate", self.on_context_show_logs)
-        self.context_menu.append(self.menu_show_logs)
 
         self.context_menu.show_all()
 
@@ -367,26 +361,8 @@ class Main(Gtk.ApplicationWindow):
                             self.menu_item_playtime.get_child().set_text(formatted)
                         break
 
-                if game.protonfix:
-                    match = re.search(r"umu-(\d+)", game.protonfix)
-                    if match:
-                        log_id = match.group(1)
-                    else:
-                        log_id = "0"
-                    self.log_file_path = f"{logs_dir}/{game.gameid}/steam-{log_id}.log"
-                else:
-                    self.log_file_path = f"{logs_dir}/{game.gameid}/steam-0.log"
-                self.umu_log_file_path = f"{logs_dir}/{game.gameid}/umu.log"
-
                 if self.enable_logging:
-                    self.menu_show_logs.set_visible(True)
-                    if os.path.exists(self.log_file_path):
-                        self.menu_show_logs.set_sensitive(True)
-                        self.current_title = title
-                    else:
-                        self.menu_show_logs.set_sensitive(False)
-                else:
-                    self.menu_show_logs.set_visible(False)
+                    self.current_title = title
 
                 if game.hidden:
                     self.menu_item_hide.get_child().set_text(_("Remove from hidden"))
@@ -687,10 +663,6 @@ class Main(Gtk.ApplicationWindow):
         if not self.current_prefix:
             return
         subprocess.run(["xdg-open", self.current_prefix], check=True)
-
-    def on_context_show_logs(self, menu_item):
-        selected_item = self.flowbox.get_selected_children()[0]
-        self.on_show_logs_clicked(selected_item)
 
     # ── Button Handlers (Add / Edit / Delete / Play / Kill / Settings) ───
 
@@ -1105,13 +1077,6 @@ class Main(Gtk.ApplicationWindow):
             if not validation_result:
                 return
 
-            if not settings_dialog.logging_warning:
-                if settings_dialog.checkbox_enable_logging.get_active():
-                    self.show_warning_dialog(
-                        self, _("Proton may generate huge log files."),
-                        _("Enable logging only when debugging a problem."))
-                    settings_dialog.logging_warning = True
-
             settings_dialog.update_config_file()
 
             if validation_result:
@@ -1363,99 +1328,6 @@ class Main(Gtk.ApplicationWindow):
 
     def show_warning_dialog(self, parent, text1, text2=None):
         return show_warning_dialog(parent, text1, secondary=text2)
-
-    def on_show_logs_clicked(self, widget):
-        dialog = Gtk.Dialog(title=_("%s Logs") % self.current_title, parent=self, modal=True)
-        dialog.set_icon_from_file(faugus_png)
-        dialog.set_default_size(1280, 720)
-
-        scrolled_window1 = Gtk.ScrolledWindow()
-        scrolled_window1.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        text_view1 = Gtk.TextView()
-        text_view1.set_editable(False)
-        text_buffer1 = text_view1.get_buffer()
-        with open(self.log_file_path) as log_file:
-            text_buffer1.set_text(log_file.read())
-        scrolled_window1.add(text_view1)
-
-        scrolled_window2 = Gtk.ScrolledWindow()
-        scrolled_window2.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        text_view2 = Gtk.TextView()
-        text_view2.set_editable(False)
-        text_buffer2 = text_view2.get_buffer()
-        with open(self.umu_log_file_path) as log_file:
-            text_buffer2.set_text(log_file.read())
-        scrolled_window2.add(text_view2)
-
-        def copy_to_clipboard(button):
-            current_page = notebook.get_current_page()
-            if current_page == 0:
-                start_iter, end_iter = text_buffer1.get_bounds()
-                text_to_copy = text_buffer1.get_text(start_iter, end_iter, False)
-            elif current_page == 1:
-                start_iter, end_iter = text_buffer2.get_bounds()
-                text_to_copy = text_buffer2.get_text(start_iter, end_iter, False)
-            else:
-                text_to_copy = ""
-
-            clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-            clipboard.set_text(text_to_copy, -1)
-            clipboard.store()
-
-        def open_location(button):
-            subprocess.run(["xdg-open", os.path.dirname(self.log_file_path)], check=True)
-
-        button_copy_clipboard = Gtk.Button(label=_("Copy to clipboard"))
-        button_copy_clipboard.set_size_request(150, -1)
-        button_copy_clipboard.connect("clicked", copy_to_clipboard)
-
-        button_open_location = Gtk.Button(label=_("Open file location"))
-        button_open_location.set_size_request(150, -1)
-        button_open_location.connect("clicked", open_location)
-
-        notebook = Gtk.Notebook()
-        notebook.set_margin_start(10)
-        notebook.set_margin_end(10)
-        notebook.set_margin_top(10)
-        notebook.set_margin_bottom(10)
-        notebook.set_halign(Gtk.Align.FILL)
-        notebook.set_valign(Gtk.Align.FILL)
-        notebook.set_vexpand(True)
-        notebook.set_hexpand(True)
-
-        tab_box1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        tab_label1 = Gtk.Label(label="Proton")
-        tab_label1.set_width_chars(15)
-        tab_label1.set_xalign(0.5)
-        tab_box1.pack_start(tab_label1, True, True, 0)
-        tab_box1.set_hexpand(True)
-
-        tab_box2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        tab_label2 = Gtk.Label(label="UMU-Launcher")
-        tab_label2.set_width_chars(15)
-        tab_label2.set_xalign(0.5)
-        tab_box2.pack_start(tab_label2, True, True, 0)
-        tab_box2.set_hexpand(True)
-
-        notebook.append_page(scrolled_window1, tab_box1)
-        notebook.append_page(scrolled_window2, tab_box2)
-
-        content_area = dialog.get_content_area()
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_copy_clipboard, True, True, 0)
-        box_bottom.pack_start(button_open_location, True, True, 0)
-
-        content_area.add(notebook)
-        content_area.add(box_bottom)
-
-        tab_box1.show_all()
-        tab_box2.show_all()
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
 
     # ── Game Data Operations ─────────────────────────────────────────────
 

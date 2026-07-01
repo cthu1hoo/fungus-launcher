@@ -23,7 +23,6 @@ __all__ = [
     "icons_dir",
     "latest_games",
     "load_games_json",
-    "logs_dir",
     "run_file",
     "running_games",
     "save_games_json",
@@ -47,7 +46,6 @@ from faugus.constants import (
     faugus_run,
     icons_dir,
     latest_games,
-    logs_dir,
     running_games,
 )
 from faugus.dialogs import ConfirmationDialog, SandboxWarningDialog

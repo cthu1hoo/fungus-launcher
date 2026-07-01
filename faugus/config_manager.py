@@ -23,12 +23,10 @@ class ConfigManager:
             'start-boot': 'False',
             'mono-icon': 'False',
             'start-maximized': 'False',
-            'enable-logging': 'False',
             'wayland-driver': 'False',
             'enable-hdr': 'False',
             'enable-wow64': 'False',
             'language': lang,
-            'logging-warning': 'False',
             'show-hidden': 'False',
             'game-directories': '',
         }

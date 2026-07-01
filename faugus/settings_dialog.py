@@ -15,7 +15,6 @@ from faugus.constants import (
     faugus_png,
     faugus_proton_manager,
     faugus_run,
-    logs_dir,
     setup_i18n,
     umu_run
 )
@@ -34,7 +33,6 @@ class SettingsDialog(Gtk.Dialog):
         self.set_resizable(False)
         self.set_icon_from_file(faugus_png)
         self.parent = parent
-        self.logging_warning = False
         self.modified = False
 
         css_provider = Gtk.CssProvider()
@@ -259,10 +257,6 @@ class SettingsDialog(Gtk.Dialog):
         self.checkbox_splash_disable = Gtk.CheckButton(label=_("Disable splash window"))
         self.checkbox_splash_disable.set_active(False)
 
-        # Create checkbox for 'Enable logging' option
-        self.checkbox_enable_logging = Gtk.CheckButton(label=_("Enable logging"))
-        self.checkbox_enable_logging.set_active(False)
-
         self.checkbox_show_hidden = Gtk.CheckButton(label=_("Show hidden games"))
         self.checkbox_show_hidden.set_active(False)
         self.checkbox_show_hidden.set_tooltip_text(_("Press Ctrl+H to show/hide games."))
@@ -326,10 +320,6 @@ class SettingsDialog(Gtk.Dialog):
         # Button Restore
         button_restore = Gtk.Button(label=_("Restore"))
         button_restore.connect("clicked", self.on_button_restore_clicked)
-
-        self.button_clearlogs = Gtk.Button()
-        self.update_button_label()
-        self.button_clearlogs.connect("clicked", self.on_clear_logs_clicked)
 
         self.label_envar = Gtk.Label(label=_("Global Environment Variables"))
         self.label_envar.set_halign(Gtk.Align.START)
@@ -420,14 +410,6 @@ class SettingsDialog(Gtk.Dialog):
         grid_tools.set_margin_top(10)
         grid_tools.set_margin_bottom(10)
 
-        grid_logs = Gtk.Grid()
-        grid_logs.set_row_spacing(10)
-        grid_logs.set_column_spacing(10)
-        grid_logs.set_margin_start(10)
-        grid_logs.set_margin_end(10)
-        grid_logs.set_margin_top(10)
-        grid_logs.set_margin_bottom(10)
-
         grid_miscellaneous = Gtk.Grid()
         grid_miscellaneous.set_row_spacing(10)
         grid_miscellaneous.set_column_spacing(10)
@@ -491,10 +473,6 @@ class SettingsDialog(Gtk.Dialog):
         grid_tools.attach(self.checkbox_disable_hidraw, 0, 3, 1, 1)
         grid_tools.attach(box_buttons, 2, 0, 1, 4)
 
-        grid_logs.attach(self.checkbox_enable_logging, 0, 0, 1, 1)
-        grid_logs.attach(self.button_clearlogs, 0, 1, 1, 1)
-        self.button_clearlogs.set_hexpand(True)
-
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_splash_disable, 0, 3, 1, 1)
         grid_miscellaneous.attach(self.checkbox_mono_icon, 0, 6, 1, 1)
@@ -520,7 +498,6 @@ class SettingsDialog(Gtk.Dialog):
 
         box_mid.pack_start(self.label_miscellaneous, False, False, 0)
         box_mid.pack_start(grid_miscellaneous, False, False, 0)
-        box_mid.pack_start(grid_logs, False, False, 0)
 
         box_right.pack_start(grid_envar, False, False, 0)
         box_right.pack_end(grid_backup, False, False, 0)
@@ -600,20 +577,6 @@ class SettingsDialog(Gtk.Dialog):
                 return f"{total:.1f} {unit}"
             total /= 1024.0
         return f"{total:.1f} TB"
-
-    def update_button_label(self):
-        if os.path.exists(logs_dir):
-            size = self.get_dir_size(logs_dir)
-            self.button_clearlogs.set_label(_("Clear Logs (%s)") % size)
-            self.button_clearlogs.set_sensitive(True)
-        else:
-            self.button_clearlogs.set_label(_("Clear Logs"))
-            self.button_clearlogs.set_sensitive(False)
-
-    def on_clear_logs_clicked(self, button):
-        if os.path.exists(logs_dir):
-            shutil.rmtree(logs_dir)
-        self.update_button_label()
 
     def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         result = widget.get_path_at_pos(x, y)
@@ -714,7 +677,6 @@ class SettingsDialog(Gtk.Dialog):
         checkbox_splash_disable = self.checkbox_splash_disable.get_active()
         checkbox_mono_icon = self.checkbox_mono_icon.get_active()
         checkbox_close_after_launcher = self.checkbox_close_after_launch.get_active()
-        checkbox_enable_logging = self.checkbox_enable_logging.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
         checkbox_wayland_driver = self.checkbox_wayland_driver.get_active()
         checkbox_enable_hdr = self.checkbox_enable_hdr.get_active()
@@ -722,7 +684,6 @@ class SettingsDialog(Gtk.Dialog):
         checkbox_start_maximized = self.checkbox_start_maximized.get_active()
 
         language = self.lang_codes.get(combobox_language, "en_US")
-        logging_warning = self.logging_warning
 
         config = ConfigManager()
         config.save_with_values(
@@ -735,12 +696,10 @@ class SettingsDialog(Gtk.Dialog):
             checkbox_splash_disable,
             checkbox_mono_icon,
             checkbox_start_maximized,
-            checkbox_enable_logging,
             checkbox_wayland_driver,
             checkbox_enable_hdr,
             checkbox_enable_wow64,
             language,
-            logging_warning,
             checkbox_show_hidden
         )
 
@@ -1096,13 +1055,11 @@ class SettingsDialog(Gtk.Dialog):
         splash_disable = cfg.config.get('splash-disable', 'False') == 'True'
         self.mono_icon = cfg.config.get('mono-icon', 'False') == 'True'
         start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        enable_logging = cfg.config.get('enable-logging', 'False') == 'True'
         show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
         wayland_driver = cfg.config.get('wayland-driver', 'False') == 'True'
         enable_hdr = cfg.config.get('enable-hdr', 'False') == 'True'
         enable_wow64 = cfg.config.get('enable-wow64', 'False') == 'True'
         self.language = cfg.config.get('language', '')
-        self.logging_warning = cfg.config.get('logging-warning', 'False') == 'True'
         game_dirs_str = cfg.config.get('game-directories', '').strip()
 
         self.checkbox_close_after_launch.set_active(close_on_launch)
@@ -1123,7 +1080,6 @@ class SettingsDialog(Gtk.Dialog):
         self.checkbox_splash_disable.set_active(splash_disable)
         self.checkbox_mono_icon.set_active(self.mono_icon)
         self.checkbox_start_maximized.set_active(start_maximized)
-        self.checkbox_enable_logging.set_active(enable_logging)
         self.checkbox_show_hidden.set_active(show_hidden)
         self.checkbox_wayland_driver.set_active(wayland_driver)
         self.checkbox_enable_hdr.set_active(enable_hdr)

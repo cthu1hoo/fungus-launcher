@@ -586,8 +586,6 @@ class AddGame(Gtk.Dialog):
             escaped_file_run = file_run.replace("'", "'\\''")
             command_parts = []
 
-            if title_formatted:
-                command_parts.append(f"LOG_DIR={title_formatted}")
             if prefix:
                 command_parts.append(f"WINEPREFIX='{prefix}'")
             if title_formatted:
@@ -852,8 +850,6 @@ class AddGame(Gtk.Dialog):
         command_parts = []
 
         # Add command parts if they are not empty
-        if title_formatted:
-            command_parts.append(f"LOG_DIR='{title_formatted}'")
         if prefix:
             command_parts.append(f"WINEPREFIX='{prefix}'")
         if title_formatted:
@@ -896,18 +892,10 @@ class AddGame(Gtk.Dialog):
             self.set_sensitive(True)
             return
 
-        title = self.entry_title.get_text()
-        prefix = self.entry_prefix.get_text()
-        title_formatted = format_title(title)
         runner = self.combobox_runner.get_active_text()
 
         command_parts = []
 
-        # Add command parts if they are not empty
-        if title_formatted:
-            command_parts.append(f"LOG_DIR={title_formatted}")
-        if prefix:
-            command_parts.append(f"WINEPREFIX='{prefix}'")
         command_parts.append(f"GAMEID=winetricks-gui")
         command_parts.append(f"STORE=none")
         if runner:
