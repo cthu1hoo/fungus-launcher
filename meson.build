@@ -24,7 +24,6 @@ fs = import('fs')
 gnome = import('gnome')
 
 subdir('assets')
-subdir('languages')
 subdir('data')
 subdir('faugus')
 
