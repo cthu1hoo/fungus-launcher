@@ -169,13 +169,13 @@ class ProtonDownloader(Gtk.Dialog):
 
         # Show the bottom progress bar during the initial fetch.
         GLib.idle_add(self._show_loading_state)
-        self._refresh_button.set_sensitive(False)
 
         # Add a refresh button to the action area.
         action_area = self.get_action_area()
         self._refresh_button = Gtk.Button.new_from_icon_name("view-refresh-symbolic", Gtk.IconSize.BUTTON)
         self._refresh_button.set_tooltip_text(_("Refresh releases list"))
         self._refresh_button.connect("clicked", self._on_refresh_clicked)
+        self._refresh_button.set_sensitive(False)
         action_area.pack_start(self._refresh_button, False, False, 0)
         self._refresh_button.show()
 
