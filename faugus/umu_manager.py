@@ -6,11 +6,13 @@ locally installed version, and download/install the binary.
 """
 
 import os
+import tarfile
+import tempfile
 
 import requests
 
-UMU_URL_TEMPLATE = (
-    "https://github.com/Open-Wine-Components/umu-launcher/releases/download/{}/umu-run"
+UMU_TAR_URL_TEMPLATE = (
+    "https://github.com/Open-Wine-Components/umu-launcher/releases/download/{}/umu-launcher-{}-zipapp.tar"
 )
 UMU_VERSION_API = "https://api.github.com/repos/Open-Wine-Components/umu-launcher/releases"
 
@@ -26,13 +28,20 @@ def get_latest_umu_version() -> str | None:
     Returns the tag string (e.g. ``"1.21.4"``) or ``None`` on failure.
     """
     try:
+        print(f"[UMU] Fetching latest version from {UMU_VERSION_API}")
         r = requests.get(UMU_VERSION_API, timeout=5)
+        print(f"[UMU] Response status: {r.status_code}")
         if r.status_code == 200:
             releases = r.json()
             if releases:
-                return releases[0]["tag_name"]
-    except Exception:
-        return None
+                tag = releases[0]["tag_name"]
+                print(f"[UMU] Latest version: {tag}")
+                return tag
+            print("[UMU] No releases found")
+        print(f"[UMU] Unexpected status: {r.status_code}, body: {r.text[:200]}")
+    except Exception as e:
+        print(f"[UMU] Error fetching version: {e}")
+    return None
 
 
 def get_installed_umu_version() -> str | None:
@@ -52,53 +61,101 @@ def is_umu_installed() -> bool:
 
 
 def download_umu_run(version: str, progress_callback=None) -> bool:
-    """Download and install the UMU-Launcher binary.
+    """Download and install the UMU-Launcher binary from a tar archive.
+
+    The release asset is a tar containing ``umu/umu-run``. We extract just
+    the ``umu-run`` executable and place it at ``UMU_BIN_PATH``.
 
     Args:
-        version:    The tag to download (e.g. ``"1.21.4"``).
+        version:    The tag to download (e.g. ``"1.4.0"``).
         progress_callback: Optional callable receiving ``percent: int``.
 
     Returns:
         ``True`` on success, ``False`` on failure.
     """
+    print(f"[UMU] Installing version {version}")
+    print(f"[UMU] Install dir: {UMU_INSTALL_DIR}")
+    print(f"[UMU] Binary path: {UMU_BIN_PATH}")
+
     try:
         os.makedirs(UMU_INSTALL_DIR, exist_ok=True)
-    except OSError:
+        print(f"[UMU] Directory ready: {os.path.isdir(UMU_INSTALL_DIR)}")
+    except OSError as e:
+        print(f"[UMU] Failed to create directory: {e}")
         return False
 
-    url = UMU_URL_TEMPLATE.format(version)
+    url = UMU_TAR_URL_TEMPLATE.format(version, version)
+    print(f"[UMU] Download URL: {url}")
     try:
-        r = requests.get(url, timeout=10, stream=True)
+        r = requests.get(url, timeout=15, stream=True)
+        print(f"[UMU] Download response status: {r.status_code}")
         if r.status_code != 200:
+            print(f"[UMU] Response body: {r.text[:500]}")
             return False
-    except Exception:
+    except Exception as e:
+        print(f"[UMU] Download request failed: {e}")
         return False
 
     total = int(r.headers.get("content-length", 0))
+    print(f"[UMU] Content-Length: {total}")
 
+    # Download tar to a temp file, then extract umu-run
+    tmp_path = None
     try:
-        with open(UMU_BIN_PATH, "wb") as f:
+        with tempfile.NamedTemporaryFile(suffix=".tar", delete=False) as tmp:
+            tmp_path = tmp.name
             downloaded = 0
             for chunk in r.iter_content(chunk_size=8192):
-                f.write(chunk)
+                tmp.write(chunk)
                 downloaded += len(chunk)
                 if progress_callback and total:
                     progress_callback(int(downloaded / total * 100))
 
-        os.chmod(UMU_BIN_PATH, 0o755)
+        print(f"[UMU] Downloaded {downloaded} bytes to temp file")
 
-        with open(UMU_VERSION_FILE, "w", encoding="utf-8") as f:
-            f.write(version)
+        # Extract umu-run from the tar archive
+        with tarfile.open(tmp_path, "r:") as tar:
+            member = tar.extractfile("umu/umu-run")
+            if member is None:
+                print("[UMU] Could not find umu/umu-run in archive")
+                os.remove(tmp_path)
+                return False
 
-        return True
+            with open(UMU_BIN_PATH, "wb") as f:
+                f.write(member.read())
 
-    except Exception:
-        # Clean up partial download on failure
+        os.remove(tmp_path)
+        print(f"[UMU] Extracted umu-run from archive")
+
+    except Exception as e:
+        print(f"[UMU] Error during extraction: {e}")
+        # Clean up
+        if tmp_path is not None:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
         try:
             os.remove(UMU_BIN_PATH)
         except OSError:
             pass
         return False
+
+    try:
+        os.chmod(UMU_BIN_PATH, 0o755)
+    except OSError as e:
+        print(f"[UMU] Failed to set executable permission: {e}")
+        return False
+
+    try:
+        with open(UMU_VERSION_FILE, "w", encoding="utf-8") as f:
+            f.write(version)
+    except OSError as e:
+        print(f"[UMU] Failed to write version file: {e}")
+        return False
+
+    print(f"[UMU] Installed successfully, version written to {UMU_VERSION_FILE}")
+    return True
 
 
 def check_and_install_if_needed(progress_callback=None) -> bool:
@@ -111,10 +168,13 @@ def check_and_install_if_needed(progress_callback=None) -> bool:
         ``True`` if UMU is now available (was already installed or just
         downloaded), ``False`` if the download failed.
     """
-    if is_umu_installed():
+    installed = is_umu_installed()
+    print(f"[UMU] Already installed: {installed}")
+    if installed:
         return True
 
     latest = get_latest_umu_version()
+    print(f"[UMU] Latest version result: {latest}")
     if latest is None:
         return False
 

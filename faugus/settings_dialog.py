@@ -863,7 +863,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 buttons=Gtk.ButtonsType.OK,
                 text=_("Download failed"),
             )
-            error_dialog.set_secondary_text(
+            error_dialog.format_secondary_text(
                 _("Could not download UMU-Launcher. "
                   "Please check your internet connection and try again.")
             )
