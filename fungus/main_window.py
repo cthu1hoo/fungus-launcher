@@ -1037,73 +1037,12 @@ class Main(Gtk.ApplicationWindow):
     # ── Keyboard Events ──────────────────────────────────────────────────
 
     def on_key_press_event(self, widget, event):
-        """Handle keyboard shortcuts: Ctrl+H toggles hidden games, arrow keys navigate, Enter plays, Delete removes."""
-        if event.keyval == Gdk.KEY_h and event.state & Gdk.ModifierType.CONTROL_MASK:
-            try:
-                with open(config_file_dir, encoding="utf-8") as f:
-                    lines = f.readlines()
-
-                new_lines = []
-                found = False
-
-                for line in lines:
-                    stripped = line.strip()
-                    if stripped.lower().startswith("show-hidden"):
-                        sep_index = line.find("=")
-                        if sep_index != -1:
-                            left = line[:sep_index]
-                            right = line[sep_index + 1:].strip()
-                            new_value = "False" if right.lower() == "true" else "True"
-                            new_lines.append(f"{left}={new_value}\n")
-                            found = True
-                        else:
-                            new_lines.append(line)
-                    else:
-                        new_lines.append(line)
-
-                if not found:
-                    new_lines.append("show-hidden=True\n")
-
-                with open(config_file_dir, "w", encoding="utf-8") as f:
-                    f.writelines(new_lines)
-
-                self.load_config()
-                self.update_list()
-                self.select_first_child()
-                return True
-            except Exception:
-                return False
-
-        selected_children = self.flowbox.get_selected_children()
-        if not selected_children:
-            return None
-
-        selected_child = selected_children[0]
-        current_focus = self.get_focus()
-
-        if event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right):
-            if current_focus not in self.flowbox.get_children():
-                selected_child.grab_focus()
-
+        """Handle keyboard shortcuts: Ctrl+H toggles hidden games, Enter plays."""
         if event.keyval == Gdk.KEY_Return:
-            self._launch_game(selected_child.game)
-        elif event.keyval == Gdk.KEY_Delete:
-            self.on_button_delete_clicked(selected_child)
-
-        if event.string:
-            if event.string.isprintable():
-                self.entry_search.grab_focus()
-                current_text = self.entry_search.get_text()
-                new_text = current_text + event.string
-                self.entry_search.set_text(new_text)
-                self.entry_search.set_position(len(new_text))
-            elif event.keyval == Gdk.KEY_BackSpace:
-                self.entry_search.grab_focus()
-                current_text = self.entry_search.get_text()
-                new_text = current_text[:-1]
-                self.entry_search.set_text(new_text)
-                self.entry_search.set_position(len(new_text))
-            return True
+            selected_children = self.flowbox.get_selected_children()
+            if selected_children:
+                self._launch_game(selected_children[0].game)
+                return True
 
         return False
 
