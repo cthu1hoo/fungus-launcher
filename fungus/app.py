@@ -8,7 +8,6 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gio # type: ignore
 
 from fungus.dark_theme import apply_dark_theme
-from fungus.utils import update_games_and_config
 
 
 class FungusApp(Gtk.Application):
@@ -18,8 +17,6 @@ class FungusApp(Gtk.Application):
             flags=Gio.ApplicationFlags.HANDLES_OPEN,
         )
         self.window = None
-
-        update_games_and_config()
 
     def do_startup(self):
         Gtk.Application.do_startup(self)

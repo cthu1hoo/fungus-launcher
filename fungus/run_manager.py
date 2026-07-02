@@ -28,7 +28,7 @@ from fungus.constants import (
 )
 from fungus.game_model import Game, load_games_json, save_games_json
 from fungus.path_manager import PathManager
-from fungus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
+from fungus.utils import has_proton_installed, is_executable_in_whitelist
 from fungus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
 
 # Path to the UMU Steam Runtime (used by umu-run)
@@ -989,7 +989,6 @@ def main():
     from fungus.dark_theme import apply_dark_theme
 
     apply_dark_theme()
-    update_games_and_config()
 
     parser = argparse.ArgumentParser(description=None)
     parser.add_argument("--game")

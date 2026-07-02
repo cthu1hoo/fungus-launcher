@@ -21,13 +21,12 @@ __all__ = [
     "icons_dir",
     "load_games_json",
     "save_games_json",
-    "update_game_field",
-    "update_games_and_config",
+    "update_game_field"
 ]
 
 __version__ = "0.1.0"
 
-from fungus.app import FungusApp, update_games_and_config
+from fungus.app import FungusApp
 from fungus.config_manager import ConfigManager
 from fungus.constants import (
     fungus_version,
