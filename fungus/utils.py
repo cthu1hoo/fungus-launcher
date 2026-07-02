@@ -17,6 +17,21 @@ def format_title(title):
     return re.sub(r"\s+", "-", title)
 
 
+def is_valid_prefix_path(path: str) -> bool:
+    """Check whether *path* lies within the configured prefixes directory.
+
+    Returns ``True`` only if the resolved path is the prefixes directory
+    itself or a descendant of it.
+    """
+    from fungus.constants import prefixes_dir
+
+    expanded = os.path.expanduser(path)
+    resolved = os.path.realpath(expanded)
+    safe_root = os.path.realpath(prefixes_dir)
+
+    return resolved == safe_root or resolved.startswith(safe_root + os.sep)
+
+
 def is_safe_prefix_path(path: str) -> bool:
     """Check whether *path* is a safe target for recursive deletion.
 

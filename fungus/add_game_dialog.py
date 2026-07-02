@@ -27,7 +27,13 @@ from fungus.constants import (
     prefixes_dir,
 )
 
-from fungus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, pick_folder, _validate_text
+from fungus.utils import (
+    EntryTooltipMixin,
+    format_title,
+    is_valid_prefix_path,
+    pick_folder,
+    _validate_text,
+)
 
 
 
@@ -156,6 +162,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         css = """
         .required {
             border-color: Red;
+        }
+        .invalid {
+            border-color: DarkRed;
         }
         .combobox {
             border: 1px solid red;
@@ -890,6 +899,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         self.entry_title.get_style_context().remove_class("required")
         self.entry_prefix.get_style_context().remove_class("required")
+        self.entry_prefix.get_style_context().remove_class("invalid")
         self.entry_path.get_style_context().remove_class("required")
 
         if entry == "prefix":
@@ -904,9 +914,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
                 return False
 
-            if not is_safe_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("required")
-                self.notebook.set_current_page(0)
+            if not is_valid_prefix_path(prefix):
+                self.entry_prefix.get_style_context().add_class("invalid")
+                self.entry_prefix.set_tooltip_text(
+                    f"Prefix must be inside {prefixes_dir}"
+                )
+                self.notebook.set_current_page(1)
                 return False
 
         if entry == "path":
@@ -937,9 +950,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
                 return False
 
-            if not is_safe_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("required")
-                self.notebook.set_current_page(0)
+            if not is_valid_prefix_path(prefix):
+                self.entry_prefix.get_style_context().add_class("invalid")
+                self.entry_prefix.set_tooltip_text(
+                    f"Prefix must be inside {prefixes_dir}"
+                )
+                self.notebook.set_current_page(1)
                 return False
 
         return True
