@@ -1,6 +1,6 @@
 # Fungus Launcher
 
-**Fork of the original [Fungus Launcher](https://github.com/Fungus/fungus-launcher)**.
+**Fork of the original [Faugus Launcher](https://github.com/Faugus/faugus-launcher)**.
 
 A simple and lightweight app for running Windows games using [UMU-Launcher](https://github.com/Open-Wine-Components/umu-launcher).
 
