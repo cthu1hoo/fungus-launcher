@@ -225,10 +225,8 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.box.set_vexpand(True)
         self.box.set_hexpand(True)
 
-        #url = f"https://github.com/Fungus/fungus-launcher/releases"
         label_version = Gtk.Label()
         label_version.set_text(fungus_version)
-        #label_version.set_use_markup(True)
 
         frame = Gtk.Frame()
         frame.set_label_widget(label_version)
