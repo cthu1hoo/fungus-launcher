@@ -107,7 +107,7 @@ class FaugusRun:
         for key in sorted(self.SANDBOX_ENV_KEYS):
             print(f"{key}={os.environ.get(key, '')}")
 
-        print("\n=== UMU-LAUNCHER COMMAND ===")
+        print("\n=== GAME INFORMATION ===")
         print(f"Game: {self.game.title or self.game.gameid}")
         print(f"Path: {self.game.path}")
         print(f"Runner: {self.game.runner or 'default'}")
@@ -153,6 +153,7 @@ class FaugusRun:
 
         # ── Sandbox namespaces ──────────────────────────────────────────
         bwrap_args.extend([
+            "bwrap",
             "--die-with-parent",
             "--as-pid-1",
             "--unshare-user",
@@ -252,14 +253,21 @@ class FaugusRun:
                 self._show_sandbox_warning, exec_path, valid_dirs
             )
 
-        bwrap_args, sandbox_env = self.build_bwrap_command(self.game, valid_dirs, self.env_from_file)
+        bwrap_cmd, sandbox_env = self.build_bwrap_command(self.game, valid_dirs, self.env_from_file)
+
+        print("\n=== FINAL BWRAP COMMAND ===")
+        print(f"{bwrap_cmd}\n")
+
+        print("\n=== FINAL SANDBOX ENV ===")
+        for key in sorted(sandbox_env):
+            print(f"{key}={os.environ.get(key, '')}")
 
         # Merge sandbox env into a copy of the current environment
         run_env = os.environ.copy()
         run_env.update(sandbox_env)
 
         self.process = subprocess.Popen(
-            bwrap_args,
+            bwrap_cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             bufsize=8192,
@@ -736,15 +744,11 @@ class FaugusRun:
 
 
 def handle_command(game: Game):
-    if not game:
-        print("Error: no game provided.", file=sys.stderr)
-        sys.exit(1)
-
-    updater = FaugusRun(game)
-    updater.show_splash_window()
+    run = FaugusRun(game)
+    run.show_splash_window()
 
     def run_process():
-        updater.start_process()
+        run.start_process()
 
     process_thread = Thread(target=run_process)
 

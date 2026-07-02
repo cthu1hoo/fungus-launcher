@@ -485,13 +485,11 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         combobox_default_runner = self.get_default_runner()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
-        checkbox_start_maximized = self.checkbox_start_maximized.get_active()
 
         config = ConfigManager()
         config.save_with_values(
             combobox_default_runner,
             checkbox_discrete_gpu_state,
-            checkbox_start_maximized,
             checkbox_show_hidden
         )
 

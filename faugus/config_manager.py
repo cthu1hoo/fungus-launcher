@@ -10,11 +10,8 @@ config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
 class ConfigManager:
     def __init__(self):
         self.default_config = {
-            'prevent-sleep': 'True',
             'default-runner': 'GE-Proton',
             'discrete-gpu': 'False',
-            'start-boot': 'False',
-            'start-maximized': 'False',
             'show-hidden': 'False',
             'game-directories': '',
         }
