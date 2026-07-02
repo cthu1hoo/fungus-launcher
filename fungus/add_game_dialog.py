@@ -27,7 +27,13 @@ from fungus.constants import (
     prefixes_dir,
 )
 
-from fungus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, pick_folder, _validate_text
+from fungus.utils import (
+    EntryTooltipMixin,
+    format_title,
+    is_valid_prefix_path,
+    pick_folder,
+    _validate_text,
+)
 
 
 
@@ -157,6 +163,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         .required {
             border-color: Red;
         }
+        .invalid {
+            border-color: DarkRed;
+        }
         .combobox {
             border: 1px solid red;
         }
@@ -186,10 +195,10 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.entry_path.set_tooltip_text("/path/to/the/exe")
         self.entry_path.set_has_tooltip(True)
         self.entry_path.connect("query-tooltip", self.on_entry_query_tooltip)
-        self.button_search = Gtk.Button()
-        self.button_search.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
-        self.button_search.connect("clicked", self.on_button_search_clicked)
-        self.button_search.set_size_request(50, -1)
+        self.button_pick_exe = Gtk.Button()
+        self.button_pick_exe.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
+        self.button_pick_exe.connect("clicked", self.on_button_pick_exe_clicked)
+        self.button_pick_exe.set_size_request(50, -1)
 
         # Widgets for prefix
         self.label_prefix = Gtk.Label(label="Prefix")
@@ -199,10 +208,10 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.entry_prefix.set_tooltip_text("/path/to/the/prefix")
         self.entry_prefix.set_has_tooltip(True)
         self.entry_prefix.connect("query-tooltip", self.on_entry_query_tooltip)
-        self.button_search_prefix = Gtk.Button()
-        self.button_search_prefix.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
-        self.button_search_prefix.connect("clicked", self.on_button_search_prefix_clicked)
-        self.button_search_prefix.set_size_request(50, -1)
+        self.button_browse_prefix = Gtk.Button()
+        self.button_browse_prefix.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
+        self.button_browse_prefix.connect("clicked", self.on_button_browse_prefix_clicked)
+        self.button_browse_prefix.set_size_request(50, -1)
 
         # Widgets for runner
         self.label_runner = Gtk.Label(label="Proton")
@@ -335,17 +344,16 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_path.attach(self.label_path, 0, 0, 1, 1)
         self.grid_path.attach(self.entry_path, 0, 1, 3, 1)
         self.entry_path.set_hexpand(True)
-        self.grid_path.attach(self.button_search, 3, 1, 1, 1)
+        self.grid_path.attach(self.button_pick_exe, 3, 1, 1, 1)
 
         self.grid_prefix.attach(self.label_prefix, 0, 0, 1, 1)
         self.grid_prefix.attach(self.entry_prefix, 0, 1, 3, 1)
         self.entry_prefix.set_hexpand(True)
-        self.grid_prefix.attach(self.button_search_prefix, 3, 1, 1, 1)
+        self.grid_prefix.attach(self.button_browse_prefix, 3, 1, 1, 1)
 
         self.grid_runner.attach(self.label_runner, 0, 0, 1, 1)
         self.grid_runner.attach(self.combobox_runner, 0, 1, 1, 1)
         self.combobox_runner.set_hexpand(True)
-        self.combobox_runner.connect("changed", self.on_combobox_changed)
 
         self.label_shortcut.set_hexpand(True)
         self.grid_shortcut.add(self.checkbox_shortcut_desktop)
@@ -421,63 +429,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def on_image_clicked(self, widget, event):
         """Show the icon context menu on right-click."""
         self.menu.popup_at_pointer(event)
-
-    def on_combobox_changed(self, combobox):
-        """Toggle visibility of fields based on the selected runner (Proton or native)."""
-        active_index = combobox.get_active()
-
-        def cleanup_fields():
-            self.entry_title.set_text("")
-            self.entry_launch_arguments.set_text("")
-            self.entry_path.set_text("")
-            self.entry_prefix.set_text("")
-            self.checkbox_shortcut_desktop.set_active(False)
-            self.checkbox_shortcut_appmenu.set_active(False)
-            self.entry_protonfix.set_text("")
-            self.entry_launch_arguments.set_text("")
-            self.entry_game_arguments.set_text("")
-            self.entry_title.get_style_context().remove_class("required")
-            self.entry_prefix.get_style_context().remove_class("required")
-            self.entry_path.get_style_context().remove_class("required")
-
-        cleanup_fields()
-
-        if active_index == 0:
-            self.grid_title.set_visible(True)
-            self.grid_path.set_visible(True)
-            self.grid_runner.set_visible(True)
-            self.grid_prefix.set_visible(True)
-            self.button_winetricks.set_visible(True)
-            self.button_winecfg.set_visible(True)
-            self.button_run.set_visible(True)
-            if not self._is_editing:
-                self.button_winetricks.set_sensitive(False)
-                self.button_winetricks.set_tooltip_text(
-                    "This is only available after adding the game.")
-                self.button_winecfg.set_sensitive(False)
-                self.button_winecfg.set_tooltip_text(
-                    "This is only available after adding the game.")
-                self.button_run.set_sensitive(False)
-                self.button_run.set_tooltip_text(
-                    "This is only available after adding the game.")
-            self.grid_protonfix.set_visible(True)
-            self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
-        if active_index == 1:
-            self.grid_title.set_visible(True)
-            self.grid_path.set_visible(True)
-            self.grid_runner.set_visible(False)
-            self.grid_prefix.set_visible(False)
-            self.button_winetricks.set_visible(False)
-            self.button_winecfg.set_visible(False)
-            self.button_run.set_visible(False)
-            self.grid_protonfix.set_visible(False)
-            self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
 
     def populate_combobox_with_runners(self):
         """Fill the Proton runner combobox with available runners."""
@@ -842,7 +793,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         command_thread = threading.Thread(target=run_command)
         command_thread.start()
 
-    def on_button_search_clicked(self, widget):
+    def on_button_pick_exe_clicked(self, widget):
         """Open a file chooser for the game executable and auto-extract an icon."""
         if not self.entry_path.get_text():
             initial_folder = os.path.expanduser("~/")
@@ -922,7 +873,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         filechooser.destroy()
 
-    def on_button_search_prefix_clicked(self, widget):
+    def on_button_browse_prefix_clicked(self, widget):
         """Open a folder chooser for the Wine prefix."""
         current = self.entry_prefix.get_text()
         folder = pick_folder(
@@ -948,6 +899,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         self.entry_title.get_style_context().remove_class("required")
         self.entry_prefix.get_style_context().remove_class("required")
+        self.entry_prefix.get_style_context().remove_class("invalid")
         self.entry_path.get_style_context().remove_class("required")
 
         if entry == "prefix":
@@ -962,9 +914,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
                 return False
 
-            if not is_safe_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("required")
-                self.notebook.set_current_page(0)
+            if not is_valid_prefix_path(prefix):
+                self.entry_prefix.get_style_context().add_class("invalid")
+                self.entry_prefix.set_tooltip_text(
+                    f"Prefix must be inside {prefixes_dir}"
+                )
+                self.notebook.set_current_page(1)
                 return False
 
         if entry == "path":
@@ -995,9 +950,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
                 return False
 
-            if not is_safe_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("required")
-                self.notebook.set_current_page(0)
+            if not is_valid_prefix_path(prefix):
+                self.entry_prefix.get_style_context().add_class("invalid")
+                self.entry_prefix.set_tooltip_text(
+                    f"Prefix must be inside {prefixes_dir}"
+                )
+                self.notebook.set_current_page(1)
                 return False
 
         return True

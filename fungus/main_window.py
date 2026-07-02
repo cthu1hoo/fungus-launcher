@@ -17,16 +17,18 @@ from fungus.constants import (
     backup_dir,
     fungus_backup,
     games_json,
-    config_file_dir,
     desktop_dir,
     fungus_launcher_dir,
     fungus_png,
     fungus_run,
     icons_dir,
     umu_run,
-    VERSION,
+    fungus_version,
 )
-from fungus.dialogs import show_warning_dialog
+from fungus.dialogs import (
+    GameDirectoriesNotConfiguredDialog,
+    show_warning_dialog,
+)
 from fungus.game_model import (
     Game,
     backup_games_file,
@@ -48,7 +50,7 @@ class Main(Gtk.ApplicationWindow):
         super().__init__(application=app, title="Fungus Launcher")
         self.set_icon_from_file(fungus_png)
         self.connect("delete-event", self.on_close)
-        print(f"Fungus Launcher {VERSION}")
+        print(f"Fungus Launcher {fungus_version}")
 
         self.start_maximized = False
         self.current_prefix = None
@@ -78,6 +80,10 @@ class Main(Gtk.ApplicationWindow):
 
         self.load_config()
 
+        # Store whether discrete GPU is globally enabled — used by
+        # on_item_right_click to show/hide the "Play on iGPU" menu item.
+        self._discrete_gpu = ConfigManager().get_bool("discrete-gpu", False)
+
         self.context_menu = Gtk.Menu()
 
         self.menu_item_title = Gtk.MenuItem(label="")
@@ -93,6 +99,11 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_play = Gtk.MenuItem(label="Play")
         self.menu_item_play.connect("activate", self.on_context_menu_play)
         self.context_menu.append(self.menu_item_play)
+
+        self.menu_item_play_igpu = Gtk.MenuItem(label="Play on iGPU")
+        self.menu_item_play_igpu.connect("activate", self.on_context_menu_play_igpu)
+        self.menu_item_play_igpu.set_visible(False)
+        self.context_menu.append(self.menu_item_play_igpu)
 
         self.menu_item_edit = Gtk.MenuItem(label="Edit")
         self.menu_item_edit.connect("activate", self.on_context_menu_edit)
@@ -320,6 +331,9 @@ class Main(Gtk.ApplicationWindow):
                 self.menu_item_game.set_visible(True)
                 self.menu_item_prefix.set_visible(True)
 
+                # Show "Play on iGPU" only when global discrete GPU is enabled
+                self.menu_item_play_igpu.set_visible(self._discrete_gpu)
+
                 if os.path.dirname(game.path):
                     self.menu_item_game.set_sensitive(True)
                     self.current_game = os.path.dirname(game.path)
@@ -494,6 +508,11 @@ class Main(Gtk.ApplicationWindow):
         """Launch the currently selected game."""
         selected_item = self.flowbox.get_selected_children()[0]
         self._launch_game(selected_item.game)
+
+    def on_context_menu_play_igpu(self, menu_item):
+        """Launch the currently selected game using the integrated GPU."""
+        selected_item = self.flowbox.get_selected_children()[0]
+        self._launch_game(selected_item.game, igpu=True)
 
     def on_context_menu_edit(self, menu_item):
         """Open the edit dialog for the currently selected game."""
@@ -756,13 +775,25 @@ class Main(Gtk.ApplicationWindow):
             error_dialog.run()
             error_dialog.destroy()
 
-    def _launch_game(self, game):
-        """Launch the given game via fungus_run."""
+    def _launch_game(self, game, igpu: bool = False):
+        """Launch the given game via fungus_run.
+
+        Parameters
+        ----------
+        game : Game
+            The game to launch.
+        igpu : bool
+            If True, pass ``--igpu`` to override discrete GPU and use the
+            integrated GPU for this invocation only.
+        """
         game_directory = os.path.dirname(game.path)
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
-        self.process = subprocess.Popen(
-            [sys.executable, fungus_run, "--game", game.gameid], cwd=cwd)
+        cmd = [sys.executable, fungus_run, "--game", game.gameid]
+        if igpu:
+            cmd.append("--igpu")
+
+        self.process = subprocess.Popen(cmd, cwd=cwd)
 
         GLib.child_watch_add(self.process.pid, self.on_process_exit)
 
@@ -776,67 +807,7 @@ class Main(Gtk.ApplicationWindow):
 
         # Validate that game-directories is configured before allowing launch
         if not self.game_directories:
-            dialog = Gtk.Dialog(
-                title="Game Directories Not Configured",
-                parent=self,
-                modal=True
-            )
-            dialog.set_resizable(False)
-            dialog.set_icon_from_file(fungus_png)
-
-            content_area = dialog.get_content_area()
-            content_area.set_border_width(0)
-
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            box.set_margin_start(20)
-            box.set_margin_end(20)
-            box.set_margin_top(20)
-            box.set_margin_bottom(20)
-
-            label_title = Gtk.Label()
-            label_title.set_markup("<b>Game Directories Not Configured</b>")
-            label_title.set_halign(Gtk.Align.CENTER)
-
-            label_desc = Gtk.Label()
-            label_desc.set_line_wrap(True)
-            label_desc.set_max_width_chars(50)
-            label_desc.set_halign(Gtk.Align.CENTER)
-            label_desc.set_markup(
-                "The game-directories setting is currently empty. "
-                "Without at least one directory configured, the sandboxed "
-                "game environment will have no access to your game files.\n\n"
-                "Please add at least one game directory in Settings before launching."
-            )
-
-            button_open_settings = Gtk.Button(label="Open Settings")
-            button_open_settings.set_size_request(180, -1)
-            button_cancel = Gtk.Button(label="Cancel")
-            button_cancel.set_size_request(120, -1)
-
-            def on_open_settings(_btn):
-                dialog.response(Gtk.ResponseType.YES)
-
-            def on_cancel(_btn):
-                dialog.response(Gtk.ResponseType.CANCEL)
-
-            button_open_settings.connect("clicked", on_open_settings)
-            button_cancel.connect("clicked", on_cancel)
-
-            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-            btn_box.set_halign(Gtk.Align.CENTER)
-            btn_box.pack_start(button_open_settings, False, False, 0)
-            btn_box.pack_start(button_cancel, False, False, 0)
-
-            box.pack_start(label_title, False, False, 0)
-            box.pack_start(label_desc, False, False, 0)
-            box.pack_end(btn_box, False, False, 0)
-
-            content_area.add(box)
-            dialog.show_all()
-
-            response = dialog.run()
-            dialog.destroy()
-
+            response = GameDirectoriesNotConfiguredDialog(self).result
             if response == Gtk.ResponseType.YES:
                 settings_dialog = SettingsDialog(self)
                 settings_dialog.connect(
@@ -1008,73 +979,12 @@ class Main(Gtk.ApplicationWindow):
     # ── Keyboard Events ──────────────────────────────────────────────────
 
     def on_key_press_event(self, widget, event):
-        """Handle keyboard shortcuts: Ctrl+H toggles hidden games, arrow keys navigate, Enter plays, Delete removes."""
-        if event.keyval == Gdk.KEY_h and event.state & Gdk.ModifierType.CONTROL_MASK:
-            try:
-                with open(config_file_dir, encoding="utf-8") as f:
-                    lines = f.readlines()
-
-                new_lines = []
-                found = False
-
-                for line in lines:
-                    stripped = line.strip()
-                    if stripped.lower().startswith("show-hidden"):
-                        sep_index = line.find("=")
-                        if sep_index != -1:
-                            left = line[:sep_index]
-                            right = line[sep_index + 1:].strip()
-                            new_value = "False" if right.lower() == "true" else "True"
-                            new_lines.append(f"{left}={new_value}\n")
-                            found = True
-                        else:
-                            new_lines.append(line)
-                    else:
-                        new_lines.append(line)
-
-                if not found:
-                    new_lines.append("show-hidden=True\n")
-
-                with open(config_file_dir, "w", encoding="utf-8") as f:
-                    f.writelines(new_lines)
-
-                self.load_config()
-                self.update_list()
-                self.select_first_child()
-                return True
-            except Exception:
-                return False
-
-        selected_children = self.flowbox.get_selected_children()
-        if not selected_children:
-            return None
-
-        selected_child = selected_children[0]
-        current_focus = self.get_focus()
-
-        if event.keyval in (Gdk.KEY_Up, Gdk.KEY_Down, Gdk.KEY_Left, Gdk.KEY_Right):
-            if current_focus not in self.flowbox.get_children():
-                selected_child.grab_focus()
-
+        """Handle keyboard shortcuts: Enter plays, keyboard moves between items."""
         if event.keyval == Gdk.KEY_Return:
-            self._launch_game(selected_child.game)
-        elif event.keyval == Gdk.KEY_Delete:
-            self.on_button_delete_clicked(selected_child)
-
-        if event.string:
-            if event.string.isprintable():
-                self.entry_search.grab_focus()
-                current_text = self.entry_search.get_text()
-                new_text = current_text + event.string
-                self.entry_search.set_text(new_text)
-                self.entry_search.set_position(len(new_text))
-            elif event.keyval == Gdk.KEY_BackSpace:
-                self.entry_search.grab_focus()
-                current_text = self.entry_search.get_text()
-                new_text = current_text[:-1]
-                self.entry_search.set_text(new_text)
-                self.entry_search.set_position(len(new_text))
-            return True
+            selected_children = self.flowbox.get_selected_children()
+            if selected_children:
+                self._launch_game(selected_children[0].game)
+                return True
 
         return False
 

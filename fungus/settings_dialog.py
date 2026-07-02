@@ -10,7 +10,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GLib, Pango # type: ignore
 
 from fungus.constants import (
-    VERSION,
+    fungus_version,
     envar_dir,
 
     fungus_png,
@@ -227,7 +227,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         #url = f"https://github.com/Fungus/fungus-launcher/releases"
         label_version = Gtk.Label()
-        label_version.set_text(VERSION)
+        label_version.set_text(fungus_version)
         #label_version.set_use_markup(True)
 
         frame = Gtk.Frame()

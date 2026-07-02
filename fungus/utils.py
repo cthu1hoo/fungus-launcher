@@ -17,25 +17,44 @@ def format_title(title):
     return re.sub(r"\s+", "-", title)
 
 
+def is_valid_prefix_path(path: str) -> bool:
+    """Check whether *path* lies within the configured prefixes directory.
+
+    Returns ``True`` only if the resolved path is the prefixes directory
+    itself or a descendant of it.
+    """
+    from fungus.constants import prefixes_dir
+
+    expanded = os.path.expanduser(path)
+    resolved = os.path.realpath(expanded)
+    safe_root = os.path.realpath(prefixes_dir)
+
+    return resolved == safe_root or resolved.startswith(safe_root + os.sep)
+
+
 def is_safe_prefix_path(path: str) -> bool:
     """Check whether *path* is a safe target for recursive deletion.
 
-    Returns ``False`` if the path resolves to the user's home directory,
-    the filesystem root, or any direct parent of the home directory.
+    Returns ``True`` only if the resolved path lies within the fungus
+    user-data or user-config directories (``~/.local/share/fungus-launcher``
+    or ``~/.config/fungus-launcher``), or is one of those directories
+    itself.
     """
+    from fungus.path_manager import PathManager
+
     expanded = os.path.expanduser(path)
     resolved = os.path.realpath(expanded)
-    home = os.path.realpath(os.path.expanduser("~"))
 
-    # Exact match with home or root
-    if resolved == home or resolved == "/":
-        return False
+    safe_roots = [
+        os.path.realpath(PathManager.user_data()),
+        os.path.realpath(PathManager.user_config()),
+    ]
 
-    # Direct parent of home (e.g. "/" is parent of "/home/user")
-    if resolved == os.path.dirname(home):
-        return False
+    for root in safe_roots:
+        if resolved == root or resolved.startswith(root + os.sep):
+            return True
 
-    return True
+    return False
 
 
 

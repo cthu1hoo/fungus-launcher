@@ -46,9 +46,20 @@ class FungusRun:
         "GAMEID", "PROTONFIXES_DISABLE", "WINEPREFIX",
     )
 
-    def __init__(self, game: Game):
-        """Initialize with a Game and register signal handlers."""
+    def __init__(self, game: Game, igpu: bool = False):
+        """Initialize with a Game and register signal handlers.
+
+        Parameters
+        ----------
+        game : Game
+            The game to launch.
+        igpu : bool
+            If True, force use of the integrated GPU regardless of the
+            global discrete-GPU setting.  This is a per-invocation
+            override only.
+        """
         self.game = game
+        self.igpu = igpu
         self.process = None
         self.splash_window = None
         self.error_output = []
@@ -98,8 +109,12 @@ class FungusRun:
 
         Sets GPU/environment variables, validates the Steam Runtime
         and Proton paths, then delegates to ``execute_final_command``.
+
+        If ``--igpu`` was passed, the global discrete-GPU setting is
+        overridden and the integrated GPU is used instead.
         """
-        if self.discrete_gpu:
+        use_discrete = self.discrete_gpu and not self.igpu
+        if use_discrete:
             os.environ["DRI_PRIME"] = "1"
             os.environ["__NV_PRIME_RENDER_OFFLOAD"] = "1"
             os.environ["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
@@ -922,12 +937,17 @@ def run_winetricks(game: Game) -> None:
     sys.exit(proc.returncode)
 
 
-def handle_command(game: Game, cmd_override: str | None = None):
+def handle_command(game: Game, cmd_override: str | None = None, igpu: bool = False):
     """Entry point: launch winetricks or the game via FungusRun.
 
-    If *cmd_override* is ``"winetricks"``, runs the winetricks GUI.
-    Otherwise, creates a ``FungusRun`` instance and starts the game
-    in a GLib main loop.
+    Parameters
+    ----------
+    game : Game
+        The game to launch.
+    cmd_override : str, optional
+        If given, override the game executable path.
+    igpu : bool
+        If True, force integrated GPU for this invocation.
     """
     # ── Special unsandboxed winetricks path ──────────────────────────
     if cmd_override == "winetricks":
@@ -938,7 +958,7 @@ def handle_command(game: Game, cmd_override: str | None = None):
         game.path = cmd_override
         game.game_arguments = ""
 
-    run = FungusRun(game)
+    run = FungusRun(game, igpu=igpu)
     run.show_splash_window()
 
     def run_process():
@@ -974,6 +994,8 @@ def main():
     parser = argparse.ArgumentParser(description=None)
     parser.add_argument("--game")
     parser.add_argument("--cmd", help="Override the game executable path")
+    parser.add_argument("--igpu", action="store_true",
+                        help="Force integrated GPU (overrides global discrete-GPU setting)")
 
     args = parser.parse_args()
 
@@ -992,4 +1014,4 @@ def main():
         )
         sys.exit(1)
 
-    handle_command(game, cmd_override=args.cmd)
+    handle_command(game, cmd_override=args.cmd, igpu=args.igpu)
