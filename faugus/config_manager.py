@@ -1,56 +1,83 @@
-import os
+"""Configuration manager using Python's configparser (INI format)."""
+
+import configparser
+from pathlib import Path
 
 from faugus.path_manager import PathManager
 
 __all__ = ["ConfigManager", "faugus_launcher_dir"]
 
+_CONFIG_SECTION = "settings"
+
 faugus_launcher_dir = PathManager.user_config('faugus-launcher')
-config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
+_config_path = Path(faugus_launcher_dir) / "config.ini"
+
+_DEFAULTS = {
+    "default-runner": "GE-Proton",
+    "discrete-gpu": "False",
+    "show-hidden": "False",
+    "game-directories": "",
+}
+
 
 class ConfigManager:
+    """Thin wrapper around configparser for the faugus-launcher settings."""
+
     def __init__(self):
-        self.default_config = {
-            'default-runner': 'GE-Proton',
-            'discrete-gpu': 'False',
-            'show-hidden': 'False',
-            'game-directories': '',
-        }
+        self._config = configparser.ConfigParser()
+        self._config[_CONFIG_SECTION] = dict(_DEFAULTS)
+        self._load()
 
-        self.config = {}
-        self.load_config()
+    # ── public helpers ──────────────────────────────────────────────────
 
-    def load_config(self):
-        if os.path.isfile(config_file_dir):
-            with open(config_file_dir) as f:
-                for line in f.read().splitlines():
-                    if '=' in line:
-                        key, value = line.split('=', 1)
+    def get(self, key: str, fallback: str = "") -> str:
+        """Return the value for *key* as a string."""
+        return self._config.get(_CONFIG_SECTION, key, fallback=fallback)
+
+    def get_bool(self, key: str, fallback: bool = False) -> bool:
+        """Return the value for *key* interpreted as a boolean."""
+        raw = self._config.get(_CONFIG_SECTION, key, fallback=str(fallback))
+        return raw.strip().lower() in ("true", "1", "yes", "on")
+
+    def set(self, key: str, value) -> None:
+        """Store *value* for *key* (converted to string)."""
+        self._config.set(_CONFIG_SECTION, key, str(value))
+
+    def save(self) -> None:
+        """Persist the current state to disk."""
+        _config_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(_config_path, "w", encoding="utf-8") as fh:
+            self._config.write(fh)
+
+    # ── internal ────────────────────────────────────────────────────────
+
+    def _load(self) -> None:
+        if _config_path.is_file():
+            self._read_file(_config_path)
+
+    def _read_file(self, path: Path) -> None:
+        """Read an INI file, handling legacy key=value format gracefully."""
+        try:
+            self._config.read(path, encoding="utf-8")
+        except configparser.Error:
+            # File exists but isn't valid INI — fall back to legacy parser
+            self._read_legacy(path)
+
+    def _read_legacy(self, path: Path) -> None:
+        """Parse old-style key=value files (no sections, optional quoting).
+
+        Only keys present in ``_DEFAULTS`` are imported; stray or deprecated
+        entries are silently ignored.
+        """
+        try:
+            with open(path, encoding="utf-8") as fh:
+                for raw_line in fh:
+                    if (line := raw_line.strip()) and "=" in line \
+                       and not line.startswith(";") and not line.startswith("#"):
+                        key, value = line.split("=", 1)
                         key = key.strip()
-                        value = value.strip().strip('"')
-                        self.config[key] = value
-
-        updated = False
-        for key, default_value in self.default_config.items():
-            if key not in self.config:
-                self.config[key] = default_value
-                updated = True
-
-        if updated or not os.path.isfile(config_file_dir):
-            self.save_config()
-
-    def save_config(self):
-        if not os.path.exists(faugus_launcher_dir):
-            os.makedirs(faugus_launcher_dir)
-
-        with open(config_file_dir, 'w') as f:
-            for key, value in self.config.items():
-                if key == 'default-runner':
-                    f.write(f'{key}="{value}"\n')
-                else:
-                    f.write(f'{key}={value}\n')
-
-    def save_with_values(self, *args):
-        keys = list(self.default_config.keys())
-        for key, value in zip(keys, args):
-            self.config[key] = str(value)
-        self.save_config()
+                        if key in _DEFAULTS:
+                            value = value.strip().strip('"').strip("'")
+                            self._config.set(_CONFIG_SECTION, key, value)
+        except OSError:
+            pass

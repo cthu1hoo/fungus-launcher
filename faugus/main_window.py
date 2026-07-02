@@ -147,10 +147,10 @@ class Main(Gtk.ApplicationWindow):
     def load_config(self):
         cfg = ConfigManager()
 
-        self.start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
+        self.start_maximized = cfg.get_bool('start-maximized', False)
 
-        self.show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
-        self.game_directories = cfg.config.get('game-directories', '').strip()
+        self.show_hidden = cfg.get_bool('show-hidden', False)
+        self.game_directories = cfg.get('game-directories', '').strip()
 
     # ── Interface Layout ─────────────────────────────────────────────────
 

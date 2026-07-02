@@ -477,7 +477,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def load_config(self):
         cfg = ConfigManager()
 
-        self.default_runner = cfg.config.get('default-runner', '')
+        self.default_runner = cfg.get('default-runner', '')
 
     def update_prefix_entry(self, entry):
         # Auto-fill the prefix entry based on the game title

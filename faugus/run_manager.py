@@ -525,9 +525,9 @@ class FaugusRun:
     def load_config(self):
         cfg = ConfigManager()
 
-        self.discrete_gpu = cfg.config.get("discrete-gpu", "False") == "True"
-        self.default_runner = cfg.config.get("default-runner", "")
-        self.game_directories = cfg.config.get("game-directories", "").strip()
+        self.discrete_gpu = cfg.get_bool("discrete-gpu", False)
+        self.default_runner = cfg.get("default-runner", "")
+        self.game_directories = cfg.get("game-directories", "").strip()
 
     def _show_sandbox_warning(self, exec_path: str, valid_dirs: list[str]) -> bool:
         """Show the sandbox whitelist warning dialog."""
