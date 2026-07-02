@@ -109,9 +109,14 @@ class FaugusRun:
         print("\n=== UMU-LAUNCHER COMMAND ===")
         print(f"{self.message}\n")
 
-        self.execute_final_command()
+        self.execute_final_command(env_from_file)
 
-    def build_bwrap_command(self, game_command: str, game_dirs: list[str]) -> tuple[list[str], dict[str, str]]:
+    def build_bwrap_command(
+        self,
+        game_command: str,
+        game_dirs: list[str],
+        env_from_file: dict[str, str] | None = None,
+    ) -> tuple[list[str], dict[str, str]]:
         """Construct the bwrap command and its environment variables.
 
         Returns a tuple of (bwrap_args_list, env_dict) where env_dict
@@ -133,7 +138,11 @@ class FaugusRun:
             "--new-session",
         ])
 
-        # ── Environment variables to pass through ───────────────────────
+        # ── Environment variables from env file (base layer) ────────────
+        if env_from_file:
+            sandbox_env.update(env_from_file)
+
+        # ── Environment variables to pass through (override layer) ──────
         for key in self.SANDBOX_ENV_KEYS:
             sandbox_env[key] = os.environ.get(key, "")
 
@@ -192,9 +201,7 @@ class FaugusRun:
 
         return bwrap_args, sandbox_env
 
-    def execute_final_command(self):
-        cmd = self.message
-
+    def execute_final_command(self, cmd, env_from_file):
         # Inhibit sleep while a game is running
         try:
             bus = dbus.SessionBus()
@@ -220,7 +227,7 @@ class FaugusRun:
                 self._show_sandbox_warning, exec_path, valid_dirs
             )
 
-        bwrap_args, sandbox_env = self.build_bwrap_command(cmd, valid_dirs)
+        bwrap_args, sandbox_env = self.build_bwrap_command(cmd, valid_dirs, env_from_file)
 
         # Merge sandbox env into a copy of the current environment
         run_env = os.environ.copy()
@@ -507,7 +514,7 @@ class FaugusRun:
         self.default_runner = cfg.config.get("default-runner", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
 
-    def _extract_executable_path(self, command: str) -> str | None:
+    def _extract_executable_path(self, command: str, env_from_file) -> str | None:
         """Extract the game executable path from the launch command string.
 
         The command looks like:
