@@ -27,7 +27,7 @@ from faugus.constants import (
     share_dir,
     umu_run,
 )
-from faugus.game_model import load_games_json, save_games_json
+from faugus.game_model import Game, load_games_json, save_games_json
 from faugus.path_manager import PathManager
 from faugus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
 from faugus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
@@ -48,8 +48,8 @@ class FaugusRun:
         "PROTONFIXES_DISABLE", "WINEPREFIX",
     )
 
-    def __init__(self, message):
-        self.message = message
+    def __init__(self, game: Game):
+        self.game = game
         self.process = None
         self.splash_window = None
         self.error_output = []
@@ -65,7 +65,12 @@ class FaugusRun:
             os.environ["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
             os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
 
-        self.extract_env_from_message()
+        # Set environment variables from game properties
+        os.environ["GAMEID"] = self.game.protonfix or self.game.gameid or ""
+        os.environ["LOG_DIR"] = self.game.gameid or ""
+        os.environ["WINEPREFIX"] = self.game.prefix or ""
+        if self.game.runner:
+            os.environ["PROTONPATH"] = self.game.runner
 
         self.start_time = time.time()
 
@@ -104,13 +109,16 @@ class FaugusRun:
             print(f"{key}={os.environ.get(key, '')}")
 
         print("\n=== UMU-LAUNCHER COMMAND ===")
-        print(f"{self.message}\n")
+        print(f"Game: {self.game.title or self.game.gameid}")
+        print(f"Path: {self.game.path}")
+        print(f"Runner: {self.game.runner or 'default'}")
+        print(f"Prefix: {self.game.prefix}\n")
 
         self.execute_final_command()
 
     def build_bwrap_command(
         self,
-        game_command: str,
+        game: Game,
         game_dirs: list[str],
         env_from_file: dict[str, str] | None = None,
     ) -> tuple[list[str], dict[str, str]]:
@@ -122,6 +130,27 @@ class FaugusRun:
         home = Path.home()
         bwrap_args: list[str] = []
         sandbox_env: dict[str, str] = {}
+
+        # ── Construct inner command from game properties ────────────────
+        inner_cmd_parts: list[str] = []
+        if game.gameid:
+            inner_cmd_parts.append(f"LOG_DIR='{game.gameid}'")
+        if game.protonfix:
+            inner_cmd_parts.append(f"GAMEID={game.protonfix}")
+        else:
+            inner_cmd_parts.append(f"GAMEID={game.gameid}")
+        if game.runner:
+            inner_cmd_parts.append(f"WINEPREFIX={shlex.quote(game.prefix)}")
+            inner_cmd_parts.append(f"PROTONPATH='{game.runner}'")
+        else:
+            inner_cmd_parts.append(f"WINEPREFIX={shlex.quote(game.prefix)}")
+        if game.launch_arguments:
+            inner_cmd_parts.append(game.launch_arguments)
+        inner_cmd_parts.append(f"'{umu_run}'")
+        inner_cmd_parts.append(shlex.quote(game.path))
+        if game.game_arguments:
+            inner_cmd_parts.append(game.game_arguments)
+        inner_cmd = " ".join(inner_cmd_parts)
 
         # ── Sandbox namespaces ──────────────────────────────────────────
         bwrap_args.extend([
@@ -194,7 +223,7 @@ class FaugusRun:
                 bwrap_args.extend(["--ro-bind", str(cfg_path), str(cfg_path)])
 
         # ── Final command ───────────────────────────────────────────────
-        bwrap_args.extend(["/bin/bash", "-c", game_command])
+        bwrap_args.extend(["/bin/bash", "-c", inner_cmd])
 
         return bwrap_args, sandbox_env
 
@@ -217,14 +246,14 @@ class FaugusRun:
             valid_dirs = [d.strip() for d in self.game_directories.split(",") if os.path.isdir(d.strip())]
 
         # Check whether the game executable's directory is within the whitelist
-        exec_path = self._extract_executable_path(self.message)
-        print(f"[sandbox-check] raw exec_path from command: {exec_path!r}")
+        exec_path = self.game.path
+        print(f"[sandbox-check] exec_path: {exec_path!r}")
         if exec_path and valid_dirs and not is_executable_in_whitelist(exec_path, valid_dirs):
             GLib.idle_add(
                 self._show_sandbox_warning, exec_path, valid_dirs
             )
 
-        bwrap_args, sandbox_env = self.build_bwrap_command(self.message, valid_dirs, self.env_from_file)
+        bwrap_args, sandbox_env = self.build_bwrap_command(self.game, valid_dirs, self.env_from_file)
 
         # Merge sandbox env into a copy of the current environment
         run_env = os.environ.copy()
@@ -465,24 +494,6 @@ class FaugusRun:
         Gtk.main_quit()
         sys.exit()
 
-    def extract_env_from_message(self):
-        if not self.message:
-            return
-        tokens = shlex.split(self.message, posix=True)
-        new_tokens = []
-
-        for token in tokens:
-            if "=" in token:
-                key, value = token.split("=", 1)
-
-                if key.isidentifier():
-                    os.environ[key] = value
-                    continue
-
-            new_tokens.append(token)
-
-        self.message = " ".join(shlex.quote(t) for t in new_tokens)
-
     def load_env_from_file(self, filename=envar_dir):
         env_from_file = {}
 
@@ -510,36 +521,6 @@ class FaugusRun:
         self.discrete_gpu = cfg.config.get("discrete-gpu", "False") == "True"
         self.default_runner = cfg.config.get("default-runner", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
-
-    def _extract_executable_path(self, command: str) -> str | None:
-        """Extract the game executable path from the launch command string.
-
-        The command looks like:
-            ENV=val ENV2=val2 '/path/to/umu-run' '/path/to/game/exe' args...
-
-        We strip environment-variable assignments and return the last
-        path-like token (the game executable).
-        """
-        try:
-            tokens = shlex.split(command, posix=True)
-        except ValueError:
-            return None
-
-        print(f"[sandbox-check] raw command: {command!r}")
-        print(f"[sandbox-check] shlex tokens: {tokens!r}")
-
-        # Filter out environment-variable assignments (KEY=value)
-        positional = [
-            t for t in tokens
-            if "=" not in t.split("/")[0] or t.startswith("/")
-        ]
-
-        print(f"[sandbox-check] positional tokens: {positional!r}")
-
-        # The last positional token should be the game executable
-        if positional:
-            return positional[-1]
-        return None
 
     def _show_sandbox_warning(self, exec_path: str, valid_dirs: list[str]) -> bool:
         """Show the sandbox whitelist warning dialog."""
@@ -755,12 +736,12 @@ class FaugusRun:
                 pass
 
 
-def handle_command(message):
-    if not message:
-        print("Error: no command message provided.", file=sys.stderr)
+def handle_command(game: Game):
+    if not game:
+        print("Error: no game provided.", file=sys.stderr)
         sys.exit(1)
 
-    updater = FaugusRun(message)
+    updater = FaugusRun(game)
     updater.show_splash_window()
 
     def run_process():
@@ -776,49 +757,6 @@ def handle_command(message):
 
     process_thread.join()
     sys.exit(0)
-
-
-def build_launch_command(game):
-    # Accept both Game objects and raw dicts for backwards compatibility
-    if hasattr(game, "gameid"):
-        gameid = game.gameid
-        path = game.path
-        prefix = game.prefix
-        launch_arguments = game.launch_arguments
-        game_arguments = game.game_arguments
-        protonfix = game.protonfix
-        runner = game.runner
-    else:
-        gameid = game.get("gameid", "")
-        path = game.get("path", "")
-        prefix = game.get("prefix", "")
-        launch_arguments = game.get("launch_arguments", "")
-        game_arguments = game.get("game_arguments", "")
-        protonfix = game.get("protonfix", "")
-        runner = game.get("runner", "")
-
-    command_parts = []
-
-    if gameid:
-        command_parts.append(f"LOG_DIR='{gameid}'")
-    if protonfix:
-        command_parts.append(f"GAMEID={protonfix}")
-    else:
-        command_parts.append(f"GAMEID={gameid}")
-    if runner:
-        command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
-        command_parts.append(f"PROTONPATH='{runner}'")
-    else:
-        command_parts.append(f"WINEPREFIX={shlex.quote(prefix)}")
-    if launch_arguments:
-        command_parts.append(launch_arguments)
-    command_parts.append(f"'{umu_run}'")
-    command_parts.append(shlex.quote(path))
-
-    if game_arguments:
-        command_parts.append(game_arguments)
-
-    return " ".join(command_parts)
 
 
 def load_game_from_json(gameid):
@@ -854,5 +792,4 @@ def main():
         )
         sys.exit(1)
 
-    launch_options = build_launch_command(game)
-    handle_command(launch_options)
+    handle_command(game)
