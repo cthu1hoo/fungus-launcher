@@ -28,7 +28,7 @@ A simple and lightweight app for running Windows games using UMU-Launcher/UMU-Pr
 %license LICENSE
 %{_bindir}/faugus-launcher
 %{_bindir}/faugus-run
-%{_bindir}/faugus-run-bwrap
+
 %{_bindir}/faugus-proton-manager
 %{python3_sitelib}/faugus/
 %{_datadir}/applications/*.desktop

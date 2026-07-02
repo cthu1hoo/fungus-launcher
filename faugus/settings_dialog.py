@@ -485,20 +485,16 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         combobox_default_runner = self.get_default_runner()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
-        checkbox_start_maximized = self.checkbox_start_maximized.get_active()
 
         config = ConfigManager()
-        config.save_with_values(
-            combobox_default_runner,
-            checkbox_discrete_gpu_state,
-            checkbox_start_maximized,
-            checkbox_show_hidden
-        )
+        config.set("default-runner", combobox_default_runner)
+        config.set("discrete-gpu", str(checkbox_discrete_gpu_state))
+        config.set("show-hidden", str(checkbox_show_hidden))
 
         # Save game directories liststore to config
         gamedirs = [row[0].strip() for row in self.liststore_game_dirs if row[0].strip() != ""]
-        config.config['game-directories'] = ','.join(gamedirs)
-        config.save_config()
+        config.set("game-directories", ','.join(gamedirs))
+        config.save()
 
         self.set_sensitive(False)
 
@@ -749,11 +745,11 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def load_config(self):
         cfg = ConfigManager()
 
-        self.default_runner = cfg.config.get('default-runner', '').strip('"')
-        discrete_gpu = cfg.config.get('discrete-gpu', 'False') == 'True'
-        start_maximized = cfg.config.get('start-maximized', 'False') == 'True'
-        show_hidden = cfg.config.get('show-hidden', 'False') == 'True'
-        game_dirs_str = cfg.config.get('game-directories', '').strip()
+        self.default_runner = cfg.get('default-runner', '')
+        discrete_gpu = cfg.get_bool('discrete-gpu', False)
+        start_maximized = cfg.get_bool('start-maximized', False)
+        show_hidden = cfg.get_bool('show-hidden', False)
+        game_dirs_str = cfg.get('game-directories', '').strip()
 
         model_runner = self.combobox_runner.get_model()
         index_runner = 0

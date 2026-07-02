@@ -20,7 +20,6 @@ py.install_sources(
   'game_model.py',
   'main_window.py',
   'path_manager.py',
-  'process_manager.py',
   'run_manager.py',
   'settings_dialog.py',
   'umu_manager.py',

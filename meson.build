@@ -27,15 +27,6 @@ subdir('assets')
 subdir('data')
 subdir('faugus')
 
-install_data(
-  'faugus_run_bwrap.sh',
-  rename: [
-    'faugus-run-bwrap'
-  ],
-  install_mode: 'rwxr-xr-x',
-  install_dir: get_option('bindir'),
-)
-
 conf_data = configuration_data()
 conf_data.set('IS_RPM_BUILD', is_rpm)
 conf_data.set('PYTHON_SITE_PACKAGES', python_site_packages)

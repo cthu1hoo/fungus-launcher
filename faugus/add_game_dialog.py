@@ -34,7 +34,7 @@ from faugus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, p
 
 
 class AddGame(EntryTooltipMixin, Gtk.Dialog):
-    def __init__(self, parent, game_running2, file_path):
+    def __init__(self, parent, file_path):
         # Initialize the AddGame dialog
         super().__init__(title="New Game/App", parent=parent)  # type: ignore[misc]
         self.set_resizable(False)
@@ -477,7 +477,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def load_config(self):
         cfg = ConfigManager()
 
-        self.default_runner = cfg.config.get('default-runner', '')
+        self.default_runner = cfg.get('default-runner', '')
 
     def update_prefix_entry(self, entry):
         # Auto-fill the prefix entry based on the game title
