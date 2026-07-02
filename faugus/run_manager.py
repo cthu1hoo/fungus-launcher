@@ -55,8 +55,43 @@ class FaugusRun:
         self._cleanup_event = Event()  # signals cleanup thread to stop
 
         self.load_config()
+        self._resolve_command_path()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
         signal.signal(signal.SIGTERM, self.on_sigterm)
+
+    def _resolve_command_path(self) -> None:
+        """Resolve a simple command name (e.g. winecfg) to a full path.
+
+        If *game.path* is already an absolute path that exists, it is left
+        untouched.  Otherwise we look for it inside the Wine prefix's
+        ``drive_c/windows/system32`` and ``drive_c/windows`` directories,
+        trying both the bare name and ``<name>.exe``.
+        """
+        path = self.game.path
+        if not path or (os.path.isabs(path) and os.path.isfile(path)):
+            return
+
+        prefix = self.game.prefix
+        if not prefix:
+            return
+
+        search_dirs = [
+            os.path.join(prefix, "drive_c", "windows", "system32"),
+            os.path.join(prefix, "drive_c", "windows"),
+        ]
+        candidates = [path, f"{path}.exe"]
+
+        for search_dir in search_dirs:
+            for name in candidates:
+                full = os.path.join(search_dir, name)
+                if os.path.isfile(full):
+                    self.game.path = full
+                    print(f"[cmd-resolve] {path!r} -> {full!r}")
+                    return
+
+        # If nothing found, leave the path as-is — the sandbox check will
+        # handle it (either allow via prefix-system-path or warn).
+        print(f"[cmd-resolve] no match for {path!r} in prefix system dirs")
 
     def start_process(self):
         if self.discrete_gpu:
@@ -248,10 +283,14 @@ class FaugusRun:
         except Exception:
             pass
 
-        # Build GAME_DIRS from config
+        # Build GAME_DIRS from config, append the current prefix
         valid_dirs: list[str] = []
         if self.game_directories:
             valid_dirs = [d.strip() for d in self.game_directories.split(",") if os.path.isdir(d.strip())]
+
+        prefix = os.environ.get("WINEPREFIX", "")
+        if prefix and os.path.isdir(prefix):
+            valid_dirs.append(prefix)
 
         # Check whether the game executable's directory is within the whitelist
         exec_path = self.game.path
@@ -814,7 +853,65 @@ class FaugusRun:
         GLib.idle_add(Gtk.main_quit)
 
 
-def handle_command(game: Game):
+def run_winetricks(game: Game) -> None:
+    """Run winetricks GUI unsandboxed with the game's WINEPREFIX.
+
+    This is a simplified execution path that skips bwrap entirely.
+    Environment variables (GAMEID, WINEPREFIX, PROTONPATH) are set
+    from the game entry, and ``umu-run winetricks`` is invoked
+    directly (umu-run provides the Steam Runtime).
+    """
+    gameid = game.gameid
+    prefix = game.prefix or ""
+    runner = game.runner or ""
+
+    # ── Prepare environment ──────────────────────────────────────────
+    run_env = os.environ.copy()
+    run_env["GAMEID"] = gameid
+    run_env["WINEPREFIX"] = prefix
+    if runner:
+        run_env["PROTONPATH"] = runner
+
+    # ── Build command: umu-run winetricks  ────────────────────────────
+    winetricks_cmd = [umu_run, "winetricks", "--gui"]
+
+    print(f"\n=== WINETRICKS (unsandboxed) ===")
+    print(f"GAMEID={gameid}")
+    print(f"WINEPREFIX={prefix}")
+    if runner:
+        print(f"PROTONPATH={runner}")
+    print(f"Command: {' '.join(winetricks_cmd)}\n")
+
+    # ── Launch and wait ──────────────────────────────────────────────
+    start_time = time.time()
+    proc = subprocess.run(winetricks_cmd, env=run_env, check=False)
+    runtime = int(time.time() - start_time)
+
+    # ── Save playtime ────────────────────────────────────────────────
+    if gameid and os.path.exists(games_json):
+        try:
+            games = load_games_json(games_json)
+            for g in games:
+                if g.gameid == gameid:
+                    g.playtime = int(g.playtime or 0) + runtime
+                    break
+            save_games_json(games_json, games)
+        except Exception:
+            pass
+
+    sys.exit(proc.returncode)
+
+
+def handle_command(game: Game, cmd_override: str | None = None):
+    # ── Special unsandboxed winetricks path ──────────────────────────
+    if cmd_override == "winetricks":
+        run_winetricks(game)
+        return
+
+    if cmd_override:
+        game.path = cmd_override
+        game.game_arguments = ""
+
     run = FaugusRun(game)
     run.show_splash_window()
 
@@ -848,6 +945,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=None)
     parser.add_argument("--game")
+    parser.add_argument("--cmd", help="Override the game executable path")
 
     args = parser.parse_args()
 
@@ -866,4 +964,4 @@ def main():
         )
         sys.exit(1)
 
-    handle_command(game)
+    handle_command(game, cmd_override=args.cmd)
