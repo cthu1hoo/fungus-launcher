@@ -23,7 +23,6 @@ from faugus.constants import (
     faugus_png,
     faugus_run,
     icons_dir,
-    latest_games,
     VERSION,
 )
 from faugus.dialogs import show_warning_dialog
@@ -31,10 +30,8 @@ from faugus.game_model import (
     Game,
     backup_games_file,
     load_games_json,
-    remove_game_from_latest_games_file,
     save_games_json,
     update_game_field,
-    update_latest_games_file,
 )
 from faugus.settings_dialog import SettingsDialog
 from faugus.utils import format_title, is_safe_prefix_path
@@ -629,8 +626,6 @@ class Main(Gtk.ApplicationWindow):
                 save_games_json(games_json, self.games, deleted_gameid=self._deleted_gameid)
                 self.update_list()
 
-                # Remove the game from the latest-games file if it exists
-                remove_game_from_latest_games_file(latest_games, title)
                 self.select_first_child()
 
     # ── UMU-Launcher Install ──────────────────────────────────────────────
@@ -749,7 +744,6 @@ class Main(Gtk.ApplicationWindow):
             return
 
         game = selected_children[0].game
-        title = game.title
 
         # Validate that game-directories is configured before allowing launch
         if not self.game_directories:
@@ -829,7 +823,6 @@ class Main(Gtk.ApplicationWindow):
             self._show_umu_missing_dialog(game)
             return
 
-        update_latest_games_file(latest_games, title)
         self._launch_game(game)
 
     # ── Dialog Response Handlers ─────────────────────────────────────────
