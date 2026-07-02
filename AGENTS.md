@@ -1,2 +1,2 @@
-- after making any changes to Python code, invoke `ruff check .` and `pyright .`;
+- after making any changes to Python code, invoke `ruff check .` and `pyright .` and unit tests `pytest`;
 - when adding or removing .py files consider updating `meson.build` in the directory if required;

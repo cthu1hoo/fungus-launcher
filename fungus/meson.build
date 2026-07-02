@@ -25,5 +25,6 @@ py.install_sources(
   'settings_dialog.py',
   'umu_manager.py',
   'utils.py',
+  'utils_pure.py',
   subdir: 'fungus',
 )

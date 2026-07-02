@@ -1,64 +1,35 @@
 #!/usr/bin/python3
 
+"""GTK-dependent utility functions.
+
+Pure utility functions live in ``fungus.utils_pure`` and are
+re-exported here for backward compatibility.
+"""
+
 import os
 import re
-import unicodedata
-from pathlib import Path
 
 import gi
+
 gi.require_version('Pango', '1.0')
 from gi.repository import Pango  # type: ignore
 
-
-def format_title(title):
-    title = title.strip().lower()
-    title = re.sub(r"[^a-z0-9 ]+", "", title)
-    return re.sub(r"\s+", "-", title)
-
-
-def is_valid_prefix_path(path: str) -> bool:
-    """Check whether *path* lies within the configured prefixes directory.
-
-    Returns ``True`` only if the resolved path is the prefixes directory
-    itself or a descendant of it.
-    """
-    from fungus.constants import prefixes_dir
-
-    expanded = os.path.expanduser(path)
-    resolved = os.path.realpath(expanded)
-    safe_root = os.path.realpath(prefixes_dir)
-
-    return resolved == safe_root or resolved.startswith(safe_root + os.sep)
-
-
-def is_safe_prefix_path(path: str) -> bool:
-    """Check whether *path* is a safe target for recursive deletion.
-
-    Returns ``True`` only if the resolved path lies within the fungus
-    user-data or user-config directories (``~/.local/share/fungus-launcher``
-    or ``~/.config/fungus-launcher``), or is one of those directories
-    itself.
-    """
-    from fungus.path_manager import PathManager
-
-    expanded = os.path.expanduser(path)
-    resolved = os.path.realpath(expanded)
-
-    safe_roots = [
-        os.path.realpath(PathManager.user_data()),
-        os.path.realpath(PathManager.user_config()),
-    ]
-
-    for root in safe_roots:
-        if resolved == root or resolved.startswith(root + os.sep):
-            return True
-
-    return False
-
-
+# Re-export pure utilities so existing imports from fungus.utils continue
+# to work without breaking.
+from fungus.utils_pure import (  # noqa: F401
+    format_title,
+    has_proton_installed,
+    is_executable_in_whitelist,
+    is_safe_prefix_path,
+    is_valid_prefix_path,
+    _resolve_runner_to_directory,
+)
 
 
 def _validate_text(entry):
+    """Remove non-Latin alphabetic characters from a GTK Entry widget."""
+    import unicodedata
+
     text = entry.get_text()
     for i, c in enumerate(text):
         if c.isalpha() and "LATIN" not in unicodedata.name(c, ""):
@@ -66,50 +37,6 @@ def _validate_text(entry):
             entry.set_text(new_text)
             entry.set_position(i)
             break
-
-
-def _resolve_runner_to_directory(runner):
-    """Resolve an old-style runner name to the actual directory on disk.
-
-    If a matching directory exists in compatibilitytools.d, return it.
-    Otherwise fall back to the newest installed version of that family,
-    or None if nothing is available.
-    """
-    from fungus.constants import share_dir
-
-    compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
-    if not compat_path.exists():
-        return None
-
-    # Direct directory names pass through unchanged
-    if (compat_path / runner).is_dir():
-        return runner
-
-    old_aliases = {
-        "Proton-GE Latest": "GE-Proton",
-        "GE-Proton Latest (default)": "GE-Proton",
-        "Proton-EM Latest": "Proton-EM",
-        "UMU-Proton Latest": None,  # no directory equivalent
-    }
-
-    family = old_aliases.get(runner)
-    if family is None:
-        return None  # Linux-Native, Steam, or unknown — caller handles
-
-    # Find matching directories in compatibilitytools.d
-    matches = [
-        d for d in compat_path.iterdir()
-        if d.is_dir() and d.name.startswith(family)
-    ]
-    if not matches:
-        return None  # user hasn't installed any version yet
-
-    def sort_key(d):
-        parts = re.split(r'(\d+)', d.name.replace(family, ''))
-        return [int(p) if p.isdigit() else p for p in parts]
-
-    matches.sort(key=sort_key, reverse=True)
-    return matches[0].name
 
 
 def populate_combobox_with_runners(combobox):
@@ -149,52 +76,6 @@ def populate_combobox_with_runners(combobox):
     cell_renderer = combobox.get_cells()[0]
     cell_renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
     cell_renderer.set_property("max-width-chars", 20)
-
-
-def has_proton_installed() -> bool:
-    """Check whether any proton/compatibility tool directories exist on disk."""
-    from fungus.constants import share_dir
-
-    compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
-    if not compat_path.exists():
-        return False
-
-    for entry in compat_path.iterdir():
-        if entry.is_dir() and entry.name not in ("LegacyRuntime",):
-            return True
-    return False
-
-
-def is_executable_in_whitelist(exec_path: str, game_dirs: list[str]) -> bool:
-    """Check whether *exec_path* resides inside one of the whitelisted directories.
-
-    The executable directory (or the file itself) must be a prefix of, or equal
-    to, at least one whitelisted directory.
-
-    Returns ``True`` if *game_dirs* is empty (no whitelist configured) or if the
-    executable path falls within a whitelisted directory.
-    """
-    if not game_dirs:
-        return True  # no whitelist configured — allow everything
-
-    exec_dir = os.path.realpath(os.path.dirname(os.path.abspath(exec_path)))
-    print(f"[sandbox-check] exec_path={exec_path!r}")
-    print(f"[sandbox-check] exec_dir={exec_dir!r}")
-    print(f"[sandbox-check] game_dirs={game_dirs!r}")
-
-    for whitelisted in game_dirs:
-        wl_real = os.path.realpath(whitelisted)
-        match_exact = exec_dir == wl_real
-        match_prefix = exec_dir.startswith(wl_real + os.sep)
-        print(f"[sandbox-check]   wl={whitelisted!r} -> realpath={wl_real!r}")
-        print(f"[sandbox-check]     exact match: {match_exact}")
-        print(f"[sandbox-check]     prefix match: {match_prefix}")
-        if match_exact or match_prefix:
-            print(f"[sandbox-check]   => MATCH")
-            return True
-
-    print(f"[sandbox-check]   => NO MATCH")
-    return False
 
 
 def pick_folder(title: str, transient_for, current_folder: str | None = None) -> str | None:
