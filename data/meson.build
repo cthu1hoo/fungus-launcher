@@ -1,10 +1,3 @@
-metainfo_file = 'faugus-launcher.metainfo.xml'
-
-install_data(
-  metainfo_file,
-  install_dir: get_option('datadir') / 'metainfo',
-)
-
 icon_name = 'faugus-launcher'
 
 faugus_launcher_desktop = configure_file(

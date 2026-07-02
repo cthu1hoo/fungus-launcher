@@ -6,7 +6,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk # type: ignore
 
-from faugus.constants import faugus_notification, faugus_png
+from faugus.constants import faugus_png
 
 
 def show_warning_dialog(
@@ -57,7 +57,6 @@ def show_warning_dialog(
 
     dialog.set_resizable(False)
     dialog.set_icon_from_file(faugus_png)
-    subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
     response = dialog.run()
     dialog.destroy()

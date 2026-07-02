@@ -165,34 +165,3 @@ def backup_games_file(source_path, backup_dir=None):
     while len(backups) > 20:
         oldest = backups.pop(0)
         os.remove(os.path.join(backup_dir, oldest))
-
-
-def update_latest_games_file(path, title):
-    """Add *title* to the top of the recent-games list (max 5 entries)."""
-    try:
-        with open(path) as f:
-            games = f.read().splitlines()
-    except FileNotFoundError:
-        games = []
-
-    if title in games:
-        games.remove(title)
-    games.insert(0, title)
-    games = games[:5]
-
-    with open(path, "w") as f:
-        f.write("\n".join(games))
-
-
-def remove_game_from_latest_games_file(path, title):
-    """Remove *title* from the recent-games list."""
-    try:
-        with open(path) as f:
-            recent = f.read().splitlines()
-    except FileNotFoundError:
-        return
-
-    if title in recent:
-        recent.remove(title)
-        with open(path, "w") as f:
-            f.write("\n".join(recent[:5]))

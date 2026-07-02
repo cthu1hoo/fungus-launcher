@@ -21,7 +21,6 @@ from gi.repository import Gtk, GLib, GdkPixbuf  # type: ignore
 from faugus.config_manager import ConfigManager
 from faugus.constants import (
     envar_dir,
-    faugus_notification,
     faugus_png,
     games_json,
     share_dir,
@@ -48,6 +47,7 @@ class FaugusRun:
     )
 
     def __init__(self, game: Game):
+        """Initialize with a Game and register signal handlers."""
         self.game = game
         self.process = None
         self.splash_window = None
@@ -94,6 +94,11 @@ class FaugusRun:
         print(f"[cmd-resolve] no match for {path!r} in prefix system dirs")
 
     def start_process(self):
+        """Prepare the environment and launch the game process.
+
+        Sets GPU/environment variables, validates the Steam Runtime
+        and Proton paths, then delegates to ``execute_final_command``.
+        """
         if self.discrete_gpu:
             os.environ["DRI_PRIME"] = "1"
             os.environ["__NV_PRIME_RENDER_OFFLOAD"] = "1"
@@ -271,6 +276,12 @@ class FaugusRun:
         return bwrap_args, sandbox_env
 
     def execute_final_command(self):
+        """Build and execute the sandboxed bwrap command.
+
+        Inhibits system sleep, validates the game executable against
+        the whitelist, constructs the bwrap sandbox, and launches it
+        with GLib I/O watches on stdout/stderr.
+        """
         # Inhibit sleep while a game is running
         try:
             bus = dbus.SessionBus()
@@ -363,10 +374,9 @@ class FaugusRun:
             self.splash_window.destroy()
             self.splash_window = None
 
-        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
         dialog.set_resizable(False)
         dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -452,10 +462,9 @@ class FaugusRun:
 
     def show_error_dialog_no_proton(self):
         """Show error when no proton versions are installed at all."""
-        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
         dialog.set_resizable(False)
         dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -501,10 +510,10 @@ class FaugusRun:
         sys.exit()
 
     def show_error_dialog(self, protonpath=None, network_error=False):
-        dialog = Gtk.Dialog(title="Faugus Launcher")
+        """Show a generic error dialog for missing Proton or network errors."""
+        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
         dialog.set_resizable(False)
         dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -555,6 +564,11 @@ class FaugusRun:
         sys.exit()
 
     def load_env_from_file(self, filename=envar_dir):
+        """Read key=value pairs from *filename* and merge them into os.environ.
+
+        Returns a dict of the loaded variables.  Silently returns an
+        empty dict when the file does not exist.
+        """
         env_from_file = {}
 
         try:
@@ -576,6 +590,7 @@ class FaugusRun:
         return env_from_file
 
     def load_config(self):
+        """Load discrete-GPU, default-runner, and game-directories from config."""
         cfg = ConfigManager()
 
         self.discrete_gpu = cfg.get_bool("discrete-gpu", False)
@@ -663,7 +678,8 @@ class FaugusRun:
                 pass
 
     def show_splash_window(self):
-        self.splash_window = Gtk.Window(title="Faugus Launcher")
+        """Create and display the splash window with logo, title, and output view."""
+        self.splash_window = Gtk.Window(title="Faugus Launcher (fork)")
         self.splash_window.set_decorated(False)
         self.splash_window.set_resizable(False)
         self.splash_window.set_default_size(840, 400)
@@ -743,6 +759,12 @@ class FaugusRun:
         self.text_view.scroll_to_iter(end, 0.0, True, 0.0, 1.0)
 
     def on_output(self, source, condition):
+        """GLib I/O watch callback — reads lines from stdout/stderr.
+
+        Strips ANSI escape codes, accumulates stderr for error
+        reporting, and dispatches each line to the splash window
+        and output heuristics.
+        """
         def remove_ansi_escape(text):
             ansi_escape = re.compile(
                 r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])"
@@ -794,6 +816,7 @@ class FaugusRun:
             GLib.timeout_add_seconds(0, self.close_splash_window)
 
     def close_splash_window(self):
+        """Destroy the splash window and reset the reference."""
         if self.splash_window:
             self.splash_window.destroy()
             self.splash_window = None
@@ -903,6 +926,12 @@ def run_winetricks(game: Game) -> None:
 
 
 def handle_command(game: Game, cmd_override: str | None = None):
+    """Entry point: launch winetricks or the game via FaugusRun.
+
+    If *cmd_override* is ``"winetricks"``, runs the winetricks GUI.
+    Otherwise, creates a ``FaugusRun`` instance and starts the game
+    in a GLib main loop.
+    """
     # ── Special unsandboxed winetricks path ──────────────────────────
     if cmd_override == "winetricks":
         run_winetricks(game)
@@ -931,6 +960,7 @@ def handle_command(game: Game, cmd_override: str | None = None):
 
 
 def load_game_from_json(gameid):
+    """Load a ``Game`` object from games.json by its gameid."""
     for game in load_games_json(games_json):
         if game.gameid == gameid:
             return game
@@ -938,6 +968,7 @@ def load_game_from_json(gameid):
 
 
 def main():
+    """CLI entry point — parse args, load game, and launch it."""
     from faugus.dark_theme import apply_dark_theme
 
     apply_dark_theme()

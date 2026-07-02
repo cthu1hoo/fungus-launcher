@@ -1,4 +1,4 @@
-"""Faugus Launcher — a game library manager for Linux/Wine."""
+"""Faugus Launcher (fork) — a game library manager for Linux/Wine."""
 
 __all__ = [
     "VERSION",
@@ -15,12 +15,10 @@ __all__ = [
     "desktop_dir",
     "envar_dir",
     "faugus_launcher_dir",
-    "faugus_notification",
     "faugus_png",
     "faugus_run",
     "format_title",
     "icons_dir",
-    "latest_games",
     "load_games_json",
     "save_games_json",
     "update_game_field",
@@ -39,11 +37,9 @@ from faugus.constants import (
     desktop_dir,
     envar_dir,
     faugus_launcher_dir,
-    faugus_notification,
     faugus_png,
     faugus_run,
     icons_dir,
-    latest_games,
 )
 from faugus.dialogs import SandboxWarningDialog
 from faugus.game_model import Game, load_games_json, save_games_json, update_game_field
