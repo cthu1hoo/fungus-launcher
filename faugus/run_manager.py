@@ -44,8 +44,7 @@ class FaugusRun:
     SANDBOX_ENV_KEYS: tuple[str, ...] = (
         "DRI_PRIME", "__NV_PRIME_RENDER_OFFLOAD",
         "__VK_LAYER_NV_OPTIMUS", "__GLX_VENDOR_LIBRARY_NAME",
-        "GAMEID", "LOG_DIR", "PREVENT_SLEEP",
-        "PROTONFIXES_DISABLE", "WINEPREFIX",
+        "GAMEID", "PROTONFIXES_DISABLE", "WINEPREFIX",
     )
 
     def __init__(self, game: Game):
