@@ -32,8 +32,9 @@ from faugus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, p
 
 
 class AddGame(EntryTooltipMixin, Gtk.Dialog):
-    def __init__(self, parent, file_path):
+    def __init__(self, parent, file_path, is_editing=False):
         """Build the AddGame dialog UI with two notebook pages and wire up all handlers."""
+        self._is_editing = is_editing
         # Initialize the AddGame dialog
         super().__init__(title="New Game/App", parent=parent)  # type: ignore[misc]
         self.set_resizable(False)
@@ -344,6 +345,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_runner.attach(self.label_runner, 0, 0, 1, 1)
         self.grid_runner.attach(self.combobox_runner, 0, 1, 1, 1)
         self.combobox_runner.set_hexpand(True)
+        self.combobox_runner.connect("changed", self.on_combobox_changed)
 
         self.label_shortcut.set_hexpand(True)
         self.grid_shortcut.add(self.checkbox_shortcut_desktop)
@@ -448,6 +450,16 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.button_winetricks.set_visible(True)
             self.button_winecfg.set_visible(True)
             self.button_run.set_visible(True)
+            if not self._is_editing:
+                self.button_winetricks.set_sensitive(False)
+                self.button_winetricks.set_tooltip_text(
+                    "This is only available after adding the game.")
+                self.button_winecfg.set_sensitive(False)
+                self.button_winecfg.set_tooltip_text(
+                    "This is only available after adding the game.")
+                self.button_run.set_sensitive(False)
+                self.button_run.set_tooltip_text(
+                    "This is only available after adding the game.")
             self.grid_protonfix.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
             self.grid_page2.set_visible(True)

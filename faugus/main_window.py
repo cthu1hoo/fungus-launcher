@@ -579,7 +579,7 @@ class Main(Gtk.ApplicationWindow):
         game = selected_child.game
 
         if game:
-            edit_game_dialog = AddGame(self, file_path)
+            edit_game_dialog = AddGame(self, file_path, is_editing=True)
             edit_game_dialog.connect("response", self.on_edit_dialog_response, edit_game_dialog, game)
 
             model_runner = edit_game_dialog.combobox_runner.get_model()
