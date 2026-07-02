@@ -610,8 +610,8 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                     else:
                         print(f"Error extracting icon: {result.stderr}")
                 else:
-                    command_magick = shutil.which("magick") or shutil.which("convert")
-                    os.system(f'{command_magick} "{self.icon_extracted}" "{self.icon_converted}"')
+                    img = Image.open(self.icon_extracted)
+                    img.save(self.icon_converted)
                     if os.path.isfile(self.icon_extracted):
                         os.remove(self.icon_extracted)
 
@@ -921,8 +921,8 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                     else:
                         print(f"Error extracting icon: {result.stderr}")
                 else:
-                    command_magick = shutil.which("magick") or shutil.which("convert")
-                    os.system(f'{command_magick} "{self.icon_extracted}" "{self.icon_converted}"')
+                    img = Image.open(self.icon_extracted)
+                    img.save(self.icon_converted)
 
                     if os.path.isfile(self.icon_extracted):
                         os.remove(self.icon_extracted)
