@@ -39,7 +39,6 @@ games_json = PathManager.user_config('faugus-launcher/games.json')
 latest_games = PathManager.user_config('faugus-launcher/latest-games.txt')
 prefixes_dir = PathManager.user_config('faugus-launcher/prefixes')
 faugus_launcher_share_dir = PathManager.user_data('faugus-launcher')
-running_games = PathManager.user_data('faugus-launcher/running_games.json')
 
 # ── Computed paths ─────────────────────────────────────────────────────
 desktop_dir = get_desktop_dir()
