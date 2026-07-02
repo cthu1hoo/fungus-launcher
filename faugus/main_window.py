@@ -23,6 +23,7 @@ from faugus.constants import (
     faugus_png,
     faugus_run,
     icons_dir,
+    umu_run,
     VERSION,
 )
 from faugus.dialogs import show_warning_dialog
@@ -862,9 +863,31 @@ class Main(Gtk.ApplicationWindow):
                 return True
 
             prefix = os.path.normpath(add_game_dialog.entry_prefix.get_text())
+            title = add_game_dialog.entry_title.get_text()
+            title_formatted = format_title(title)
+            protonfix = add_game_dialog.entry_protonfix.get_text()
+            runner = add_game_dialog.combobox_runner.get_active_text()
+
             if prefix:
                 os.makedirs(prefix, exist_ok=True)
-            title = add_game_dialog.entry_title.get_text()
+                # Initialize the Wine prefix via UMU
+                gameid = protonfix if protonfix else title_formatted
+                if gameid and runner:
+                    env = os.environ.copy()
+                    env["GAMEID"] = gameid
+                    env["WINEPREFIX"] = prefix
+                    env["PROTONPATH"] = runner
+                    try:
+                        subprocess.run(
+                            [umu_run, "wineprefixcreate", "/usr/bin/true"],
+                            env=env,
+                            check=True,
+                            capture_output=True,
+                        )
+                    except subprocess.CalledProcessError as e:
+                        print(f"Prefix initialization failed for '{title}': {e.stderr.decode()}")
+                else:
+                    print(f"Skipping prefix init for '{title}' (GAMEID or runner missing)")
 
             if os.path.exists(games_json):
                 existing = load_games_json(games_json)
@@ -878,13 +901,9 @@ class Main(Gtk.ApplicationWindow):
             path = add_game_dialog.entry_path.get_text()
             launch_arguments = add_game_dialog.entry_launch_arguments.get_text()
             game_arguments = add_game_dialog.entry_game_arguments.get_text()
-            protonfix = add_game_dialog.entry_protonfix.get_text()
-            runner = add_game_dialog.combobox_runner.get_active_text()
             playtime = 0
             hidden = False
             favorite = False
-
-            title_formatted = format_title(title)
 
             game = Game(
                 title_formatted, title, path, prefix, launch_arguments,

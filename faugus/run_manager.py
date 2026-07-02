@@ -107,7 +107,6 @@ class FaugusRun:
 
         # Set environment variables from game properties
         os.environ["GAMEID"] = self.game.protonfix or self.game.gameid or ""
-        os.environ["LOG_DIR"] = self.game.gameid or ""
         os.environ["WINEPREFIX"] = self.game.prefix or ""
         if self.game.runner:
             os.environ["PROTONPATH"] = self.game.runner
@@ -177,8 +176,6 @@ class FaugusRun:
 
         # ── Construct inner command from game properties ────────────────
         inner_cmd_parts: list[str] = []
-        if game.gameid:
-            inner_cmd_parts.append(f"LOG_DIR='{game.gameid}'")
         if game.protonfix:
             inner_cmd_parts.append(f"GAMEID={game.protonfix}")
         else:
