@@ -78,6 +78,10 @@ class Main(Gtk.ApplicationWindow):
 
         self.load_config()
 
+        # Store whether discrete GPU is globally enabled — used by
+        # on_item_right_click to show/hide the "Play on iGPU" menu item.
+        self._discrete_gpu = ConfigManager().get_bool("discrete-gpu", False)
+
         self.context_menu = Gtk.Menu()
 
         self.menu_item_title = Gtk.MenuItem(label="")
@@ -93,6 +97,11 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_play = Gtk.MenuItem(label="Play")
         self.menu_item_play.connect("activate", self.on_context_menu_play)
         self.context_menu.append(self.menu_item_play)
+
+        self.menu_item_play_igpu = Gtk.MenuItem(label="Play on iGPU")
+        self.menu_item_play_igpu.connect("activate", self.on_context_menu_play_igpu)
+        self.menu_item_play_igpu.set_visible(False)
+        self.context_menu.append(self.menu_item_play_igpu)
 
         self.menu_item_edit = Gtk.MenuItem(label="Edit")
         self.menu_item_edit.connect("activate", self.on_context_menu_edit)
@@ -320,6 +329,9 @@ class Main(Gtk.ApplicationWindow):
                 self.menu_item_game.set_visible(True)
                 self.menu_item_prefix.set_visible(True)
 
+                # Show "Play on iGPU" only when global discrete GPU is enabled
+                self.menu_item_play_igpu.set_visible(self._discrete_gpu)
+
                 if os.path.dirname(game.path):
                     self.menu_item_game.set_sensitive(True)
                     self.current_game = os.path.dirname(game.path)
@@ -494,6 +506,11 @@ class Main(Gtk.ApplicationWindow):
         """Launch the currently selected game."""
         selected_item = self.flowbox.get_selected_children()[0]
         self._launch_game(selected_item.game)
+
+    def on_context_menu_play_igpu(self, menu_item):
+        """Launch the currently selected game using the integrated GPU."""
+        selected_item = self.flowbox.get_selected_children()[0]
+        self._launch_game(selected_item.game, igpu=True)
 
     def on_context_menu_edit(self, menu_item):
         """Open the edit dialog for the currently selected game."""
@@ -756,13 +773,25 @@ class Main(Gtk.ApplicationWindow):
             error_dialog.run()
             error_dialog.destroy()
 
-    def _launch_game(self, game):
-        """Launch the given game via fungus_run."""
+    def _launch_game(self, game, igpu: bool = False):
+        """Launch the given game via fungus_run.
+
+        Parameters
+        ----------
+        game : Game
+            The game to launch.
+        igpu : bool
+            If True, pass ``--igpu`` to override discrete GPU and use the
+            integrated GPU for this invocation only.
+        """
         game_directory = os.path.dirname(game.path)
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
-        self.process = subprocess.Popen(
-            [sys.executable, fungus_run, "--game", game.gameid], cwd=cwd)
+        cmd = [sys.executable, fungus_run, "--game", game.gameid]
+        if igpu:
+            cmd.append("--igpu")
+
+        self.process = subprocess.Popen(cmd, cwd=cwd)
 
         GLib.child_watch_add(self.process.pid, self.on_process_exit)
 
