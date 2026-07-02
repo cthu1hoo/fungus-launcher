@@ -186,10 +186,10 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.entry_path.set_tooltip_text("/path/to/the/exe")
         self.entry_path.set_has_tooltip(True)
         self.entry_path.connect("query-tooltip", self.on_entry_query_tooltip)
-        self.button_search = Gtk.Button()
-        self.button_search.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
-        self.button_search.connect("clicked", self.on_button_search_clicked)
-        self.button_search.set_size_request(50, -1)
+        self.button_pick_exe = Gtk.Button()
+        self.button_pick_exe.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
+        self.button_pick_exe.connect("clicked", self.on_button_pick_exe_clicked)
+        self.button_pick_exe.set_size_request(50, -1)
 
         # Widgets for prefix
         self.label_prefix = Gtk.Label(label="Prefix")
@@ -199,10 +199,10 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.entry_prefix.set_tooltip_text("/path/to/the/prefix")
         self.entry_prefix.set_has_tooltip(True)
         self.entry_prefix.connect("query-tooltip", self.on_entry_query_tooltip)
-        self.button_search_prefix = Gtk.Button()
-        self.button_search_prefix.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
-        self.button_search_prefix.connect("clicked", self.on_button_search_prefix_clicked)
-        self.button_search_prefix.set_size_request(50, -1)
+        self.button_browse_prefix = Gtk.Button()
+        self.button_browse_prefix.set_image(Gtk.Image.new_from_icon_name("system-search-symbolic", Gtk.IconSize.BUTTON))
+        self.button_browse_prefix.connect("clicked", self.on_button_browse_prefix_clicked)
+        self.button_browse_prefix.set_size_request(50, -1)
 
         # Widgets for runner
         self.label_runner = Gtk.Label(label="Proton")
@@ -335,12 +335,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_path.attach(self.label_path, 0, 0, 1, 1)
         self.grid_path.attach(self.entry_path, 0, 1, 3, 1)
         self.entry_path.set_hexpand(True)
-        self.grid_path.attach(self.button_search, 3, 1, 1, 1)
+        self.grid_path.attach(self.button_pick_exe, 3, 1, 1, 1)
 
         self.grid_prefix.attach(self.label_prefix, 0, 0, 1, 1)
         self.grid_prefix.attach(self.entry_prefix, 0, 1, 3, 1)
         self.entry_prefix.set_hexpand(True)
-        self.grid_prefix.attach(self.button_search_prefix, 3, 1, 1, 1)
+        self.grid_prefix.attach(self.button_browse_prefix, 3, 1, 1, 1)
 
         self.grid_runner.attach(self.label_runner, 0, 0, 1, 1)
         self.grid_runner.attach(self.combobox_runner, 0, 1, 1, 1)
@@ -784,7 +784,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         command_thread = threading.Thread(target=run_command)
         command_thread.start()
 
-    def on_button_search_clicked(self, widget):
+    def on_button_pick_exe_clicked(self, widget):
         """Open a file chooser for the game executable and auto-extract an icon."""
         if not self.entry_path.get_text():
             initial_folder = os.path.expanduser("~/")
@@ -864,7 +864,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         filechooser.destroy()
 
-    def on_button_search_prefix_clicked(self, widget):
+    def on_button_browse_prefix_clicked(self, widget):
         """Open a folder chooser for the Wine prefix."""
         current = self.entry_prefix.get_text()
         folder = pick_folder(
