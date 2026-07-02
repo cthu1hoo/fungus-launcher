@@ -1037,7 +1037,7 @@ class Main(Gtk.ApplicationWindow):
     # ── Keyboard Events ──────────────────────────────────────────────────
 
     def on_key_press_event(self, widget, event):
-        """Handle keyboard shortcuts: Ctrl+H toggles hidden games, Enter plays."""
+        """Handle keyboard shortcuts: Enter plays, keyboard moves between items."""
         if event.keyval == Gdk.KEY_Return:
             selected_children = self.flowbox.get_selected_children()
             if selected_children:
