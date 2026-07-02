@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from threading import Thread
 
+
 gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gtk, GLib, GdkPixbuf  # type: ignore
@@ -39,6 +40,14 @@ os.makedirs(compatibility_dir, exist_ok=True)
 
 
 class FaugusRun:
+    # Environment variables to pass through into the sandbox
+    SANDBOX_ENV_KEYS: tuple[str, ...] = (
+        "DRI_PRIME", "__NV_PRIME_RENDER_OFFLOAD",
+        "__VK_LAYER_NV_OPTIMUS", "__GLX_VENDOR_LIBRARY_NAME",
+        "GAMEID", "LOG_DIR", "PREVENT_SLEEP",
+        "PROTONFIXES_DISABLE", "WINEPREFIX",
+    )
+
     def __init__(self, message):
         self.message = message
         self.process = None
@@ -54,6 +63,9 @@ class FaugusRun:
     def start_process(self, command):
         if self.discrete_gpu:
             os.environ["DRI_PRIME"] = "1"
+            os.environ["__NV_PRIME_RENDER_OFFLOAD"] = "1"
+            os.environ["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
+            os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
 
         self.extract_env_from_message()
 
@@ -91,22 +103,99 @@ class FaugusRun:
                 print(f"{key}={env_from_file[key]}")
 
         print("\n=== ENVIRONMENT VARIABLES ===")
-        for key in sorted(os.environ):
-            print(f"{key}={os.environ[key]}")
+        for key in sorted(self.SANDBOX_ENV_KEYS):
+            print(f"{key}={os.environ.get(key, '')}")
 
         print("\n=== UMU-LAUNCHER COMMAND ===")
         print(f"{self.message}\n")
 
         self.execute_final_command()
 
+    def build_bwrap_command(self, game_command: str, game_dirs: list[str]) -> tuple[list[str], dict[str, str]]:
+        """Construct the bwrap command and its environment variables.
+
+        Returns a tuple of (bwrap_args_list, env_dict) where env_dict
+        contains only the variables that should be set inside the sandbox.
+        """
+        home = Path.home()
+        bwrap_args: list[str] = []
+        sandbox_env: dict[str, str] = {}
+
+        # ── Sandbox namespaces ──────────────────────────────────────────
+        bwrap_args.extend([
+            "--die-with-parent",
+            "--as-pid-1",
+            "--unshare-user",
+            "--unshare-cgroup",
+            "--unshare-pid",
+            "--unshare-uts",
+            "--unshare-net",
+            "--new-session",
+        ])
+
+        # ── Environment variables to pass through ───────────────────────
+        for key in self.SANDBOX_ENV_KEYS:
+            sandbox_env[key] = os.environ.get(key, "")
+
+        for key, val in sandbox_env.items():
+            bwrap_args.extend(["--setenv", key, val])
+
+        # ── Read-only system binds ──────────────────────────────────────
+        bwrap_args.extend([
+            "--ro-bind", "/usr", "/usr",
+            "--ro-bind", "/usr/lib", "/lib",
+            "--ro-bind", "/usr/lib64", "/lib64",
+            "--ro-bind", "/usr/bin", "/bin",
+            "--ro-bind", "/etc", "/etc",
+            "--ro-bind", "/sys", "/sys",
+        ])
+
+        # ── GAME_DIRS bind mounts ───────────────────────────────────────
+        for dir_path in game_dirs:
+            bwrap_args.extend(["--bind", dir_path, dir_path])
+
+        # ── Writable / shared binds ─────────────────────────────────────
+        xdg_runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+        if xdg_runtime:
+            bwrap_args.extend(["--bind", xdg_runtime, xdg_runtime])
+
+        bwrap_args.extend([
+            "--bind", "/tmp", "/tmp",
+            "--proc", "/proc",
+            "--dev-bind", "/dev", "/dev",
+        ])
+
+        wineprefix = os.environ.get("WINEPREFIX", "")
+        if wineprefix:
+            bwrap_args.extend(["--bind", wineprefix, wineprefix])
+
+        bwrap_args.extend([
+            "--bind", str(home / ".local" / "share" / "umu"),
+                       str(home / ".local" / "share" / "umu"),
+            "--bind", str(home / ".local" / "share" / "Steam"),
+                       str(home / ".local" / "share" / "Steam"),
+            "--bind", str(home / ".local" / "share" / "faugus-launcher"),
+                       str(home / ".local" / "share" / "faugus-launcher"),
+            "--ro-bind", str(home / ".Xauthority"),
+                         str(home / ".Xauthority"),
+        ])
+
+        # ── Config files (read-only) ────────────────────────────────────
+        config_dir = Path(PathManager.user_config("faugus-launcher"))
+        for cfg_file in ("games.json", "config.ini"):
+            cfg_path = config_dir / cfg_file
+            if cfg_path.exists():
+                bwrap_args.extend(["--ro-bind", str(cfg_path), str(cfg_path)])
+
+        # ── Final command ───────────────────────────────────────────────
+        bwrap_args.extend(["/bin/bash", "-c", game_command])
+
+        return bwrap_args, sandbox_env
+
     def execute_final_command(self):
         cmd = self.message
 
-        use_inhibit = os.path.exists("/run/dbus/system_bus_socket")
-        popen_cmd = None
-        inhibit_ok = False
-
-        # Always inhibit sleep while a game is running
+        # Inhibit sleep while a game is running
         try:
             bus = dbus.SessionBus()
             portal = bus.get_object(
@@ -114,52 +203,31 @@ class FaugusRun:
                 "/org/freedesktop/portal/desktop",
             )
             iface = dbus.Interface(portal, "org.freedesktop.portal.Inhibit")
-
             iface.Inhibit("", 8, {"reason": "Game is running"})
-            inhibit_ok = True
         except Exception:
             pass
 
-        if not inhibit_ok:
-                systemd_inhibit = PathManager.find_binary("systemd-inhibit")
-
-                if use_inhibit and systemd_inhibit:
-                    popen_cmd = [
-                        systemd_inhibit,
-                        "--what=sleep",
-                        "--why=Game is running",
-                        "--mode=block",
-                        PathManager.find_binary("faugus-run-bwrap"),
-                        "-c",
-                        cmd,
-                    ]
-
-        if popen_cmd is None:
-            popen_cmd = [
-                PathManager.find_binary("faugus-run-bwrap"),
-                "-c",
-                cmd,
-            ]
-
-        run_env = os.environ.copy()
-
+        # Build GAME_DIRS from config
+        valid_dirs: list[str] = []
         if self.game_directories:
             valid_dirs = [d.strip() for d in self.game_directories.split(",") if os.path.isdir(d.strip())]
 
-            # join by os.pathsep for bwrap script
-            if valid_dirs:
-                run_env["GAME_DIRS"] = os.pathsep.join(valid_dirs)
+        # Check whether the game executable's directory is within the whitelist
+        exec_path = self._extract_executable_path(cmd)
+        print(f"[sandbox-check] raw exec_path from command: {exec_path!r}")
+        if exec_path and valid_dirs and not is_executable_in_whitelist(exec_path, valid_dirs):
+            GLib.idle_add(
+                self._show_sandbox_warning, exec_path, valid_dirs
+            )
 
-            # Check whether the game executable's directory is within the whitelist
-            exec_path = self._extract_executable_path(cmd)
-            print(f"[sandbox-check] raw exec_path from command: {exec_path!r}")
-            if exec_path and not is_executable_in_whitelist(exec_path, valid_dirs):
-                GLib.idle_add(
-                    self._show_sandbox_warning, exec_path, valid_dirs
-                )
+        bwrap_args, sandbox_env = self.build_bwrap_command(cmd, valid_dirs)
+
+        # Merge sandbox env into a copy of the current environment
+        run_env = os.environ.copy()
+        run_env.update(sandbox_env)
 
         self.process = subprocess.Popen(
-            popen_cmd,
+            bwrap_args,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             bufsize=8192,
