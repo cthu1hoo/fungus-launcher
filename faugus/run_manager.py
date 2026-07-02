@@ -814,7 +814,9 @@ class FaugusRun:
         GLib.idle_add(Gtk.main_quit)
 
 
-def handle_command(game: Game):
+def handle_command(game: Game, cmd_override: str | None = None):
+    if cmd_override:
+        game.path = cmd_override
     run = FaugusRun(game)
     run.show_splash_window()
 
@@ -848,6 +850,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=None)
     parser.add_argument("--game")
+    parser.add_argument("--cmd", help="Override the game executable path")
 
     args = parser.parse_args()
 
@@ -866,4 +869,4 @@ def main():
         )
         sys.exit(1)
 
-    handle_command(game)
+    handle_command(game, cmd_override=args.cmd)

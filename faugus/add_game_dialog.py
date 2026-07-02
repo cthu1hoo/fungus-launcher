@@ -25,7 +25,6 @@ from faugus.constants import (
     faugus_png,
     faugus_run,
     icons_dir,
-    umu_run,
     prefixes_dir,
 )
 
@@ -526,31 +525,14 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         if response == Gtk.ResponseType.ACCEPT:
             file_run = filechooser.get_filename()
             title = self.entry_title.get_text()
-            prefix = self.entry_prefix.get_text()
             title_formatted = format_title(title)
-            runner = self.combobox_runner.get_active_text()
-
-            escaped_file_run = file_run.replace("'", "'\\''")
-            command_parts = []
-
-            if prefix:
-                command_parts.append(f"WINEPREFIX='{prefix}'")
-            if title_formatted:
-                command_parts.append(f"GAMEID={title_formatted}")
-            if runner:
-                command_parts.append(f"PROTONPATH='{runner}'")
-            if escaped_file_run.endswith(".reg"):
-                command_parts.append(f"'{umu_run}' regedit '{escaped_file_run}'")
-            else:
-                command_parts.append(f"'{umu_run}' '{escaped_file_run}'")
-
-            command = ' '.join(command_parts)
-            print(command)
 
             faugus_run_path = faugus_run
 
             def run_command():
-                process = subprocess.Popen([sys.executable, faugus_run_path, command])
+                process = subprocess.Popen(
+                    [sys.executable, faugus_run_path, "--game", title_formatted, "--cmd", file_run],
+                )
                 process.wait()
                 GLib.idle_add(self.set_sensitive, True)
                 GLib.idle_add(self.parent_window.set_sensitive, True)
@@ -777,41 +759,21 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
     def on_button_winecfg_clicked(self, widget):
         self.set_sensitive(False)
-        # Handle the click event of the Winetricks button
+        # Handle the click event of the Winecfg button
         validation_result = self.validate_fields(entry="prefix")
         if not validation_result:
             self.set_sensitive(True)
             return
 
         title = self.entry_title.get_text()
-        prefix = self.entry_prefix.get_text()
         title_formatted = format_title(title)
-        runner = self.combobox_runner.get_active_text()
 
-        command_parts = []
-
-        # Add command parts if they are not empty
-        if prefix:
-            command_parts.append(f"WINEPREFIX='{prefix}'")
-        if title_formatted:
-            command_parts.append(f"GAMEID={title_formatted}")
-        if runner:
-            command_parts.append(f"PROTONPATH='{runner}'")
-
-        # Add the fixed command and remaining arguments
-        command_parts.append(f"'{umu_run}'")
-        command_parts.append("'winecfg'")
-
-        # Join all parts into a single command
-        command = ' '.join(command_parts)
-
-        print(command)
-
-        # faugus-run path
         faugus_run_path = faugus_run
 
         def run_command():
-            process = subprocess.Popen([sys.executable, faugus_run_path, command])
+            process = subprocess.Popen(
+                [sys.executable, faugus_run_path, "--game", title_formatted, "--cmd", "winecfg"],
+            )
             process.wait()
             GLib.idle_add(self.set_sensitive, True)
             GLib.idle_add(self.parent_window.set_sensitive, True)
@@ -833,29 +795,15 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.set_sensitive(True)
             return
 
-        runner = self.combobox_runner.get_active_text()
+        title = self.entry_title.get_text()
+        title_formatted = format_title(title)
 
-        command_parts = []
-
-        command_parts.append(f"GAMEID=winetricks-gui")
-        command_parts.append(f"STORE=none")
-        if runner:
-            command_parts.append(f"PROTONPATH='{runner}'")
-
-        # Add the fixed command and remaining arguments
-        command_parts.append(f"'{umu_run}'")
-        command_parts.append("''")
-
-        # Join all parts into a single command
-        command = ' '.join(command_parts)
-
-        print(command)
-
-        # faugus-run path
         faugus_run_path = faugus_run
 
         def run_command():
-            process = subprocess.Popen([sys.executable, faugus_run_path, command, "winetricks"])
+            process = subprocess.Popen(
+                [sys.executable, faugus_run_path, "--game", title_formatted, "--cmd", "winetricks"],
+            )
             process.wait()
             GLib.idle_add(self.set_sensitive, True)
             GLib.idle_add(self.parent_window.set_sensitive, True)
