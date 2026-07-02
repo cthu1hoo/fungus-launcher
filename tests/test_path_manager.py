@@ -67,6 +67,7 @@ class TestSystemData:
         with patch.dict(
             os.environ,
             {"XDG_DATA_DIRS": "/nonexistent1:/nonexistent2:/usr/share"},
+            clear=True,
         ):
             result = PathManager.system_data("icons")
             assert result == "/usr/share/icons"
@@ -76,6 +77,7 @@ class TestSystemData:
         with patch.dict(
             os.environ,
             {"XDG_DATA_DIRS": "/usr/share:/usr/local/share"},
+            clear=True,
         ):
             result = PathManager.system_data("applications")
             # /usr/share/applications should exist
