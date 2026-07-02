@@ -853,7 +853,61 @@ class FaugusRun:
         GLib.idle_add(Gtk.main_quit)
 
 
+def run_winetricks(game: Game) -> None:
+    """Run winetricks GUI unsandboxed with the game's WINEPREFIX.
+
+    This is a simplified execution path that skips bwrap entirely.
+    Environment variables (GAMEID, WINEPREFIX, PROTONPATH) are set
+    from the game entry, and ``umu-run winetricks`` is invoked
+    directly (umu-run provides the Steam Runtime).
+    """
+    gameid = game.gameid
+    prefix = game.prefix or ""
+    runner = game.runner or ""
+
+    # ── Prepare environment ──────────────────────────────────────────
+    run_env = os.environ.copy()
+    run_env["GAMEID"] = gameid
+    run_env["WINEPREFIX"] = prefix
+    if runner:
+        run_env["PROTONPATH"] = runner
+
+    # ── Build command: umu-run winetricks  ────────────────────────────
+    winetricks_cmd = [umu_run, "winetricks", "--gui"]
+
+    print(f"\n=== WINETRICKS (unsandboxed) ===")
+    print(f"GAMEID={gameid}")
+    print(f"WINEPREFIX={prefix}")
+    if runner:
+        print(f"PROTONPATH={runner}")
+    print(f"Command: {' '.join(winetricks_cmd)}\n")
+
+    # ── Launch and wait ──────────────────────────────────────────────
+    start_time = time.time()
+    proc = subprocess.run(winetricks_cmd, env=run_env, check=False)
+    runtime = int(time.time() - start_time)
+
+    # ── Save playtime ────────────────────────────────────────────────
+    if gameid and os.path.exists(games_json):
+        try:
+            games = load_games_json(games_json)
+            for g in games:
+                if g.gameid == gameid:
+                    g.playtime = int(g.playtime or 0) + runtime
+                    break
+            save_games_json(games_json, games)
+        except Exception:
+            pass
+
+    sys.exit(proc.returncode)
+
+
 def handle_command(game: Game, cmd_override: str | None = None):
+    # ── Special unsandboxed winetricks path ──────────────────────────
+    if cmd_override == "winetricks":
+        run_winetricks(game)
+        return
+
     if cmd_override:
         game.path = cmd_override
     run = FaugusRun(game)
