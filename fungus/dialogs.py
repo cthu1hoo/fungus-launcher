@@ -94,6 +94,35 @@ class SandboxWarningDialog(Gtk.MessageDialog):
         self.destroy()
 
 
+class GameDirectoriesNotConfiguredDialog(Gtk.MessageDialog):
+    """Warn the user that game-directories is empty and offer to open Settings."""
+
+    def __init__(self, parent: Gtk.Window):
+        secondary = (
+            "The game-directories setting is currently empty. "
+            "Without at least one directory configured, the sandboxed "
+            "game environment will have no access to your game files.\n\n"
+            "Please add at least one game directory in Settings before launching."
+        )
+        super().__init__(
+            parent=parent,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Game Directories Not Configured",
+        )
+        self.format_secondary_text(secondary)
+        self.set_resizable(False)
+        self.set_icon_from_file(fungus_png)
+
+        self.add_button("Open Settings", Gtk.ResponseType.YES)
+        self.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        self.set_default_response(Gtk.ResponseType.YES)
+
+        self.result = self.run()
+        self.destroy()
+
+
 class SteamRuntimeWarningDialog(Gtk.MessageDialog):
     """Warn the user that the UMU Steam Runtime is not available."""
 

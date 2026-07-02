@@ -25,7 +25,10 @@ from fungus.constants import (
     umu_run,
     VERSION,
 )
-from fungus.dialogs import show_warning_dialog
+from fungus.dialogs import (
+    GameDirectoriesNotConfiguredDialog,
+    show_warning_dialog,
+)
 from fungus.game_model import (
     Game,
     backup_games_file,
@@ -804,67 +807,7 @@ class Main(Gtk.ApplicationWindow):
 
         # Validate that game-directories is configured before allowing launch
         if not self.game_directories:
-            dialog = Gtk.Dialog(
-                title="Game Directories Not Configured",
-                parent=self,
-                modal=True
-            )
-            dialog.set_resizable(False)
-            dialog.set_icon_from_file(fungus_png)
-
-            content_area = dialog.get_content_area()
-            content_area.set_border_width(0)
-
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            box.set_margin_start(20)
-            box.set_margin_end(20)
-            box.set_margin_top(20)
-            box.set_margin_bottom(20)
-
-            label_title = Gtk.Label()
-            label_title.set_markup("<b>Game Directories Not Configured</b>")
-            label_title.set_halign(Gtk.Align.CENTER)
-
-            label_desc = Gtk.Label()
-            label_desc.set_line_wrap(True)
-            label_desc.set_max_width_chars(50)
-            label_desc.set_halign(Gtk.Align.CENTER)
-            label_desc.set_markup(
-                "The game-directories setting is currently empty. "
-                "Without at least one directory configured, the sandboxed "
-                "game environment will have no access to your game files.\n\n"
-                "Please add at least one game directory in Settings before launching."
-            )
-
-            button_open_settings = Gtk.Button(label="Open Settings")
-            button_open_settings.set_size_request(180, -1)
-            button_cancel = Gtk.Button(label="Cancel")
-            button_cancel.set_size_request(120, -1)
-
-            def on_open_settings(_btn):
-                dialog.response(Gtk.ResponseType.YES)
-
-            def on_cancel(_btn):
-                dialog.response(Gtk.ResponseType.CANCEL)
-
-            button_open_settings.connect("clicked", on_open_settings)
-            button_cancel.connect("clicked", on_cancel)
-
-            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-            btn_box.set_halign(Gtk.Align.CENTER)
-            btn_box.pack_start(button_open_settings, False, False, 0)
-            btn_box.pack_start(button_cancel, False, False, 0)
-
-            box.pack_start(label_title, False, False, 0)
-            box.pack_start(label_desc, False, False, 0)
-            box.pack_end(btn_box, False, False, 0)
-
-            content_area.add(box)
-            dialog.show_all()
-
-            response = dialog.run()
-            dialog.destroy()
-
+            response = GameDirectoriesNotConfiguredDialog(self).result
             if response == Gtk.ResponseType.YES:
                 settings_dialog = SettingsDialog(self)
                 settings_dialog.connect(
