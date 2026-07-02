@@ -17,6 +17,7 @@ ignore = [
     "UP031",  # percent-format vs f-string (cosmetic, pre-existing in codebase)
 
     "PLW0603",# global statement (used deliberately for module-level state flags)
+    "PERF203",# try-except within loop (acceptable in cleanup/watchdog code)
 ]
 
 

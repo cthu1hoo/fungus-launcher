@@ -12,7 +12,7 @@ import psutil  # type: ignore
 import sys
 import time
 from pathlib import Path
-from threading import Thread
+from threading import Thread, Event
 
 
 gi.require_version("Gtk", "3.0")
@@ -52,6 +52,7 @@ class FaugusRun:
         self.process = None
         self.splash_window = None
         self.error_output = []
+        self._cleanup_event = Event()  # signals cleanup thread to stop
 
         self.load_config()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
@@ -113,6 +114,10 @@ class FaugusRun:
         print(f"Runner: {self.game.runner or 'default'}")
         print(f"Prefix: {self.game.prefix}\n")
 
+        # Start the cleanup watchdog thread (monitors for orphaned bwrap)
+        self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
+        self._watchdog_thread.start()
+
         self.execute_final_command()
 
     def build_bwrap_command(
@@ -152,10 +157,13 @@ class FaugusRun:
         inner_cmd = " ".join(inner_cmd_parts)
 
         # ── Sandbox namespaces ──────────────────────────────────────────
+        # NOTE: We deliberately omit --as-pid-1. Without it, bwrap installs
+        # a proper reaper (PID 1) inside the namespace that reaps zombies
+        # and exits when the command exits. With --as-pid-1, bwrap becomes
+        # PID 1 itself and can linger after the inner command finishes.
         bwrap_args.extend([
             "bwrap",
             "--die-with-parent",
-            "--as-pid-1",
             "--unshare-user",
             "--unshare-cgroup",
             "--unshare-pid",
@@ -301,6 +309,8 @@ class FaugusRun:
             self.process.pid,
             self.on_process_exit,
         )
+
+
 
     def show_error_dialog_steam_runtime(self):
         """Show error when UMU Steam Runtime is not available."""
@@ -607,10 +617,85 @@ class FaugusRun:
         self.default_runner = cfg.get("default-runner", "")
         self.game_directories = cfg.get("game-directories", "").strip()
 
+    def _watchdog_loop(self):
+        """Background thread that monitors our specific bwrap process.
+
+        Runs every 5 seconds. If the launcher subprocess has exited but
+        our bwrap process (tracked by PID) is still alive, it is killed.
+        Only targets our own bwrap — never indiscriminately kills bwrap.
+        """
+        while not self._cleanup_event.is_set():
+            self._cleanup_event.wait(timeout=5.0)
+            if self._cleanup_event.is_set():
+                break
+
+            # Check if our main process is still alive
+            if self.process and self.process.poll() is None:
+                continue  # game is still running, no action needed
+
+            # Process has exited — check if our specific bwrap is still alive
+            if self.process and self.process.pid:
+                try:
+                    bwrap_proc = psutil.Process(self.process.pid)
+                    if bwrap_proc.is_running() and bwrap_proc.status() != psutil.STATUS_ZOMBIE:
+                        print(f"[watchdog] Killing orphaned bwrap (PID {bwrap_proc.pid})")
+                        bwrap_proc.kill()
+                        bwrap_proc.wait(timeout=2)
+                except psutil.NoSuchProcess:
+                    pass  # already gone
+                except psutil.TimeoutExpired:
+                    pass  # give up, it'll be cleaned up by the system
+
     def _show_sandbox_warning(self, exec_path: str, valid_dirs: list[str]) -> bool:
         """Show the sandbox whitelist warning dialog."""
         SandboxWarningDialog(exec_path, valid_dirs)
         return False  # do not repeat
+
+    def _kill_children(self):
+        """Kill the bwrap process and all its descendants.
+
+        Uses a two-phase approach: SIGTERM first, then SIGKILL after
+        a brief timeout, to give the process tree a chance to clean up.
+        """
+        if self.process and self.process.poll() is None:
+            try:
+                parent = psutil.Process(self.process.pid)
+                children = parent.children(recursive=True)
+
+                # Phase 1: SIGTERM to all children, then parent
+                for child in children:
+                    try:
+                        child.send_signal(signal.SIGTERM)
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+                try:
+                    parent.send_signal(signal.SIGTERM)
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+
+                # Phase 2: Wait briefly, then SIGKILL stragglers
+                time.sleep(0.5)
+                still_alive = parent.children(recursive=True)
+                try:
+                    still_alive.append(parent)
+                except psutil.NoSuchProcess:
+                    pass
+
+                for proc in still_alive:
+                    try:
+                        if proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE:
+                            proc.kill()
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+
+                # Final wait to let zombies be reaped
+                try:
+                    parent.wait(timeout=2)
+                except (psutil.TimeoutExpired, psutil.NoSuchProcess):
+                    pass
+
+            except psutil.NoSuchProcess:
+                pass
 
     def show_splash_window(self):
         self.splash_window = Gtk.Window(title="Faugus Launcher")
@@ -786,6 +871,9 @@ class FaugusRun:
 
     def do_process_exit(self):
         """Shared cleanup: kill children, save playtime, close UI, quit."""
+        # Stop the watchdog thread
+        self._cleanup_event.set()
+
         # Kill any remaining child processes (bwrap + descendants)
         self._kill_children()
 
@@ -808,17 +896,6 @@ class FaugusRun:
 
         GLib.idle_add(self.close_splash_window)
         GLib.idle_add(Gtk.main_quit)
-
-    def _kill_children(self):
-        """Kill the bwrap process and all its descendants."""
-        if self.process and self.process.poll() is None:
-            try:
-                parent = psutil.Process(self.process.pid)
-                for child in parent.children(recursive=True):
-                    child.kill()
-                parent.kill()
-            except psutil.NoSuchProcess:
-                pass
 
 
 def handle_command(game: Game):
