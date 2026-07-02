@@ -21,7 +21,6 @@ from gi.repository import Gtk, GLib, GdkPixbuf  # type: ignore
 from faugus.config_manager import ConfigManager
 from faugus.constants import (
     envar_dir,
-    faugus_notification,
     faugus_png,
     games_json,
     share_dir,

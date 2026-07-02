@@ -21,7 +21,6 @@ from faugus.config_manager import ConfigManager
 from faugus.constants import (
     app_dir,
     desktop_dir,
-    faugus_notification,
     faugus_png,
     faugus_run,
     icons_dir,
