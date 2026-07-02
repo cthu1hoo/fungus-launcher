@@ -52,15 +52,13 @@ class FaugusRun:
         self.message = message
         self.process = None
         self.splash_window = None
-        self.log_window = None
-        self.text_view = None
         self.error_output = []
 
         self.load_config()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
         signal.signal(signal.SIGTERM, self.on_sigterm)
 
-    def start_process(self, command):
+    def start_process(self):
         if self.discrete_gpu:
             os.environ["DRI_PRIME"] = "1"
             os.environ["__NV_PRIME_RENDER_OFFLOAD"] = "1"
@@ -73,12 +71,11 @@ class FaugusRun:
 
         os.environ["UMU_RUNTIME_UPDATE"] = "0"
 
-        if os.environ.get("GAMEID") != "winetricks-gui":
-            if (
-                "umu" not in os.environ.get("GAMEID", "")
-                and not (os.environ.get("GAMEID", "").isnumeric())
-            ):
-                os.environ["PROTONFIXES_DISABLE"] = "1"
+        if (
+            "umu" not in os.environ.get("GAMEID", "")
+            and not (os.environ.get("GAMEID", "").isnumeric())
+        ):
+            os.environ["PROTONFIXES_DISABLE"] = "1"
 
         # Validate that the UMU Steam Runtime is available
         if not os.path.isdir(UMU_STEAMRT_DIR):
@@ -96,11 +93,11 @@ class FaugusRun:
                 else:
                     self.show_error_dialog(protonpath)
 
-        env_from_file = self.load_env_from_file(envar_dir)
-        if env_from_file:
+        self.env_from_file = self.load_env_from_file(envar_dir)
+        if self.env_from_file:
             print("\n=== GLOBAL ENVIRONMENT VARIABLES ===")
-            for key in sorted(env_from_file):
-                print(f"{key}={env_from_file[key]}")
+            for key in sorted(self.env_from_file):
+                print(f"{key}={self.env_from_file[key]}")
 
         print("\n=== ENVIRONMENT VARIABLES ===")
         for key in sorted(self.SANDBOX_ENV_KEYS):
@@ -109,7 +106,7 @@ class FaugusRun:
         print("\n=== UMU-LAUNCHER COMMAND ===")
         print(f"{self.message}\n")
 
-        self.execute_final_command(env_from_file)
+        self.execute_final_command()
 
     def build_bwrap_command(
         self,
@@ -201,7 +198,7 @@ class FaugusRun:
 
         return bwrap_args, sandbox_env
 
-    def execute_final_command(self, cmd, env_from_file):
+    def execute_final_command(self):
         # Inhibit sleep while a game is running
         try:
             bus = dbus.SessionBus()
@@ -220,14 +217,14 @@ class FaugusRun:
             valid_dirs = [d.strip() for d in self.game_directories.split(",") if os.path.isdir(d.strip())]
 
         # Check whether the game executable's directory is within the whitelist
-        exec_path = self._extract_executable_path(cmd)
+        exec_path = self._extract_executable_path(self.message)
         print(f"[sandbox-check] raw exec_path from command: {exec_path!r}")
         if exec_path and valid_dirs and not is_executable_in_whitelist(exec_path, valid_dirs):
             GLib.idle_add(
                 self._show_sandbox_warning, exec_path, valid_dirs
             )
 
-        bwrap_args, sandbox_env = self.build_bwrap_command(cmd, valid_dirs, env_from_file)
+        bwrap_args, sandbox_env = self.build_bwrap_command(self.message, valid_dirs, self.env_from_file)
 
         # Merge sandbox env into a copy of the current environment
         run_env = os.environ.copy()
@@ -514,7 +511,7 @@ class FaugusRun:
         self.default_runner = cfg.config.get("default-runner", "")
         self.game_directories = cfg.config.get("game-directories", "").strip()
 
-    def _extract_executable_path(self, command: str, env_from_file) -> str | None:
+    def _extract_executable_path(self, command: str) -> str | None:
         """Extract the game executable path from the launch command string.
 
         The command looks like:
@@ -587,22 +584,6 @@ class FaugusRun:
         self.splash_window.add(frame)
         self.splash_window.show_all()
 
-    def show_log_window(self):
-        self.log_window = Gtk.Window(title="Winetricks Logs")
-        self.log_window.set_default_size(600, 400)
-        self.log_window.set_icon_from_file(faugus_png)
-
-        scrolled_window = Gtk.ScrolledWindow()
-        scrolled_window.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-
-        self.text_view = Gtk.TextView()
-        self.text_view.set_editable(False)
-        scrolled_window.add(self.text_view)
-        self.log_window.add(scrolled_window)
-
-        self.log_window.connect("delete-event", self.on_log_window_delete_event)
-        self.log_window.show_all()
-
     def on_output(self, source, condition):
         try:
             source.set_encoding(None)
@@ -630,10 +611,7 @@ class FaugusRun:
 
             self.check_game_output(clean_line)
 
-            if os.environ.get("GAMEID") == "winetricks-gui":
-                self.append_to_text_view(clean_line)
-            else:
-                print(line, end="")
+            print(line, end="")
 
         return True
 
@@ -698,7 +676,7 @@ class FaugusRun:
         if (
             "fsync" in clean_line
             or "NTSync" in clean_line
-            or "Using winetricks" in clean_line
+
             or "Selected GPU" in clean_line
             or "Skipping fix execution" in clean_line
             or "Executable a unix path" in clean_line
@@ -709,33 +687,10 @@ class FaugusRun:
         ):
             GLib.timeout_add_seconds(0, self.close_splash_window)
 
-    def append_to_text_view(self, clean_line):
-        if self.text_view:
-
-            if any(
-                keyword in clean_line
-                for keyword in {"zenity", "Gtk-WARNING", "Gtk-Message", "pixbuf"}
-            ) or not clean_line:
-                return
-
-            buffer = self.text_view.get_buffer()
-            end_iter = buffer.get_end_iter()
-            buffer.insert(end_iter, clean_line + "\n")
-            adj = self.text_view.get_parent().get_vadjustment()
-            adj.set_value(adj.get_upper() - adj.get_page_size())
-
     def close_splash_window(self):
         if self.splash_window:
             self.splash_window.destroy()
             self.splash_window = None
-
-    def close_log_window(self):
-        if self.log_window:
-            self.log_window.destroy()
-            self.log_window = None
-
-    def on_log_window_delete_event(self, widget, event):
-        return True
 
     def on_sigusr1(self, signum, frame):
         """Handle SIGUSR1: kill children, then terminate ourselves via SIGTERM."""
@@ -786,7 +741,6 @@ class FaugusRun:
                 pass
 
         GLib.idle_add(self.close_splash_window)
-        GLib.idle_add(self.close_log_window)
         GLib.idle_add(Gtk.main_quit)
 
     def _kill_children(self):
@@ -801,18 +755,16 @@ class FaugusRun:
                 pass
 
 
-def handle_command(message, command=None):
+def handle_command(message):
     if not message:
         print("Error: no command message provided.", file=sys.stderr)
         sys.exit(1)
 
     updater = FaugusRun(message)
     updater.show_splash_window()
-    if command == "winetricks":
-        updater.show_log_window()
 
     def run_process():
-        updater.start_process(command)
+        updater.start_process()
 
     process_thread = Thread(target=run_process)
 
@@ -883,28 +835,24 @@ def main():
     update_games_and_config()
 
     parser = argparse.ArgumentParser(description=None)
-    parser.add_argument("message", nargs="?")
-    parser.add_argument("command", nargs="?", default=None)
     parser.add_argument("--game")
 
     args = parser.parse_args()
 
-    if args.game:
-        game = load_game_from_json(args.game)
-        if not game:
-            print(
-                f'Error: game "{args.game}" not found in games.json.',
-                file=sys.stderr,
-            )
-            sys.exit(1)
-
-        launch_options = build_launch_command(game)
-        handle_command(launch_options, None)
-    elif args.message:
-        handle_command(args.message, args.command)
-    else:
+    if not args.game:
         print(
-            "Error: no command provided. Use --game <gameid> or pass a message.",
+            "Error: no game provided. Use --game <gameid>.",
             file=sys.stderr,
         )
         sys.exit(1)
+
+    game = load_game_from_json(args.game)
+    if not game:
+        print(
+            f'Error: game "{args.game}" not found in games.json.',
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    launch_options = build_launch_command(game)
+    handle_command(launch_options)
