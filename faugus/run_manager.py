@@ -910,6 +910,8 @@ def handle_command(game: Game, cmd_override: str | None = None):
 
     if cmd_override:
         game.path = cmd_override
+        game.game_arguments = ""
+
     run = FaugusRun(game)
     run.show_splash_window()
 
