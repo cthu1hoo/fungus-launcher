@@ -30,6 +30,9 @@ signals:
 pyright:
   extends: .pyright
 
+pytest:
+  extends: .pytest
+
 build-43:
   extends: .build
   variables:
