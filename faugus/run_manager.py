@@ -407,6 +407,7 @@ class FaugusRun:
         # Reveal output view and close button
         self.scrolled_output.set_visible(True)
         self.close_button.set_visible(True)
+        self.close_button.set_sensitive(True)
 
         return False
 
@@ -678,7 +679,7 @@ class FaugusRun:
 
         # Close button (hidden until error)
         self.close_button = Gtk.Button(label="Close")
-        self.close_button.set_visible(False)
+        self.close_button.set_sensitive(False)
         self.close_button.set_size_request(150, -1)
         self.close_button.connect("clicked", self._on_splash_close)
         grid.attach(self.close_button, 0, 3, 1, 1)
