@@ -266,14 +266,22 @@ class FaugusRun:
         run_env = os.environ.copy()
         run_env.update(sandbox_env)
 
-        self.process = subprocess.Popen(
-            bwrap_cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            bufsize=8192,
-            text=True,
-            env=run_env,
-        )
+        try:
+            self.process = subprocess.Popen(
+                bwrap_cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                bufsize=8192,
+                text=True,
+                env=run_env,
+            )
+        except (FileNotFoundError, OSError) as exc:
+            error_msg = (
+                f"Failed to start game runner: {exc}\n"
+                f"Command: {' '.join(bwrap_cmd[:5])}..."
+            )
+            GLib.idle_add(self._show_spawn_error, error_msg)
+            return
 
         self.stdout_watch_id = GLib.io_add_watch(
             self.process.stdout,
@@ -297,6 +305,76 @@ class FaugusRun:
     def show_error_dialog_steam_runtime(self):
         """Show error when UMU Steam Runtime is not available."""
         SteamRuntimeWarningDialog()
+        Gtk.main_quit()
+        sys.exit()
+
+    def _show_spawn_error(self, error_msg: str) -> None:
+        """Show an error dialog when the process could not be spawned."""
+        if self.splash_window:
+            self.splash_window.destroy()
+            self.splash_window = None
+
+        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog.set_resizable(False)
+        dialog.set_icon_from_file(faugus_png)
+        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
+
+        content_area = dialog.get_content_area()
+        content_area.set_border_width(0)
+        content_area.set_halign(Gtk.Align.CENTER)
+        content_area.set_valign(Gtk.Align.CENTER)
+        content_area.set_vexpand(True)
+        content_area.set_hexpand(True)
+
+        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box_top.set_margin_start(20)
+        box_top.set_margin_end(20)
+        box_top.set_margin_top(20)
+        box_top.set_margin_bottom(20)
+
+        label = Gtk.Label(
+            label="The game runner could not be started.",
+        )
+        label.set_halign(Gtk.Align.CENTER)
+        label.set_line_wrap(True)
+        label.set_max_width_chars(60)
+
+        label2 = Gtk.Label(
+            label="Check the terminal output for details.",
+        )
+        label2.set_halign(Gtk.Align.CENTER)
+
+        box_top.pack_start(label, True, True, 0)
+        box_top.pack_start(label2, True, True, 0)
+
+        if error_msg:
+            scrolled = Gtk.ScrolledWindow()
+            scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+            scrolled.set_min_content_height(120)
+            text_view = Gtk.TextView()
+            text_view.set_editable(False)
+            text_view.set_cursor_visible(False)
+            buffer = text_view.get_buffer()
+            buffer.set_text(error_msg)
+            scrolled.add(text_view)
+            box_top.pack_start(scrolled, True, True, 0)
+
+        button_ok = Gtk.Button(label="Ok")
+        button_ok.set_size_request(150, -1)
+        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
+
+        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        box_bottom.set_margin_start(10)
+        box_bottom.set_margin_end(10)
+        box_bottom.set_margin_bottom(10)
+        box_bottom.pack_start(button_ok, True, True, 0)
+
+        content_area.add(box_top)
+        content_area.add(box_bottom)
+
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
         Gtk.main_quit()
         sys.exit()
 
