@@ -7,7 +7,7 @@ configure_file(
   output: 'constants.py',
   configuration: conf_data,
   install: true,
-  install_dir: py.get_install_dir() / 'faugus',
+  install_dir: py.get_install_dir() / 'fungus',
 )
 
 py.install_sources(
@@ -24,5 +24,5 @@ py.install_sources(
   'settings_dialog.py',
   'umu_manager.py',
   'utils.py',
-  subdir: 'faugus',
+  subdir: 'fungus',
 )

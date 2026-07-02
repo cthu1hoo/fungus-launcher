@@ -9,17 +9,17 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GLib, Pango # type: ignore
 
-from faugus.constants import (
+from fungus.constants import (
     VERSION,
     envar_dir,
 
-    faugus_png,
-    faugus_proton_manager,
+    fungus_png,
+    fungus_proton_manager,
 )
-from faugus.config_manager import ConfigManager
-from faugus.dialogs import show_warning_dialog
-from faugus.utils import EntryTooltipMixin
-from faugus.umu_manager import (
+from fungus.config_manager import ConfigManager
+from fungus.dialogs import show_warning_dialog
+from fungus.utils import EntryTooltipMixin
+from fungus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
     get_latest_umu_version,
@@ -33,7 +33,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         # Initialize the Settings dialog
         super().__init__(title="Settings", transient_for=parent, modal=True)  # type: ignore[misc]
         self.set_resizable(False)
-        self.set_icon_from_file(faugus_png)
+        self.set_icon_from_file(fungus_png)
         self.parent = parent
         self.modified = False
 
@@ -225,7 +225,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.box.set_vexpand(True)
         self.box.set_hexpand(True)
 
-        #url = f"https://github.com/Faugus/faugus-launcher/releases"
+        #url = f"https://github.com/Fungus/fungus-launcher/releases"
         label_version = Gtk.Label()
         label_version.set_text(VERSION)
         #label_version.set_use_markup(True)
@@ -484,7 +484,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def populate_combobox_with_runners(self):
         """Fill the Proton runner combobox with available runners."""
-        from faugus.utils import populate_combobox_with_runners as _pop
+        from fungus.utils import populate_combobox_with_runners as _pop
         _pop(self.combobox_runner)
 
     def on_entry_changed(self, widget, entry):
@@ -524,7 +524,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def on_button_proton_manager_clicked(self, widget):
         """Launch the Proton Manager dialog as a blocking child window."""
-        proton_manager = faugus_proton_manager
+        proton_manager = fungus_proton_manager
         current_runner = self.combobox_runner.get_active_text()
 
         def run_command():

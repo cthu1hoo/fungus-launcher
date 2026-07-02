@@ -19,14 +19,14 @@ UMU_TAR_URL_TEMPLATE = (
 UMU_VERSION_API = "https://api.github.com/repos/Open-Wine-Components/umu-launcher/releases"
 
 xdg_data_home = os.getenv("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
-UMU_INSTALL_DIR = os.path.join(xdg_data_home, "faugus-launcher")
+UMU_INSTALL_DIR = os.path.join(xdg_data_home, "fungus-launcher")
 UMU_VERSION_FILE = os.path.join(UMU_INSTALL_DIR, "version.txt")
 UMU_BIN_PATH = os.path.join(UMU_INSTALL_DIR, "umu-run")
 
 # Path to the umu-run binary (may differ from UMU_BIN_PATH depending on deployment)
 def get_umu_run_path() -> str:
     """Return the path to the umu-run binary."""
-    from faugus.constants import umu_run
+    from fungus.constants import umu_run
     return str(umu_run)
 
 

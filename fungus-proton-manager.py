@@ -16,17 +16,17 @@ from pathlib import Path
 gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gtk, GLib # type: ignore
-from faugus.dark_theme import apply_dark_theme
-from faugus.path_manager import PathManager
+from fungus.dark_theme import apply_dark_theme
+from fungus.path_manager import PathManager
 
-faugus_png = PathManager.get_icon('faugus-launcher.png')
+fungus_png = PathManager.get_icon('fungus-launcher.png')
 STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data("Steam/compatibilitytools.d"))
 
 # Determine the machine's native architecture for asset filtering.
 MACHINE_ARCH = platform.machine().lower()  # e.g. "x86_64", "aarch64"
 
-config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
-faugus_launcher_dir = PathManager.user_config('faugus-launcher')
+config_file_dir = PathManager.user_config('fungus-launcher/config.ini')
+fungus_launcher_dir = PathManager.user_config('fungus-launcher')
 
 class ConfigManager:
     def __init__(self):
@@ -52,8 +52,8 @@ class ConfigManager:
             self.save_config()
 
     def save_config(self):
-        if not os.path.exists(faugus_launcher_dir):
-            os.makedirs(faugus_launcher_dir)
+        if not os.path.exists(fungus_launcher_dir):
+            os.makedirs(fungus_launcher_dir)
 
         with open(config_file_dir, 'w') as f:
             for key, value in self.config.items():
@@ -61,10 +61,10 @@ class ConfigManager:
 
 class ProtonDownloader(Gtk.Dialog):
     def __init__(self):
-        super().__init__(title="Faugus Proton Manager (fork)")
+        super().__init__(title="Fungus Proton Manager (fork)")
         self.set_resizable(False)
         self.set_modal(True)
-        self.set_icon_from_file(faugus_png)
+        self.set_icon_from_file(fungus_png)
 
         frame = Gtk.Frame()
         frame.set_margin_start(10)
@@ -198,7 +198,7 @@ class ProtonDownloader(Gtk.Dialog):
     @property
     def _cache_dir(self):
         """Return the cache directory for proton release data."""
-        cache = Path(faugus_launcher_dir) / "cache"
+        cache = Path(fungus_launcher_dir) / "cache"
         cache.mkdir(parents=True, exist_ok=True)
         return cache
 

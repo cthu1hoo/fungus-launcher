@@ -14,10 +14,10 @@ else:
     dev_site_packages = os.path.join(base_dir, PYTHON_SITE_PACKAGES)
     sys.path.insert(0, dev_site_packages)
 
-from faugus.app import FaugusApp
+from fungus.app import FungusApp
 
 def main():
-    app = FaugusApp()
+    app = FungusApp()
     app.run(sys.argv)
 
 if __name__ == "__main__":

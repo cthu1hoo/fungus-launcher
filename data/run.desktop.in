@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Faugus Run (fork)
-Exec=faugus-run
+Name=Fungus Run (fork)
+Exec=fungus-run
 Icon=@ICON@
 NoDisplay=true

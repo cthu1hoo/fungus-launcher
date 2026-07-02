@@ -9,7 +9,7 @@ dev_site_packages = os.path.join(base_dir, "lib", "python3.*", "site-packages")
 if os.path.exists(dev_site_packages):
     sys.path.insert(0, dev_site_packages)
 
-from faugus.run_manager import main
+from fungus.run_manager import main
 
 if __name__ == "__main__":
     main()

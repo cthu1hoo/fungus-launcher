@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GTK signal handler & widget reference validator for faugus-launcher.
+GTK signal handler & widget reference validator for fungus-launcher.
 
 Scans Python source files for connect() calls and verifies that:
   1. Every self.on_* / self.* callback referenced in connect() exists as a method on the same class.

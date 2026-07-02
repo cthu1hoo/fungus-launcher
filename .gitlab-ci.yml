@@ -4,9 +4,9 @@ stages:
   - deploy
 
 variables:
-  SPEC_FILE: faugus-launcher.spec
+  SPEC_FILE: fungus-launcher.spec
   VERSION: 1.15.13
-  NEXUS_REPO: faugus-launcher
+  NEXUS_REPO: fungus-launcher
   DIST: .fc${FEDORA_VERSION}
 
 include:
@@ -62,7 +62,7 @@ deploy-codeberg:
     - git config --global safe.directory "*"
     - git config --global http.proxy "${INFRA_HTTPS_PROXY}"
     - git config --global https.proxy "${INFRA_HTTPS_PROXY}"
-    - git remote add codeberg "https://x-access-token:${CODEBERG_PUSH_TOKEN}@codeberg.org/cthulhoo/faugus-launcher-fork.git"
+    - git remote add codeberg "https://x-access-token:${CODEBERG_PUSH_TOKEN}@codeberg.org/cthulhoo/fungus-launcher.git"
     - git push codeberg "HEAD:${CI_COMMIT_BRANCH}"
   rules:
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CODEBERG_PUSH_TOKEN != null

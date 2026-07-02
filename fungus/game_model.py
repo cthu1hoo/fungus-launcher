@@ -144,7 +144,7 @@ def backup_games_file(source_path, backup_dir=None):
         ``backup_dir`` constant (must be set before calling).
     """
     if backup_dir is None:
-        from faugus.constants import backup_dir as _default_backup_dir
+        from fungus.constants import backup_dir as _default_backup_dir
         backup_dir = _default_backup_dir
 
     if not os.path.isfile(source_path):

@@ -18,18 +18,18 @@ from threading import Thread, Event
 gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gtk, GLib, GdkPixbuf  # type: ignore
-from faugus.config_manager import ConfigManager
-from faugus.constants import (
+from fungus.config_manager import ConfigManager
+from fungus.constants import (
     envar_dir,
-    faugus_png,
+    fungus_png,
     games_json,
     share_dir,
     umu_run,
 )
-from faugus.game_model import Game, load_games_json, save_games_json
-from faugus.path_manager import PathManager
-from faugus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
-from faugus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
+from fungus.game_model import Game, load_games_json, save_games_json
+from fungus.path_manager import PathManager
+from fungus.utils import update_games_and_config, has_proton_installed, is_executable_in_whitelist
+from fungus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
 
 # Path to the UMU Steam Runtime (used by umu-run)
 UMU_STEAMRT_DIR = os.path.expanduser("~/.local/share/umu/steamrt3")
@@ -38,7 +38,7 @@ compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.
 os.makedirs(compatibility_dir, exist_ok=True)
 
 
-class FaugusRun:
+class FungusRun:
     # Environment variables to pass through into the sandbox
     SANDBOX_ENV_KEYS: tuple[str, ...] = (
         "DRI_PRIME", "__NV_PRIME_RENDER_OFFLOAD",
@@ -254,14 +254,14 @@ class FaugusRun:
                        str(home / ".local" / "share" / "umu"),
             "--bind", str(home / ".local" / "share" / "Steam"),
                        str(home / ".local" / "share" / "Steam"),
-            "--bind", str(home / ".local" / "share" / "faugus-launcher"),
-                       str(home / ".local" / "share" / "faugus-launcher"),
+            "--bind", str(home / ".local" / "share" / "fungus-launcher"),
+                       str(home / ".local" / "share" / "fungus-launcher"),
             "--ro-bind", str(home / ".Xauthority"),
                          str(home / ".Xauthority"),
         ])
 
         # ── Config files (read-only) ────────────────────────────────────
-        config_dir = Path(PathManager.user_config("faugus-launcher"))
+        config_dir = Path(PathManager.user_config("fungus-launcher"))
         for cfg_file in ("games.json", "config.ini"):
             cfg_path = config_dir / cfg_file
             if cfg_path.exists():
@@ -371,9 +371,9 @@ class FaugusRun:
             self.splash_window.destroy()
             self.splash_window = None
 
-        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
+        dialog = Gtk.Dialog(title="Fungus Launcher")
         dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
+        dialog.set_icon_from_file(fungus_png)
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -459,9 +459,9 @@ class FaugusRun:
 
     def show_error_dialog_no_proton(self):
         """Show error when no proton versions are installed at all."""
-        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
+        dialog = Gtk.Dialog(title="Fungus Launcher")
         dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
+        dialog.set_icon_from_file(fungus_png)
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -508,9 +508,9 @@ class FaugusRun:
 
     def show_error_dialog(self, protonpath=None, network_error=False):
         """Show a generic error dialog for missing Proton or network errors."""
-        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
+        dialog = Gtk.Dialog(title="Fungus Launcher")
         dialog.set_resizable(False)
-        dialog.set_icon_from_file(faugus_png)
+        dialog.set_icon_from_file(fungus_png)
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -676,11 +676,11 @@ class FaugusRun:
 
     def show_splash_window(self):
         """Create and display the splash window with logo, title, and output view."""
-        self.splash_window = Gtk.Window(title="Faugus Launcher (fork)")
+        self.splash_window = Gtk.Window(title="Fungus Launcher")
         self.splash_window.set_decorated(False)
         self.splash_window.set_resizable(False)
         self.splash_window.set_default_size(840, 400)
-        self.splash_window.set_icon_from_file(faugus_png)
+        self.splash_window.set_icon_from_file(fungus_png)
 
         frame = Gtk.Frame()
         frame.set_label_align(0.5, 0.5)
@@ -693,7 +693,7 @@ class FaugusRun:
         frame.add(grid)
 
         # Logo
-        image_path = faugus_png
+        image_path = fungus_png
         pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
         pixbuf = pixbuf.scale_simple(75, 75, GdkPixbuf.InterpType.BILINEAR)
         image = Gtk.Image.new_from_pixbuf(pixbuf)
@@ -923,10 +923,10 @@ def run_winetricks(game: Game) -> None:
 
 
 def handle_command(game: Game, cmd_override: str | None = None):
-    """Entry point: launch winetricks or the game via FaugusRun.
+    """Entry point: launch winetricks or the game via FungusRun.
 
     If *cmd_override* is ``"winetricks"``, runs the winetricks GUI.
-    Otherwise, creates a ``FaugusRun`` instance and starts the game
+    Otherwise, creates a ``FungusRun`` instance and starts the game
     in a GLib main loop.
     """
     # ── Special unsandboxed winetricks path ──────────────────────────
@@ -938,7 +938,7 @@ def handle_command(game: Game, cmd_override: str | None = None):
         game.path = cmd_override
         game.game_arguments = ""
 
-    run = FaugusRun(game)
+    run = FungusRun(game)
     run.show_splash_window()
 
     def run_process():
@@ -966,7 +966,7 @@ def load_game_from_json(gameid):
 
 def main():
     """CLI entry point — parse args, load game, and launch it."""
-    from faugus.dark_theme import apply_dark_theme
+    from fungus.dark_theme import apply_dark_theme
 
     apply_dark_theme()
     update_games_and_config()

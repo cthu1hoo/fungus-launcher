@@ -1,11 +1,11 @@
-Name:           faugus-launcher
+Name:           fungus-launcher
 version:        %{pkg_version}
 release:        %{ci_pipeline_iid}.%{ci_commit_short_sha}%{?dist}
 Summary:        A simple and lightweight app for running Windows games using UMU-Launcher
 
 License:        MIT
-URL:            https://gitlab.fakecake.org/git/faugus-launcher.git
-Source0:        https://gitlab.fakecake.org/git/faugus-launcher/-/archive/master/%{name}-%{version}.tar.gz
+URL:            https://gitlab.fakecake.org/git/fungus-launcher.git
+Source0:        https://gitlab.fakecake.org/git/fungus-launcher/-/archive/master/%{name}-%{version}.tar.gz
 
 BuildArch:      noarch
 BuildRequires:  meson gtk-update-icon-cache python3-devel
@@ -26,14 +26,11 @@ A simple and lightweight app for running Windows games using UMU-Launcher/UMU-Pr
 
 %files
 %license LICENSE
-%{_bindir}/faugus-launcher
-%{_bindir}/faugus-run
-
-%{_bindir}/faugus-proton-manager
-%{python3_sitelib}/faugus/
+%{_bindir}/fungus-launcher
+%{_bindir}/fungus-run
+%{_bindir}/fungus-proton-manager
+%{python3_sitelib}/fungus/
 %{_datadir}/applications/*.desktop
 %{_datadir}/icons/hicolor/256x256/apps/*.png
 
 %changelog
-* Tue Feb 24 2026 Faugus - 1.15.5-1
-- Release 1.15.5.
