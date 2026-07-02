@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fungus.path_manager import PathManager
 
-VERSION = "@VERSION@-@RELEASE@"
+fungus_version = "@VERSION@-@RELEASE@"
 
 def get_desktop_dir():
     try:

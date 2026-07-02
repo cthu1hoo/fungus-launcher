@@ -23,7 +23,7 @@ from fungus.constants import (
     fungus_run,
     icons_dir,
     umu_run,
-    VERSION,
+    fungus_version,
 )
 from fungus.dialogs import (
     GameDirectoriesNotConfiguredDialog,
@@ -50,7 +50,7 @@ class Main(Gtk.ApplicationWindow):
         super().__init__(application=app, title="Fungus Launcher")
         self.set_icon_from_file(fungus_png)
         self.connect("delete-event", self.on_close)
-        print(f"Fungus Launcher {VERSION}")
+        print(f"Fungus Launcher {fungus_version}")
 
         self.start_maximized = False
         self.current_prefix = None

@@ -1,7 +1,6 @@
 """Fungus Launcher — a game library manager for Linux/Wine."""
 
 __all__ = [
-    "VERSION",
     "ConfigManager",
     "FungusApp",
     "Game",
@@ -18,6 +17,7 @@ __all__ = [
     "fungus_launcher_dir",
     "fungus_png",
     "fungus_run",
+    "fungus_version",
     "icons_dir",
     "load_games_json",
     "save_games_json",
@@ -30,7 +30,7 @@ __version__ = "0.1.0"
 from fungus.app import FungusApp, update_games_and_config
 from fungus.config_manager import ConfigManager
 from fungus.constants import (
-    VERSION,
+    fungus_version,
     app_dir,
     backup_dir,
     config_file_dir,
