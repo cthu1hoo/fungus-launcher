@@ -17,7 +17,6 @@ from fungus.constants import (
     backup_dir,
     fungus_backup,
     games_json,
-    config_file_dir,
     desktop_dir,
     fungus_launcher_dir,
     fungus_png,
