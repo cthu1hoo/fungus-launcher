@@ -33,7 +33,6 @@ A simple and lightweight app for running Windows games using UMU-Launcher/UMU-Pr
 %{python3_sitelib}/faugus/
 %{_datadir}/applications/*.desktop
 %{_datadir}/icons/hicolor/256x256/apps/*.png
-%{_datadir}/icons/hicolor/scalable/actions/*.svg
 %{_datadir}/faugus-launcher/*
 
 %changelog
