@@ -43,6 +43,7 @@ from faugus.umu_manager import (
 
 class Main(Gtk.ApplicationWindow):
     def __init__(self, app):
+        """Initialize the main window, build the UI, and load config."""
         super().__init__(application=app, title="Faugus Launcher (fork)")
         self.set_icon_from_file(faugus_png)
         self.connect("delete-event", self.on_close)
@@ -123,13 +124,16 @@ class Main(Gtk.ApplicationWindow):
     # ── Lifecycle & Config ───────────────────────────────────────────────
 
     def on_close(self, *_):
+        """Handle the delete-event by quitting the application."""
         self.get_application().quit()
         return False
 
     def on_destroy(self, *args):
+        """Handle the destroy signal by quitting the application."""
         self.get_application().quit()
 
     def load_config(self):
+        """Load start-maximized, show-hidden, and game-directories from config."""
         cfg = ConfigManager()
 
         self.start_maximized = cfg.get_bool('start-maximized', False)
@@ -140,6 +144,7 @@ class Main(Gtk.ApplicationWindow):
     # ── Interface Layout ─────────────────────────────────────────────────
 
     def small_interface(self):
+        """Build the full main-window UI: layout, search, flowbox, buttons."""
         self.set_default_size(-1, 610)
         self.set_resizable(False)
 
@@ -233,15 +238,18 @@ class Main(Gtk.ApplicationWindow):
     # ── Selection & Navigation ───────────────────────────────────────────
 
     def select_first_child(self):
+        """Select the first visible child in the flowbox."""
         if self.flowbox.get_children():
             self.flowbox.select_child(self.flowbox.get_children()[0])
             self.on_item_selected(self.flowbox, self.flowbox.get_children()[0])
 
     def get_item_at_event(self, event):
+        """Return the FlowBoxChild at the given (x, y) coordinates."""
         x, y = event.x, event.y
         return self.flowbox.get_child_at_pos(x, y)
 
     def select_game_by_title(self, title):
+        """Select and display the game whose title matches *title*."""
         # Selects an item from the FlowBox based on the title
         child = None
         for child in self.flowbox.get_children():
@@ -257,6 +265,7 @@ class Main(Gtk.ApplicationWindow):
             self.on_item_selected(self.flowbox, child)
 
     def on_item_release_event(self, widget, event):
+        """Handle primary-button release — single or double click."""
         if event.button == Gdk.BUTTON_PRIMARY:
             current_time = event.time
             current_item = self.get_item_at_event(event)
@@ -270,6 +279,7 @@ class Main(Gtk.ApplicationWindow):
             self.last_click_time = current_time
 
     def on_item_right_click(self, widget, event):
+        """Build and show the context menu on right-click."""
         if event.button == Gdk.BUTTON_SECONDARY:
             item = self.get_item_at_event(event)
             if item:
@@ -328,6 +338,7 @@ class Main(Gtk.ApplicationWindow):
     # ── Game List Rendering ──────────────────────────────────────────────
 
     def load_games(self):
+        """Load games from games.json, filter hidden ones, and render the flowbox."""
         from faugus.game_model import load_games_json
         games_data = load_games_json(games_json)
 
@@ -345,6 +356,7 @@ class Main(Gtk.ApplicationWindow):
             self.add_item_list(game)
 
     def add_item_list(self, game):
+        """Create and append a FlowBoxChild (icon + label) for *game*."""
         hbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
 
         if game.favorite:
@@ -391,6 +403,7 @@ class Main(Gtk.ApplicationWindow):
     # ── Search & Filter ──────────────────────────────────────────────────
 
     def on_search_changed(self, entry):
+        """Filter flowbox children based on the search entry text."""
         search_text = entry.get_text().lower()
         first_visible = None
 
@@ -407,6 +420,7 @@ class Main(Gtk.ApplicationWindow):
             self.on_item_selected(self.flowbox, first_visible)
 
     def update_list(self):
+        """Clear the flowbox, reload games from disk, and re-render."""
         for child in self.flowbox.get_children():
             self.flowbox.remove(child)
 
@@ -418,6 +432,7 @@ class Main(Gtk.ApplicationWindow):
     # ── Item Selection ───────────────────────────────────────────────────
 
     def on_item_selected(self, flowbox, child):
+        """Update context-menu sensitivity and play-button label on selection."""
         if child is not None:
             self.menu_item_edit.set_sensitive(True)
             self.menu_item_delete.set_sensitive(True)
@@ -428,6 +443,7 @@ class Main(Gtk.ApplicationWindow):
             self.menu_item_play.get_child().set_text("Play")
 
     def on_item_double_click(self, item):
+        """Launch the game associated with the selected flowbox child."""
         selected_children = self.flowbox.get_selected_children()
 
         if not selected_children:
@@ -439,6 +455,7 @@ class Main(Gtk.ApplicationWindow):
     # ── Playtime Formatting ──────────────────────────────────────────────
 
     def format_playtime(self, seconds):
+        """Format seconds into a human-readable string (e.g. '2 hours 15 minutes')."""
         if not seconds:
             return None
 
@@ -473,18 +490,22 @@ class Main(Gtk.ApplicationWindow):
     # ── Context Menu Handlers ────────────────────────────────────────────
 
     def on_context_menu_play(self, menu_item):
+        """Launch the currently selected game."""
         selected_item = self.flowbox.get_selected_children()[0]
         self._launch_game(selected_item.game)
 
     def on_context_menu_edit(self, menu_item):
+        """Open the edit dialog for the currently selected game."""
         selected_item = self.flowbox.get_selected_children()[0]
         self.on_button_edit_clicked(selected_item)
 
     def on_context_menu_delete(self, menu_item):
+        """Delete the currently selected game after confirmation."""
         selected_item = self.flowbox.get_selected_children()[0]
         self.on_button_delete_clicked(selected_item)
 
     def on_context_menu_hide(self, menu_item):
+        """Toggle the hidden flag on the selected game."""
         selected = self.flowbox.get_selected_children()
         if not selected:
             return
@@ -500,6 +521,7 @@ class Main(Gtk.ApplicationWindow):
         self.select_first_child()
 
     def on_context_menu_favorite(self, menu_item):
+        """Toggle the favorite flag on the selected game."""
         selected = self.flowbox.get_selected_children()
         if not selected:
             return
@@ -520,11 +542,13 @@ class Main(Gtk.ApplicationWindow):
                 break
 
     def on_context_menu_game(self, menu_item):
+        """Open the game's directory with xdg-open."""
         if not self.current_game:
             return
         subprocess.run(["xdg-open", self.current_game], check=True)
 
     def on_context_menu_prefix(self, menu_item):
+        """Open the game's Wine prefix directory with xdg-open."""
         if not self.current_prefix:
             return
         subprocess.run(["xdg-open", self.current_prefix], check=True)
@@ -532,11 +556,13 @@ class Main(Gtk.ApplicationWindow):
     # ── Button Handlers (Add / Edit / Delete / Play / Kill / Settings) ───
 
     def on_button_settings_clicked(self, widget):
+        """Open the Settings dialog."""
         settings_dialog = SettingsDialog(self)
         settings_dialog.connect("response", self.on_settings_dialog_response, settings_dialog)
         settings_dialog.show()
 
     def on_button_add_clicked(self, widget):
+        """Open the Add Game dialog."""
         file_path = ""
         from faugus.add_game_dialog import AddGame
         add_game_dialog = AddGame(self, file_path)
@@ -544,6 +570,7 @@ class Main(Gtk.ApplicationWindow):
         add_game_dialog.show()
 
     def on_button_edit_clicked(self, widget):
+        """Open the Edit Game dialog pre-filled with the selected game's data."""
         from faugus.add_game_dialog import AddGame
         file_path = ""
 
@@ -582,6 +609,7 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.show()
 
     def on_button_delete_clicked(self, widget):
+        """Delete the selected game after confirming with the user."""
         self.reload_playtimes()
         selected_children = self.flowbox.get_selected_children()
         selected_child = selected_children[0]
@@ -828,6 +856,7 @@ class Main(Gtk.ApplicationWindow):
     # ── Dialog Response Handlers ─────────────────────────────────────────
 
     def on_dialog_response(self, dialog, response_id, add_game_dialog):
+        """Handle the Add Game dialog response — save the new game or clean up."""
         if response_id == Gtk.ResponseType.OK:
             if not add_game_dialog.validate_fields(entry="path+prefix"):
                 return True
@@ -890,6 +919,7 @@ class Main(Gtk.ApplicationWindow):
         return True
 
     def on_edit_dialog_response(self, dialog, response_id, edit_game_dialog, game):
+        """Handle the Edit Game dialog response — persist changes or clean up."""
         if response_id == Gtk.ResponseType.OK:
             if not edit_game_dialog.validate_fields(entry="path+prefix"):
                 return True
@@ -929,7 +959,7 @@ class Main(Gtk.ApplicationWindow):
         return True
 
     def on_settings_dialog_response(self, dialog, response_id, settings_dialog):
-
+        """Handle the Settings dialog response — reload config or apply changes."""
         if faugus_backup:
             subprocess.Popen([sys.executable, __file__])
             self.destroy()
@@ -952,12 +982,14 @@ class Main(Gtk.ApplicationWindow):
             settings_dialog.destroy()
 
     def on_process_exit(self, pid, status):
+        """Clear the stored process reference when it exits."""
         if self.process and self.process.pid == pid:
             self.process = None
 
     # ── Keyboard Events ──────────────────────────────────────────────────
 
     def on_key_press_event(self, widget, event):
+        """Handle keyboard shortcuts: Ctrl+H toggles hidden games, arrow keys navigate, Enter plays, Delete removes."""
         if event.keyval == Gdk.KEY_h and event.state & Gdk.ModifierType.CONTROL_MASK:
             try:
                 with open(config_file_dir, encoding="utf-8") as f:
@@ -1030,11 +1062,13 @@ class Main(Gtk.ApplicationWindow):
     # ── Dialogs (Warning, Logs) ──────────────────────────────────────────
 
     def show_warning_dialog(self, parent, text1, text2=None):
+        """Delegate to the shared ``show_warning_dialog`` utility."""
         return show_warning_dialog(parent, text1, secondary=text2)
 
     # ── Game Data Operations ─────────────────────────────────────────────
 
     def reload_playtimes(self):
+        """Reload playtime values from games.json onto the in-memory game objects."""
         try:
             games_data = load_games_json(games_json)
         except Exception:
@@ -1047,9 +1081,11 @@ class Main(Gtk.ApplicationWindow):
                 game.playtime = playtime_map[game.gameid]
 
     def backup_games(self):
+        """Create a timestamped backup of games.json."""
         backup_games_file(games_json, backup_dir)
 
     def save_games(self):
+        """Persist the current in-memory game list to games.json."""
         deleted_id = getattr(self, "_deleted_gameid", None)
         save_games_json(games_json, self.games, deleted_gameid=deleted_id)
         if hasattr(self, "_deleted_gameid"):
@@ -1058,6 +1094,7 @@ class Main(Gtk.ApplicationWindow):
     # ── Shortcut & Icon Helpers ──────────────────────────────────────────
 
     def set_image_shortcut_icon(self, title, icons_path, icon_temp):
+        """Copy the icon for *title* into *icon_temp* for use in the add/edit dialog."""
         title_formatted = format_title(title)
 
         icon_path = os.path.join(icons_path, f"{title_formatted}.ico")
@@ -1076,6 +1113,7 @@ class Main(Gtk.ApplicationWindow):
         return image
 
     def add_shortcut(self, game, shortcut_state, shortcut, icon_temp, icon_final):
+        """Create a .desktop shortcut for *game* (desktop or appmenu) if *shortcut_state* is True."""
         applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
         desktop_shortcut_path = f"{desktop_dir}/{game.gameid}.desktop"
 
@@ -1126,6 +1164,7 @@ class Main(Gtk.ApplicationWindow):
             os.chmod(desktop_shortcut_path, 0o755)
 
     def remove_shortcut(self, game, shortcut):
+        """Delete the .desktop shortcut for *game* (desktop, appmenu, or both)."""
         applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
         desktop_shortcut_path = f"{desktop_dir}/{game.gameid}.desktop"
         if shortcut == "appmenu":

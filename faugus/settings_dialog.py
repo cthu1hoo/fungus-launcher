@@ -29,6 +29,7 @@ from faugus.umu_manager import (
 
 class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
     def __init__(self, parent):
+        """Build the settings UI, load config, and wire up all handlers."""
         # Initialize the Settings dialog
         super().__init__(title="Settings", transient_for=parent, modal=True)  # type: ignore[misc]
         self.set_resizable(False)
@@ -377,6 +378,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.track_modifications(self.box)
 
     def on_envar_key_press(self, widget, event):
+        """Allow deleting environment variable rows via the Delete key (but not the last empty row)."""
         if event.keyval == Gdk.KEY_Delete:
             selection = widget.get_selection()
             model, treeiter = selection.get_selected()
@@ -396,6 +398,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         return False
 
     def on_gamedirs_button_press(self, widget, event):
+        """Show the context menu on right-click within the game directories treeview."""
         if event.button == 3:  # right-click
             selection = widget.get_selection()
             _, treeiter = selection.get_selected()
@@ -405,12 +408,14 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         return False
 
     def on_context_menu_remove_gamedir(self, widget):
+        """Remove the selected game directory from the liststore."""
         selection = self.treeview_game_dirs.get_selection()
         model, treeiter = selection.get_selected()
         if treeiter:
             model.remove(treeiter)
 
     def get_dir_size(self, path):
+        """Calculate and format the total size of *path* (e.g. '2.5 GB')."""
         total = 0
         for dirpath, _, filenames in os.walk(path):
             for f in filenames:
@@ -424,6 +429,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         return f"{total:.1f} TB"
 
     def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        """Show a tooltip with the cell value when hovering over a treeview row."""
         result = widget.get_path_at_pos(x, y)
         if result is not None:
             path, *_ = result
@@ -443,10 +449,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         return False
 
     def on_cell_edited(self, widget, path, text, column_index):
+        """Update the liststore cell and normalize empty rows."""
         self.liststore[path][column_index] = text
         self.adjust_rows()
 
     def adjust_rows(self):
+        """Remove empty rows from the liststore and ensure a trailing empty row."""
         filled_rows = [row[0] for row in self.liststore if row[0].strip() != ""]
         self.liststore.clear()
 
@@ -456,6 +464,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.liststore.append([""])
 
     def on_button_add_gamedir_clicked(self, widget):
+        """Open a folder chooser and append the selected directory to the game directories list."""
         filechooser = Gtk.FileChooserNative(
             title="Select a game directory",
             transient_for=self,
@@ -474,14 +483,17 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         filechooser.destroy()
 
     def populate_combobox_with_runners(self):
+        """Fill the Proton runner combobox with available runners."""
         from faugus.utils import populate_combobox_with_runners as _pop
         _pop(self.combobox_runner)
 
     def on_entry_changed(self, widget, entry):
+        """Remove the 'required' CSS class once the entry has text."""
         if entry.get_text():
             entry.get_style_context().remove_class("required")
 
     def update_config_file(self):
+        """Persist all settings (runner, GPU, hidden, game dirs) to the config file."""
         combobox_default_runner = self.get_default_runner()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
@@ -499,9 +511,11 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.set_sensitive(False)
 
     def get_default_runner(self):
+        """Return the currently selected runner text from the combobox."""
         return self.combobox_runner.get_active_text()
 
     def update_envar_file(self):
+        """Write all non-empty environment variable rows to the envar file."""
         if hasattr(self, "liststore"):
             values = [row[0] for row in self.liststore if row[0].strip() != ""]
             with open(envar_dir, "w", encoding="utf-8") as f:
@@ -509,6 +523,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                     f.write(val + "\n")
 
     def on_button_proton_manager_clicked(self, widget):
+        """Launch the Proton Manager dialog as a blocking child window."""
         proton_manager = faugus_proton_manager
         current_runner = self.combobox_runner.get_active_text()
 
@@ -710,6 +725,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         return False
 
     def track_modifications(self, container):
+        """Recursively connect 'changed' / 'toggled' / 'modified' callbacks to detect unsaved changes."""
         for child in container.get_children():
             if isinstance(child, Gtk.Entry):
                 child.connect("changed", lambda w: setattr(self, "modified", True))
@@ -724,6 +740,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 self.track_modifications(child)
 
     def check_modified(self):
+        """Prompt the user to save unsaved changes before closing the dialog."""
         self.track_modifications(self.box)
         if self.modified:
             proceed = self.show_warning_dialog2(self.parent, "Do you want to save the changes?")
@@ -737,12 +754,15 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 self.modified = False
 
     def show_warning_dialog(self, parent, title):
+        """Delegate to the shared warning-dialog utility."""
         return show_warning_dialog(parent, title)
 
     def show_warning_dialog2(self, parent, title):
+        """Show a confirmation dialog (yes/no) via the shared utility."""
         return show_warning_dialog(parent, title, confirm=True)
 
     def load_config(self):
+        """Load all settings from the config file and populate the UI controls."""
         cfg = ConfigManager()
 
         self.default_runner = cfg.get('default-runner', '')
@@ -780,6 +800,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             self.label_umu_installed.set_text("Not installed")
 
     def load_liststore_from_file(self, filename=envar_dir):
+        """Read environment variable lines from *filename* and populate the liststore."""
         self.liststore.clear()
 
         try:

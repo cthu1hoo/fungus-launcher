@@ -33,6 +33,7 @@ from faugus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, p
 
 class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def __init__(self, parent, file_path):
+        """Build the AddGame dialog UI with two notebook pages and wire up all handlers."""
         # Initialize the AddGame dialog
         super().__init__(title="New Game/App", parent=parent)  # type: ignore[misc]
         self.set_resizable(False)
@@ -416,9 +417,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.show_all()
 
     def on_image_clicked(self, widget, event):
+        """Show the icon context menu on right-click."""
         self.menu.popup_at_pointer(event)
 
     def on_combobox_changed(self, combobox):
+        """Toggle visibility of fields based on the selected runner (Proton or native)."""
         active_index = combobox.get_active()
 
         def cleanup_fields():
@@ -465,19 +468,23 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.notebook.set_show_tabs(True)
 
     def populate_combobox_with_runners(self):
+        """Fill the Proton runner combobox with available runners."""
         from faugus.utils import populate_combobox_with_runners as _pop
         _pop(self.combobox_runner)
 
     def on_entry_changed(self, widget, entry):
+        """Remove the 'required' CSS class once the entry has text."""
         if entry.get_text():
             entry.get_style_context().remove_class("required")
 
     def load_config(self):
+        """Load the default runner from the config file."""
         cfg = ConfigManager()
 
         self.default_runner = cfg.get('default-runner', '')
 
     def update_prefix_entry(self, entry):
+        """Auto-fill the prefix path using the formatted game title."""
         # Auto-fill the prefix entry based on the game title
         title = entry.get_text().strip()
         if title:
@@ -488,6 +495,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.entry_prefix.set_text("")
 
     def on_button_run_clicked(self, widget):
+        """Open a file chooser and run the selected file inside the Wine prefix."""
         self.set_sensitive(False)
 
         validation_result = self.validate_fields(entry="prefix")
@@ -551,10 +559,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         filechooser.destroy()
 
     def on_button_search_protonfix_clicked(self, widget):
+        """Open the UMU component database in the default web browser."""
         webbrowser.open("https://umu.openwinecomponents.org/")
 
     def set_image_shortcut_icon(self):
-
+        """Set the default icon (faugus_png) as the shortcut icon preview."""
         image_path = faugus_png
         shutil.copyfile(image_path, self.icon_temp)
 
@@ -567,6 +576,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         return image
 
     def on_button_shortcut_icon_clicked(self, widget):
+        """Extract an icon from the game executable or let the user pick one."""
         self.set_sensitive(False)
 
         validation_result = self.validate_fields(entry="path")
@@ -691,6 +701,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.set_sensitive(True)
 
     def find_largest_resolution(self, directory):
+        """Find the image file with the largest pixel area in *directory*."""
         largest_image = None
         largest_resolution = (0, 0)  # (width, height)
 
@@ -714,6 +725,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         return largest_image
 
     def update_preview(self, dialog):
+        """Show a scaled thumbnail preview in a file-chooser dialog."""
         if file_path := dialog.get_preview_filename():
             try:
                 # Create an image widget for the thumbnail
@@ -742,6 +754,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             dialog.set_preview_widget_active(False)
 
     def check_existing_shortcut(self):
+        """Mark the desktop/appmenu checkboxes if a shortcut for the current title already exists."""
         # Check if the shortcut already exists and mark or unmark the checkbox
         title = self.entry_title.get_text().strip()
         if not title:
@@ -756,6 +769,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_shortcut_appmenu.set_active(os.path.exists(applications_shortcut_path))
 
     def on_button_winecfg_clicked(self, widget):
+        """Launch winecfg inside the Wine prefix via faugus_run."""
         self.set_sensitive(False)
         # Handle the click event of the Winecfg button
         validation_result = self.validate_fields(entry="prefix")
@@ -786,6 +800,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         command_thread.start()
 
     def on_button_winetricks_clicked(self, widget):
+        """Launch winetricks inside the Wine prefix via faugus_run."""
         self.set_sensitive(False)
         # Handle the click event of the Winetricks button
         validation_result = self.validate_fields(entry="prefix")
@@ -816,6 +831,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         command_thread.start()
 
     def on_button_search_clicked(self, widget):
+        """Open a file chooser for the game executable and auto-extract an icon."""
         if not self.entry_path.get_text():
             initial_folder = os.path.expanduser("~/")
         else:
@@ -895,6 +911,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         filechooser.destroy()
 
     def on_button_search_prefix_clicked(self, widget):
+        """Open a folder chooser for the Wine prefix."""
         current = self.entry_prefix.get_text()
         folder = pick_folder(
             title="Select a prefix location",
@@ -905,6 +922,13 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.entry_prefix.set_text(folder)
 
     def validate_fields(self, entry):
+        """Validate required fields and apply 'required' CSS styling on failure.
+
+        *entry* controls which fields are checked:
+        ``"prefix"`` — title + prefix
+        ``"path"`` — title + path
+        ``"path+prefix"`` — title + path + prefix
+        """
         # Validate the input fields for title, prefix and path
         title = self.entry_title.get_text()
         prefix = self.entry_prefix.get_text()
