@@ -363,10 +363,9 @@ class FaugusRun:
             self.splash_window.destroy()
             self.splash_window = None
 
-        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
         dialog.set_resizable(False)
         dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -452,10 +451,9 @@ class FaugusRun:
 
     def show_error_dialog_no_proton(self):
         """Show error when no proton versions are installed at all."""
-        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
         dialog.set_resizable(False)
         dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -501,10 +499,9 @@ class FaugusRun:
         sys.exit()
 
     def show_error_dialog(self, protonpath=None, network_error=False):
-        dialog = Gtk.Dialog(title="Faugus Launcher")
+        dialog = Gtk.Dialog(title="Faugus Launcher (fork)")
         dialog.set_resizable(False)
         dialog.set_icon_from_file(faugus_png)
-        subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
         content_area = dialog.get_content_area()
         content_area.set_border_width(0)
@@ -663,7 +660,7 @@ class FaugusRun:
                 pass
 
     def show_splash_window(self):
-        self.splash_window = Gtk.Window(title="Faugus Launcher")
+        self.splash_window = Gtk.Window(title="Faugus Launcher (fork)")
         self.splash_window.set_decorated(False)
         self.splash_window.set_resizable(False)
         self.splash_window.set_default_size(840, 400)

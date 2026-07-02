@@ -57,7 +57,6 @@ def show_warning_dialog(
 
     dialog.set_resizable(False)
     dialog.set_icon_from_file(faugus_png)
-    subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
     response = dialog.run()
     dialog.destroy()

@@ -636,7 +636,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 dialog_image = Gtk.Dialog(title="Faugus Launcher", transient_for=self, modal=True)
                 dialog_image.set_resizable(False)
                 dialog_image.set_icon_from_file(faugus_png)
-                subprocess.Popen(["canberra-gtk-play", "-f", faugus_notification])
 
                 label = Gtk.Label()
                 label.set_label("The selected file is not a valid image.")

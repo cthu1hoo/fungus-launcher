@@ -1,4 +1,4 @@
-"""Faugus Launcher — a game library manager for Linux/Wine."""
+"""Faugus Launcher (fork) — a game library manager for Linux/Wine."""
 
 __all__ = [
     "VERSION",
