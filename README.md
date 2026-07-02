@@ -24,7 +24,7 @@ the application back to its description (i.e. a simple and lightweight game laun
 
 ### Dependencies:
 ```
-meson ninja pygobject requests pillow psutil imagemagick icoextract bubblewrap
+meson ninja pygobject requests pillow psutil icoextract bubblewrap
 ```
 
 ## Build from source
