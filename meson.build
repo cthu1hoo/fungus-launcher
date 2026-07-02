@@ -34,9 +34,9 @@ conf_data.set('VERSION', pkg_version)
 conf_data.set('RELEASE', release)
 
 python_executables = {
-  'fungus_launcher.py': 'fungus-launcher',
-  'fungus_run.py': 'fungus-run',
-  'fungus_proton_manager.py': 'fungus-proton-manager',
+  'fungus-launcher.py': 'fungus-launcher',
+  'fungus-run.py': 'fungus-run',
+  'fungus-proton-manager.py': 'fungus-proton-manager',
 }
 
 foreach input_file, output_name : python_executables
