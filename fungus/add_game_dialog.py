@@ -345,7 +345,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_runner.attach(self.label_runner, 0, 0, 1, 1)
         self.grid_runner.attach(self.combobox_runner, 0, 1, 1, 1)
         self.combobox_runner.set_hexpand(True)
-        self.combobox_runner.connect("changed", self.on_combobox_changed)
 
         self.label_shortcut.set_hexpand(True)
         self.grid_shortcut.add(self.checkbox_shortcut_desktop)
@@ -421,63 +420,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def on_image_clicked(self, widget, event):
         """Show the icon context menu on right-click."""
         self.menu.popup_at_pointer(event)
-
-    def on_combobox_changed(self, combobox):
-        """Toggle visibility of fields based on the selected runner (Proton or native)."""
-        active_index = combobox.get_active()
-
-        def cleanup_fields():
-            self.entry_title.set_text("")
-            self.entry_launch_arguments.set_text("")
-            self.entry_path.set_text("")
-            self.entry_prefix.set_text("")
-            self.checkbox_shortcut_desktop.set_active(False)
-            self.checkbox_shortcut_appmenu.set_active(False)
-            self.entry_protonfix.set_text("")
-            self.entry_launch_arguments.set_text("")
-            self.entry_game_arguments.set_text("")
-            self.entry_title.get_style_context().remove_class("required")
-            self.entry_prefix.get_style_context().remove_class("required")
-            self.entry_path.get_style_context().remove_class("required")
-
-        cleanup_fields()
-
-        if active_index == 0:
-            self.grid_title.set_visible(True)
-            self.grid_path.set_visible(True)
-            self.grid_runner.set_visible(True)
-            self.grid_prefix.set_visible(True)
-            self.button_winetricks.set_visible(True)
-            self.button_winecfg.set_visible(True)
-            self.button_run.set_visible(True)
-            if not self._is_editing:
-                self.button_winetricks.set_sensitive(False)
-                self.button_winetricks.set_tooltip_text(
-                    "This is only available after adding the game.")
-                self.button_winecfg.set_sensitive(False)
-                self.button_winecfg.set_tooltip_text(
-                    "This is only available after adding the game.")
-                self.button_run.set_sensitive(False)
-                self.button_run.set_tooltip_text(
-                    "This is only available after adding the game.")
-            self.grid_protonfix.set_visible(True)
-            self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
-        if active_index == 1:
-            self.grid_title.set_visible(True)
-            self.grid_path.set_visible(True)
-            self.grid_runner.set_visible(False)
-            self.grid_prefix.set_visible(False)
-            self.button_winetricks.set_visible(False)
-            self.button_winecfg.set_visible(False)
-            self.button_run.set_visible(False)
-            self.grid_protonfix.set_visible(False)
-            self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-            self.grid_page2.set_visible(True)
-            self.tab_box2.set_visible(True)
-            self.notebook.set_show_tabs(True)
 
     def populate_combobox_with_runners(self):
         """Fill the Proton runner combobox with available runners."""
