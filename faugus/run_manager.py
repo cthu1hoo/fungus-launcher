@@ -55,8 +55,43 @@ class FaugusRun:
         self._cleanup_event = Event()  # signals cleanup thread to stop
 
         self.load_config()
+        self._resolve_command_path()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
         signal.signal(signal.SIGTERM, self.on_sigterm)
+
+    def _resolve_command_path(self) -> None:
+        """Resolve a simple command name (e.g. winecfg) to a full path.
+
+        If *game.path* is already an absolute path that exists, it is left
+        untouched.  Otherwise we look for it inside the Wine prefix's
+        ``drive_c/windows/system32`` and ``drive_c/windows`` directories,
+        trying both the bare name and ``<name>.exe``.
+        """
+        path = self.game.path
+        if not path or (os.path.isabs(path) and os.path.isfile(path)):
+            return
+
+        prefix = self.game.prefix
+        if not prefix:
+            return
+
+        search_dirs = [
+            os.path.join(prefix, "drive_c", "windows", "system32"),
+            os.path.join(prefix, "drive_c", "windows"),
+        ]
+        candidates = [path, f"{path}.exe"]
+
+        for search_dir in search_dirs:
+            for name in candidates:
+                full = os.path.join(search_dir, name)
+                if os.path.isfile(full):
+                    self.game.path = full
+                    print(f"[cmd-resolve] {path!r} -> {full!r}")
+                    return
+
+        # If nothing found, leave the path as-is — the sandbox check will
+        # handle it (either allow via prefix-system-path or warn).
+        print(f"[cmd-resolve] no match for {path!r} in prefix system dirs")
 
     def start_process(self):
         if self.discrete_gpu:
@@ -248,10 +283,14 @@ class FaugusRun:
         except Exception:
             pass
 
-        # Build GAME_DIRS from config
+        # Build GAME_DIRS from config, append the current prefix
         valid_dirs: list[str] = []
         if self.game_directories:
             valid_dirs = [d.strip() for d in self.game_directories.split(",") if os.path.isdir(d.strip())]
+
+        prefix = os.environ.get("WINEPREFIX", "")
+        if prefix and os.path.isdir(prefix):
+            valid_dirs.append(prefix)
 
         # Check whether the game executable's directory is within the whitelist
         exec_path = self.game.path
