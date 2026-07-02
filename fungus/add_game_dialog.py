@@ -17,29 +17,30 @@ import webbrowser
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 from PIL import Image
 
-from faugus.config_manager import ConfigManager
-from faugus.constants import (
+from fungus.config_manager import ConfigManager
+from fungus.constants import (
     app_dir,
     desktop_dir,
-    faugus_png,
-    faugus_run,
+    fungus_png,
+    fungus_run,
     icons_dir,
     prefixes_dir,
 )
 
-from faugus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, pick_folder, _validate_text
+from fungus.utils import EntryTooltipMixin, format_title, is_safe_prefix_path, pick_folder, _validate_text
 
 
 
 class AddGame(EntryTooltipMixin, Gtk.Dialog):
-    def __init__(self, parent, file_path):
+    def __init__(self, parent, file_path, is_editing=False):
         """Build the AddGame dialog UI with two notebook pages and wire up all handlers."""
+        self._is_editing = is_editing
         # Initialize the AddGame dialog
         super().__init__(title="New Game/App", parent=parent)  # type: ignore[misc]
         self.set_resizable(False)
         self.set_modal(True)
         self.parent_window = parent
-        self.set_icon_from_file(faugus_png)
+        self.set_icon_from_file(fungus_png)
         self.icon_directory = f"{icons_dir}/icon_temp/"
 
         if not os.path.exists(self.icon_directory):
@@ -344,6 +345,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_runner.attach(self.label_runner, 0, 0, 1, 1)
         self.grid_runner.attach(self.combobox_runner, 0, 1, 1, 1)
         self.combobox_runner.set_hexpand(True)
+        self.combobox_runner.connect("changed", self.on_combobox_changed)
 
         self.label_shortcut.set_hexpand(True)
         self.grid_shortcut.add(self.checkbox_shortcut_desktop)
@@ -448,6 +450,16 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.button_winetricks.set_visible(True)
             self.button_winecfg.set_visible(True)
             self.button_run.set_visible(True)
+            if not self._is_editing:
+                self.button_winetricks.set_sensitive(False)
+                self.button_winetricks.set_tooltip_text(
+                    "This is only available after adding the game.")
+                self.button_winecfg.set_sensitive(False)
+                self.button_winecfg.set_tooltip_text(
+                    "This is only available after adding the game.")
+                self.button_run.set_sensitive(False)
+                self.button_run.set_tooltip_text(
+                    "This is only available after adding the game.")
             self.grid_protonfix.set_visible(True)
             self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
             self.grid_page2.set_visible(True)
@@ -469,7 +481,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
     def populate_combobox_with_runners(self):
         """Fill the Proton runner combobox with available runners."""
-        from faugus.utils import populate_combobox_with_runners as _pop
+        from fungus.utils import populate_combobox_with_runners as _pop
         _pop(self.combobox_runner)
 
     def on_entry_changed(self, widget, entry):
@@ -534,11 +546,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             title = self.entry_title.get_text()
             title_formatted = format_title(title)
 
-            faugus_run_path = faugus_run
+            fungus_run_path = fungus_run
 
             def run_command():
                 process = subprocess.Popen(
-                    [sys.executable, faugus_run_path, "--game", title_formatted, "--cmd", file_run],
+                    [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", file_run],
                 )
                 process.wait()
                 GLib.idle_add(self.set_sensitive, True)
@@ -563,8 +575,8 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         webbrowser.open("https://umu.openwinecomponents.org/")
 
     def set_image_shortcut_icon(self):
-        """Set the default icon (faugus_png) as the shortcut icon preview."""
-        image_path = faugus_png
+        """Set the default icon (fungus_png) as the shortcut icon preview."""
+        image_path = fungus_png
         shutil.copyfile(image_path, self.icon_temp)
 
         pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
@@ -642,9 +654,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         if response == Gtk.ResponseType.ACCEPT:
             file_path = filechooser.get_filename()
             if not file_path or not is_valid_image(file_path):
-                dialog_image = Gtk.Dialog(title="Faugus Launcher", transient_for=self, modal=True)
+                dialog_image = Gtk.Dialog(title="Fungus Launcher", transient_for=self, modal=True)
                 dialog_image.set_resizable(False)
-                dialog_image.set_icon_from_file(faugus_png)
+                dialog_image.set_icon_from_file(fungus_png)
 
                 label = Gtk.Label()
                 label.set_label("The selected file is not a valid image.")
@@ -769,7 +781,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_shortcut_appmenu.set_active(os.path.exists(applications_shortcut_path))
 
     def on_button_winecfg_clicked(self, widget):
-        """Launch winecfg inside the Wine prefix via faugus_run."""
+        """Launch winecfg inside the Wine prefix via fungus_run."""
         self.set_sensitive(False)
         # Handle the click event of the Winecfg button
         validation_result = self.validate_fields(entry="prefix")
@@ -780,11 +792,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         title = self.entry_title.get_text()
         title_formatted = format_title(title)
 
-        faugus_run_path = faugus_run
+        fungus_run_path = fungus_run
 
         def run_command():
             process = subprocess.Popen(
-                [sys.executable, faugus_run_path, "--game", title_formatted, "--cmd", "winecfg"],
+                [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", "winecfg"],
             )
             process.wait()
             GLib.idle_add(self.set_sensitive, True)
@@ -800,7 +812,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         command_thread.start()
 
     def on_button_winetricks_clicked(self, widget):
-        """Launch winetricks inside the Wine prefix via faugus_run."""
+        """Launch winetricks inside the Wine prefix via fungus_run."""
         self.set_sensitive(False)
         # Handle the click event of the Winetricks button
         validation_result = self.validate_fields(entry="prefix")
@@ -811,11 +823,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         title = self.entry_title.get_text()
         title_formatted = format_title(title)
 
-        faugus_run_path = faugus_run
+        fungus_run_path = fungus_run
 
         def run_command():
             process = subprocess.Popen(
-                [sys.executable, faugus_run_path, "--game", title_formatted, "--cmd", "winetricks"],
+                [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", "winetricks"],
             )
             process.wait()
             GLib.idle_add(self.set_sensitive, True)

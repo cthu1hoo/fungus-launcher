@@ -6,7 +6,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk # type: ignore
 
-from faugus.constants import faugus_png
+from fungus.constants import fungus_png
 
 
 def show_warning_dialog(
@@ -56,7 +56,7 @@ def show_warning_dialog(
         dialog.format_secondary_text(secondary)
 
     dialog.set_resizable(False)
-    dialog.set_icon_from_file(faugus_png)
+    dialog.set_icon_from_file(fungus_png)
 
     response = dialog.run()
     dialog.destroy()
@@ -88,7 +88,7 @@ class SandboxWarningDialog(Gtk.MessageDialog):
         )
         self.format_secondary_text(secondary)
         self.set_resizable(False)
-        self.set_icon_from_file(faugus_png)
+        self.set_icon_from_file(fungus_png)
         subprocess.Popen(["canberra-gtk-play", "-i", "dialog-warning"])
         self.run()
         self.destroy()
@@ -111,7 +111,7 @@ class SteamRuntimeWarningDialog(Gtk.MessageDialog):
             "Please open Settings → UMU-Launcher and update the runtime."
         )
         self.set_resizable(False)
-        self.set_icon_from_file(faugus_png)
+        self.set_icon_from_file(fungus_png)
         subprocess.Popen(["canberra-gtk-play", "-i", "dialog-warning"])
         self.run()
         self.destroy()

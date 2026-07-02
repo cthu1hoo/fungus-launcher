@@ -11,31 +11,32 @@ import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
-from faugus.config_manager import ConfigManager
-from faugus.constants import (
+from fungus.config_manager import ConfigManager
+from fungus.constants import (
     app_dir,
     backup_dir,
-    faugus_backup,
+    fungus_backup,
     games_json,
     config_file_dir,
     desktop_dir,
-    faugus_launcher_dir,
-    faugus_png,
-    faugus_run,
+    fungus_launcher_dir,
+    fungus_png,
+    fungus_run,
     icons_dir,
+    umu_run,
     VERSION,
 )
-from faugus.dialogs import show_warning_dialog
-from faugus.game_model import (
+from fungus.dialogs import show_warning_dialog
+from fungus.game_model import (
     Game,
     backup_games_file,
     load_games_json,
     save_games_json,
     update_game_field,
 )
-from faugus.settings_dialog import SettingsDialog
-from faugus.utils import format_title, is_safe_prefix_path
-from faugus.umu_manager import (
+from fungus.settings_dialog import SettingsDialog
+from fungus.utils import format_title, is_safe_prefix_path
+from fungus.umu_manager import (
     check_and_install_if_needed,
     is_umu_installed,
 )
@@ -44,10 +45,10 @@ from faugus.umu_manager import (
 class Main(Gtk.ApplicationWindow):
     def __init__(self, app):
         """Initialize the main window, build the UI, and load config."""
-        super().__init__(application=app, title="Faugus Launcher (fork)")
-        self.set_icon_from_file(faugus_png)
+        super().__init__(application=app, title="Fungus Launcher")
+        self.set_icon_from_file(fungus_png)
         self.connect("delete-event", self.on_close)
-        print(f"Faugus Launcher (fork) {VERSION}")
+        print(f"Fungus Launcher {VERSION}")
 
         self.start_maximized = False
         self.current_prefix = None
@@ -60,7 +61,7 @@ class Main(Gtk.ApplicationWindow):
 
         self.processes = {}
 
-        self.working_directory = faugus_launcher_dir
+        self.working_directory = fungus_launcher_dir
         os.chdir(self.working_directory)
 
         self.provider = Gtk.CssProvider()
@@ -339,7 +340,7 @@ class Main(Gtk.ApplicationWindow):
 
     def load_games(self):
         """Load games from games.json, filter hidden ones, and render the flowbox."""
-        from faugus.game_model import load_games_json
+        from fungus.game_model import load_games_json
         games_data = load_games_json(games_json)
 
         self.games.clear()
@@ -368,7 +369,7 @@ class Main(Gtk.ApplicationWindow):
         game_label = Gtk.Label.new(game.title)
 
         if not os.path.isfile(game_icon):
-            game_icon = faugus_png
+            game_icon = fungus_png
 
         self.flowbox_child = Gtk.FlowBoxChild()
 
@@ -564,14 +565,14 @@ class Main(Gtk.ApplicationWindow):
     def on_button_add_clicked(self, widget):
         """Open the Add Game dialog."""
         file_path = ""
-        from faugus.add_game_dialog import AddGame
+        from fungus.add_game_dialog import AddGame
         add_game_dialog = AddGame(self, file_path)
         add_game_dialog.connect("response", self.on_dialog_response, add_game_dialog)
         add_game_dialog.show()
 
     def on_button_edit_clicked(self, widget):
         """Open the Edit Game dialog pre-filled with the selected game's data."""
-        from faugus.add_game_dialog import AddGame
+        from fungus.add_game_dialog import AddGame
         file_path = ""
 
         selected_children = self.flowbox.get_selected_children()
@@ -579,7 +580,7 @@ class Main(Gtk.ApplicationWindow):
         game = selected_child.game
 
         if game:
-            edit_game_dialog = AddGame(self, file_path)
+            edit_game_dialog = AddGame(self, file_path, is_editing=True)
             edit_game_dialog.connect("response", self.on_edit_dialog_response, edit_game_dialog, game)
 
             model_runner = edit_game_dialog.combobox_runner.get_model()
@@ -756,12 +757,12 @@ class Main(Gtk.ApplicationWindow):
             error_dialog.destroy()
 
     def _launch_game(self, game):
-        """Launch the given game via faugus_run."""
+        """Launch the given game via fungus_run."""
         game_directory = os.path.dirname(game.path)
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
         self.process = subprocess.Popen(
-            [sys.executable, faugus_run, "--game", game.gameid], cwd=cwd)
+            [sys.executable, fungus_run, "--game", game.gameid], cwd=cwd)
 
         GLib.child_watch_add(self.process.pid, self.on_process_exit)
 
@@ -781,7 +782,7 @@ class Main(Gtk.ApplicationWindow):
                 modal=True
             )
             dialog.set_resizable(False)
-            dialog.set_icon_from_file(faugus_png)
+            dialog.set_icon_from_file(fungus_png)
 
             content_area = dialog.get_content_area()
             content_area.set_border_width(0)
@@ -862,9 +863,31 @@ class Main(Gtk.ApplicationWindow):
                 return True
 
             prefix = os.path.normpath(add_game_dialog.entry_prefix.get_text())
+            title = add_game_dialog.entry_title.get_text()
+            title_formatted = format_title(title)
+            protonfix = add_game_dialog.entry_protonfix.get_text()
+            runner = add_game_dialog.combobox_runner.get_active_text()
+
             if prefix:
                 os.makedirs(prefix, exist_ok=True)
-            title = add_game_dialog.entry_title.get_text()
+                # Initialize the Wine prefix via UMU
+                gameid = protonfix if protonfix else title_formatted
+                if gameid and runner:
+                    env = os.environ.copy()
+                    env["GAMEID"] = gameid
+                    env["WINEPREFIX"] = prefix
+                    env["PROTONPATH"] = runner
+                    try:
+                        subprocess.run(
+                            [umu_run, "wineprefixcreate", "/usr/bin/true"],
+                            env=env,
+                            check=True,
+                            capture_output=True,
+                        )
+                    except subprocess.CalledProcessError as e:
+                        print(f"Prefix initialization failed for '{title}': {e.stderr.decode()}")
+                else:
+                    print(f"Skipping prefix init for '{title}' (GAMEID or runner missing)")
 
             if os.path.exists(games_json):
                 existing = load_games_json(games_json)
@@ -878,13 +901,9 @@ class Main(Gtk.ApplicationWindow):
             path = add_game_dialog.entry_path.get_text()
             launch_arguments = add_game_dialog.entry_launch_arguments.get_text()
             game_arguments = add_game_dialog.entry_game_arguments.get_text()
-            protonfix = add_game_dialog.entry_protonfix.get_text()
-            runner = add_game_dialog.combobox_runner.get_active_text()
             playtime = 0
             hidden = False
             favorite = False
-
-            title_formatted = format_title(title)
 
             game = Game(
                 title_formatted, title, path, prefix, launch_arguments,
@@ -960,7 +979,7 @@ class Main(Gtk.ApplicationWindow):
 
     def on_settings_dialog_response(self, dialog, response_id, settings_dialog):
         """Handle the Settings dialog response — reload config or apply changes."""
-        if faugus_backup:
+        if fungus_backup:
             subprocess.Popen([sys.executable, __file__])
             self.destroy()
             self.load_config()
@@ -1102,7 +1121,7 @@ class Main(Gtk.ApplicationWindow):
         if os.path.exists(icon_path):
             shutil.copyfile(icon_path, icon_temp)
         if not os.path.exists(icon_path):
-            icon_temp = faugus_png
+            icon_temp = fungus_png
 
         pixbuf = GdkPixbuf.Pixbuf.new_from_file(icon_temp)
         scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
@@ -1133,14 +1152,14 @@ class Main(Gtk.ApplicationWindow):
 
         new_icon_path = f"{icons_dir}/{game.gameid}.ico"
         if not os.path.exists(new_icon_path):
-            new_icon_path = faugus_png
+            new_icon_path = fungus_png
 
         game_directory = os.path.dirname(game.path)
 
         desktop_file_content = (
             f'[Desktop Entry]\n'
             f'Name={game.title}\n'
-            f'Exec={faugus_run} --game {game.gameid}\n'
+            f'Exec={fungus_run} --game {game.gameid}\n'
             f'Icon={new_icon_path}\n'
                 f'Type=Application\n'
                 f'Categories=Game;\n'

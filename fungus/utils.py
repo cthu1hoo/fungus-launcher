@@ -57,7 +57,7 @@ def _resolve_runner_to_directory(runner):
     Otherwise fall back to the newest installed version of that family,
     or None if nothing is available.
     """
-    from faugus.constants import share_dir
+    from fungus.constants import share_dir
 
     compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
     if not compat_path.exists():
@@ -99,14 +99,14 @@ def update_games_and_config():
 
     Handles runner-name renames, empty playtime normalisation,
     and deprecated key removal.  Called once at startup by both
-    the launcher (app.py) and the standalone runner (faugus_run.py).
+    the launcher (app.py) and the standalone runner (fungus_run.py).
 
     Note: This function intentionally works with raw dicts instead of
     ``Game`` objects.  It runs before any ``Game`` instances are
     constructed and needs to touch fields that may not match the
     current ``Game`` dataclass schema (e.g. deprecated keys).
     """
-    from faugus.constants import games_json, config_file_dir
+    from fungus.constants import games_json, config_file_dir
 
     if os.path.exists(games_json):
         try:
@@ -175,7 +175,7 @@ def populate_combobox_with_runners(combobox):
     sorts them by natural version ordering (newest first), and sets the
     first item as active.  The cell renderer is configured for ellipsiation.
     """
-    from faugus.constants import share_dir
+    from fungus.constants import share_dir
 
     runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
     versions = []
@@ -209,7 +209,7 @@ def populate_combobox_with_runners(combobox):
 
 def has_proton_installed() -> bool:
     """Check whether any proton/compatibility tool directories exist on disk."""
-    from faugus.constants import share_dir
+    from fungus.constants import share_dir
 
     compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
     if not compat_path.exists():

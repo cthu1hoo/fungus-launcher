@@ -3,14 +3,14 @@
 import configparser
 from pathlib import Path
 
-from faugus.path_manager import PathManager
+from fungus.path_manager import PathManager
 
-__all__ = ["ConfigManager", "faugus_launcher_dir"]
+__all__ = ["ConfigManager", "fungus_launcher_dir"]
 
 _CONFIG_SECTION = "settings"
 
-faugus_launcher_dir = PathManager.user_config('faugus-launcher')
-_config_path = Path(faugus_launcher_dir) / "config.ini"
+fungus_launcher_dir = PathManager.user_config('fungus-launcher')
+_config_path = Path(fungus_launcher_dir) / "config.ini"
 
 _DEFAULTS = {
     "default-runner": "GE-Proton",
@@ -21,7 +21,7 @@ _DEFAULTS = {
 
 
 class ConfigManager:
-    """Thin wrapper around configparser for the faugus-launcher settings."""
+    """Thin wrapper around configparser for the fungus-launcher settings."""
 
     def __init__(self):
         self._config = configparser.ConfigParser()

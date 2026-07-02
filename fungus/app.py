@@ -7,14 +7,14 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gio # type: ignore
 
-from faugus.dark_theme import apply_dark_theme
-from faugus.utils import update_games_and_config
+from fungus.dark_theme import apply_dark_theme
+from fungus.utils import update_games_and_config
 
 
-class FaugusApp(Gtk.Application):
+class FungusApp(Gtk.Application):
     def __init__(self):
         super().__init__(
-            application_id="io.github.Faugus.faugus-launcher",
+            application_id="io.github.Fungus.fungus-launcher",
             flags=Gio.ApplicationFlags.HANDLES_OPEN,
         )
         self.window = None
@@ -28,7 +28,7 @@ class FaugusApp(Gtk.Application):
 
     def do_activate(self):
         if not self.window:
-            from faugus.main_window import Main
+            from fungus.main_window import Main
 
             self.window = Main(self)
         self.window.present()

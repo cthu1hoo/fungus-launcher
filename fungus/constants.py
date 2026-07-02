@@ -5,7 +5,7 @@ import subprocess
 
 from pathlib import Path
 
-from faugus.path_manager import PathManager
+from fungus.path_manager import PathManager
 
 VERSION = "@VERSION@-@RELEASE@"
 
@@ -17,33 +17,33 @@ def get_desktop_dir():
         return str(Path.home() / 'Desktop')
 
 # ── User config / data paths ────────────────────────────────────────────
-faugus_launcher_dir = PathManager.user_config('faugus-launcher')
-icons_dir = PathManager.user_config('faugus-launcher/icons')
-config_file_dir = PathManager.user_config('faugus-launcher/config.ini')
-envar_dir = PathManager.user_config('faugus-launcher/envar.txt')
+fungus_launcher_dir = PathManager.user_config('fungus-launcher')
+icons_dir = PathManager.user_config('fungus-launcher/icons')
+config_file_dir = PathManager.user_config('fungus-launcher/config.ini')
+envar_dir = PathManager.user_config('fungus-launcher/envar.txt')
 share_dir = PathManager.user_data()
-backup_dir = PathManager.user_config("faugus-launcher/games-backup")
+backup_dir = PathManager.user_config("fungus-launcher/games-backup")
 
 app_dir = PathManager.user_data('applications')
-faugus_png = PathManager.get_icon('faugus-launcher.png')
+fungus_png = PathManager.get_icon('fungus-launcher.png')
 
 # ── Binary / runtime paths ──────────────────────────────────────────────
-faugus_run = PathManager.find_binary('faugus-run')
-faugus_proton_manager = PathManager.find_binary('faugus-proton-manager')
-umu_run = PathManager.user_data('faugus-launcher/umu-run')
+fungus_run = PathManager.find_binary('fungus-run')
+fungus_proton_manager = PathManager.find_binary('fungus-proton-manager')
+umu_run = PathManager.user_data('fungus-launcher/umu-run')
 
-games_json = PathManager.user_config('faugus-launcher/games.json')
-prefixes_dir = PathManager.user_config('faugus-launcher/prefixes')
-faugus_launcher_share_dir = PathManager.user_data('faugus-launcher')
+games_json = PathManager.user_config('fungus-launcher/games.json')
+prefixes_dir = PathManager.user_config('fungus-launcher/prefixes')
+fungus_launcher_share_dir = PathManager.user_data('fungus-launcher')
 
 # ── Computed paths ─────────────────────────────────────────────────────
 desktop_dir = get_desktop_dir()
 
 # ── Flags & defaults ────────────────────────────────────────────────────
-faugus_backup = False
+fungus_backup = False
 
 
 # ── Ensure required directories exist ───────────────────────────────────
-os.makedirs(faugus_launcher_share_dir, exist_ok=True)
-os.makedirs(faugus_launcher_dir, exist_ok=True)
+os.makedirs(fungus_launcher_share_dir, exist_ok=True)
+os.makedirs(fungus_launcher_dir, exist_ok=True)
 os.makedirs(prefixes_dir, exist_ok=True)

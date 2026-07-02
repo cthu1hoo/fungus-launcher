@@ -1,33 +1,33 @@
-icon_name = 'faugus-launcher'
+icon_name = 'fungus-launcher'
 
-faugus_launcher_desktop = configure_file(
-  input: 'faugus-launcher.desktop.in',
-  output: 'faugus-launcher.desktop',
+fungus_launcher_desktop = configure_file(
+  input: 'fungus-launcher.desktop.in',
+  output: 'fungus-launcher.desktop',
   configuration: {
     'ICON': icon_name,
-    'EXEC': 'faugus-launcher',
+    'EXEC': 'fungus-launcher',
   }
 )
 
-faugus_proton_manager_desktop = configure_file(
+fungus_proton_manager_desktop = configure_file(
   input: 'proton-manager.desktop.in',
-  output: 'faugus-proton-manager.desktop',
+  output: 'fungus-proton-manager.desktop',
   configuration: {
     'ICON': icon_name,
   }
 )
 
-faugus_run_desktop = configure_file(
+fungus_run_desktop = configure_file(
   input: 'run.desktop.in',
-  output: 'faugus-run.desktop',
+  output: 'fungus-run.desktop',
   configuration: {
     'ICON': icon_name,
   }
 )
 
 install_data(
-  faugus_launcher_desktop,
-  faugus_proton_manager_desktop,
-  faugus_run_desktop,
+  fungus_launcher_desktop,
+  fungus_proton_manager_desktop,
+  fungus_run_desktop,
   install_dir: get_option('datadir') / 'applications'
 )

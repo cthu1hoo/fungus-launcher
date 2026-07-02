@@ -1,5 +1,5 @@
 project(
-  'faugus-launcher',
+  'fungus-launcher',
   version: '1.15.5',
   meson_version: '>=1.2.0',
   license: 'MIT',
@@ -25,7 +25,7 @@ gnome = import('gnome')
 
 subdir('assets')
 subdir('data')
-subdir('faugus')
+subdir('fungus')
 
 conf_data = configuration_data()
 conf_data.set('IS_RPM_BUILD', is_rpm)
@@ -34,9 +34,9 @@ conf_data.set('VERSION', pkg_version)
 conf_data.set('RELEASE', release)
 
 python_executables = {
-  'faugus_launcher.py': 'faugus-launcher',
-  'faugus_run.py': 'faugus-run',
-  'faugus_proton_manager.py': 'faugus-proton-manager',
+  'fungus-launcher.py': 'fungus-launcher',
+  'fungus-run.py': 'fungus-run',
+  'fungus-proton-manager.py': 'fungus-proton-manager',
 }
 
 foreach input_file, output_name : python_executables
