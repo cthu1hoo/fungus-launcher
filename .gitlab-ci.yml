@@ -4,7 +4,6 @@ stages:
   - deploy
 
 variables:
-  SPEC_FILE: fungus-launcher.spec
   VERSION: 1.15.13
   NEXUS_REPO: fungus-launcher
   DIST: .fc${FEDORA_VERSION}
