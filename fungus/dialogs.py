@@ -123,6 +123,33 @@ class GameDirectoriesNotConfiguredDialog(Gtk.MessageDialog):
         self.destroy()
 
 
+class UmuLauncherNotInstalledDialog(Gtk.MessageDialog):
+    """Warn the user that UMU-Launcher is not installed and offer to open Settings."""
+
+    def __init__(self, parent: Gtk.Window):
+        secondary = (
+            "UMU-Launcher is required to launch games but is not currently installed. "
+            "Please install it via Settings → UMU-Launcher before launching."
+        )
+        super().__init__(
+            parent=parent,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.NONE,
+            text="UMU-Launcher Not Installed",
+        )
+        self.format_secondary_text(secondary)
+        self.set_resizable(False)
+        self.set_icon_from_file(fungus_png)
+
+        self.add_button("Open Settings", Gtk.ResponseType.YES)
+        self.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        self.set_default_response(Gtk.ResponseType.YES)
+
+        self.result = self.run()
+        self.destroy()
+
+
 def create_error_dialog(
     title: str,
     primary: str,
