@@ -1,7 +1,6 @@
 # Ruff configuration for fungus-launcher
 target-version = "py310"
 line-length = 120
-extend-exclude = ["tests"]
 
 [lint]
 # CI-lint target: catch runtime-breaking issues and common bugs.

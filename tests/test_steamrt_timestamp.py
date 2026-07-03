@@ -9,8 +9,7 @@ def tmp_steamrt_file(tmp_data_dir):
     """Provide a temporary steamrt.txt path in the user data directory."""
     steamrt_dir = tmp_data_dir / "fungus-launcher"
     steamrt_dir.mkdir(parents=True, exist_ok=True)
-    path = steamrt_dir / "steamrt.txt"
-    return path
+    return steamrt_dir / "steamrt.txt"
 
 
 @pytest.fixture()
