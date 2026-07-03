@@ -16,7 +16,6 @@ from fungus.logger import get_logger
 from fungus.shortcuts import create_shortcut, remove_shortcut, set_image_shortcut_icon
 from fungus.constants import (
     app_dir,
-    backup_dir,
     desktop_dir,
     fungus_backup,
     fungus_launcher_dir,
@@ -36,7 +35,6 @@ from fungus.dialogs import (
 from fungus.game_model import (
     Game,
     GameLibrary,
-    backup_games_file,
 )
 from fungus.settings_dialog import SettingsDialog
 from fungus.utils import format_title, is_safe_prefix_path
@@ -1012,10 +1010,6 @@ class Main(Gtk.ApplicationWindow):
         for game in self.games:
             if game.gameid in playtime_map:
                 game.playtime = playtime_map[game.gameid]
-
-    def backup_games(self):
-        """Create a timestamped backup of games.json."""
-        backup_games_file(games_json, backup_dir)
 
     def save_games(self):
         """Persist the current in-memory game list to per-game INI files."""

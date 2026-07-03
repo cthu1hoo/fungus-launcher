@@ -5,6 +5,7 @@ __all__ = [
     "ConfigManager",
     "FungusApp",
     "Game",
+    "GameLibrary",
     "Main",
     "PathManager",
     "SandboxWarningDialog",
@@ -20,9 +21,6 @@ __all__ = [
     "fungus_run",
     "fungus_version",
     "icons_dir",
-    "load_games_json",
-    "save_games_json",
-    "update_game_field"
 ]
 
 __version__ = "0.1.0"
@@ -36,14 +34,12 @@ def __getattr__(name):
         "FungusApp": "fungus.app",
         "ConfigManager": "fungus.config_manager",
         "Game": "fungus.game_model",
+        "GameLibrary": "fungus.game_model",
         "Main": "fungus.main_window",
         "PathManager": "fungus.path_manager",
         "SandboxWarningDialog": "fungus.dialogs",
         "SettingsDialog": "fungus.settings_dialog",
         "format_title": "fungus.utils_pure",
-        "load_games_json": "fungus.game_model",
-        "save_games_json": "fungus.game_model",
-        "update_game_field": "fungus.game_model",
     }
     if name in _modules:
         import importlib

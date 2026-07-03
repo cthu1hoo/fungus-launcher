@@ -60,7 +60,9 @@ class Game:
         )
 
 
-# ── JSON I/O helpers (pure functions, no UI coupling) ───────────────────
+# ── JSON I/O helpers (deprecated — kept for migration fallback) ─────────
+# These are no longer used by the new per-game storage but remain for
+# the one-shot migration from monolithic games.json.
 
 
 def load_games_json(path):
