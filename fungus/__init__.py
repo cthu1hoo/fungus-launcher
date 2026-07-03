@@ -5,12 +5,12 @@ __all__ = [
     "ConfigManager",
     "FungusApp",
     "Game",
+    "GameLibrary",
     "Main",
     "PathManager",
     "SandboxWarningDialog",
     "SettingsDialog",
     "app_dir",
-    "backup_dir",
     "config_file_dir",
     "desktop_dir",
     "envar_dir",
@@ -20,9 +20,6 @@ __all__ = [
     "fungus_run",
     "fungus_version",
     "icons_dir",
-    "load_games_json",
-    "save_games_json",
-    "update_game_field"
 ]
 
 __version__ = "0.1.0"
@@ -36,14 +33,12 @@ def __getattr__(name):
         "FungusApp": "fungus.app",
         "ConfigManager": "fungus.config_manager",
         "Game": "fungus.game_model",
+        "GameLibrary": "fungus.game_model",
         "Main": "fungus.main_window",
         "PathManager": "fungus.path_manager",
         "SandboxWarningDialog": "fungus.dialogs",
         "SettingsDialog": "fungus.settings_dialog",
         "format_title": "fungus.utils_pure",
-        "load_games_json": "fungus.game_model",
-        "save_games_json": "fungus.game_model",
-        "update_game_field": "fungus.game_model",
     }
     if name in _modules:
         import importlib
@@ -53,7 +48,6 @@ def __getattr__(name):
     # Fall back to module-level constants
     from fungus.constants import (
         app_dir,
-        backup_dir,
         config_file_dir,
         desktop_dir,
         envar_dir,
@@ -66,7 +60,6 @@ def __getattr__(name):
 
     _constants = {
         "app_dir": app_dir,
-        "backup_dir": backup_dir,
         "config_file_dir": config_file_dir,
         "desktop_dir": desktop_dir,
         "envar_dir": envar_dir,

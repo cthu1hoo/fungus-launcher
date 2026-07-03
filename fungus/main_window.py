@@ -15,17 +15,17 @@ from fungus.config_manager import ConfigManager
 from fungus.logger import get_logger
 from fungus.shortcuts import create_shortcut, remove_shortcut, set_image_shortcut_icon
 from fungus.constants import (
-    backup_dir,
+    app_dir,
+    desktop_dir,
     fungus_backup,
-    games_json,
     fungus_launcher_dir,
     fungus_png,
     fungus_run,
+    fungus_version,
+    games_dir,
+    games_json,
     icons_dir,
     umu_run,
-    fungus_version,
-    desktop_dir,
-    app_dir,
 )
 from fungus.dialogs import (
     GameDirectoriesNotConfiguredDialog,
@@ -34,10 +34,7 @@ from fungus.dialogs import (
 )
 from fungus.game_model import (
     Game,
-    backup_games_file,
-    load_games_json,
-    save_games_json,
-    update_game_field,
+    GameLibrary,
 )
 from fungus.settings_dialog import SettingsDialog
 from fungus.utils import format_title, is_safe_prefix_path
@@ -239,6 +236,8 @@ class Main(Gtk.ApplicationWindow):
         self.flowbox.set_sort_func(sort_games, None)
 
         scroll_box.add(self.flowbox)
+        self._maybe_migrate()
+        self.library = GameLibrary()
         self.load_games()
 
         # Pack left and scrolled box into the top box
@@ -321,7 +320,7 @@ class Main(Gtk.ApplicationWindow):
 
                 self.menu_item_title.get_child().set_text(title)
 
-                games_data = load_games_json(games_json)
+                games_data = self.library.load_all()
                 for game_data in games_data:
                     if game_data.gameid == game.gameid:
                         game.playtime = game_data.playtime
@@ -379,12 +378,41 @@ class Main(Gtk.ApplicationWindow):
 
                 self.context_menu.popup_at_pointer(event)
 
+    # ── Migration ────────────────────────────────────────────────────────
+
+    def _maybe_migrate(self):
+        """Migrate from monolithic games.json to per-game INI files, if needed.
+
+        Runs silently on startup.  If migration fails, logs the error and
+        returns False so that load_games can fall back to the old format.
+        """
+        from fungus.game_model import migrate_to_per_game, needs_migration
+
+        if not needs_migration(games_json, games_dir):
+            return True
+
+        try:
+            result = migrate_to_per_game(games_json, games_dir)
+            log.info(
+                "Migrated %d games, skipped %d duplicates, %d errors",
+                result.migrated,
+                result.skipped_duplicate,
+                result.skipped_error,
+            )
+            if result.errors:
+                for err in result.errors:
+                    log.warning("Migration warning: %s", err)
+        except Exception:
+            log.exception("Migration failed; falling back to games.json")
+            return False
+
+        return True
+
     # ── Game List Rendering ──────────────────────────────────────────────
 
     def load_games(self):
-        """Load games from games.json, filter hidden ones, and render the flowbox."""
-        from fungus.game_model import load_games_json
-        games_data = load_games_json(games_json)
+        """Load games from the library, filter hidden ones, and render the flowbox."""
+        games_data = self.library.load_all()
 
         self.games.clear()
         for game in games_data:
@@ -564,7 +592,7 @@ class Main(Gtk.ApplicationWindow):
             return
 
         game.hidden = not game.hidden
-        update_game_field(games_json, game.gameid, "hidden", game.hidden)
+        self.library.update_field(game.gameid, "hidden", game.hidden)
 
         self.update_list()
         self.select_first_child()
@@ -580,7 +608,7 @@ class Main(Gtk.ApplicationWindow):
             return
 
         game.favorite = not game.favorite
-        update_game_field(games_json, game.gameid, "favorite", game.favorite)
+        self.library.update_field(game.gameid, "favorite", game.favorite)
 
         self.update_list()
 
@@ -738,7 +766,9 @@ class Main(Gtk.ApplicationWindow):
                 self.remove_shortcut(game, "both")
 
                 self._deleted_gameid = game.gameid
-                save_games_json(games_json, self.games, deleted_gameid=self._deleted_gameid)
+                self.library.delete(game.gameid)
+                self.games = [g for g in self.games if g.gameid != game.gameid]
+                self.library.save_all(self.games)
                 self.update_list()
 
                 self.select_first_child()
@@ -839,14 +869,12 @@ class Main(Gtk.ApplicationWindow):
                     else:
                         log.warning("Skipping prefix init for '%s' (GAMEID or runner missing)", title)
 
-            if os.path.exists(games_json):
-                existing = load_games_json(games_json)
-                if any(g.title == title for g in existing):
-                    self.show_warning_dialog(
-                        add_game_dialog,
-                        "%s already exists." % title,
-                    )
-                    return True
+            if self.library.exists(title_formatted):
+                self.show_warning_dialog(
+                    add_game_dialog,
+                    "%s already exists." % title,
+                )
+                return True
 
             path = add_game_dialog.entry_path.get_text()
             launch_arguments = add_game_dialog.entry_launch_arguments.get_text()
@@ -868,8 +896,7 @@ class Main(Gtk.ApplicationWindow):
             if os.path.isfile(icon_temp):
                 shutil.copyfile(icon_temp, icon_final)
 
-            self.backup_games()
-            save_games_json(games_json, [*self.games, game])
+            self.library.save(game)
             self.games.append(game)
 
             self.add_item_list(game)
@@ -910,7 +937,7 @@ class Main(Gtk.ApplicationWindow):
             if os.path.isfile(icon_temp):
                 shutil.copyfile(icon_temp, icon_final)
 
-            save_games_json(games_json, self.games)
+            self.library.save(game)
             self.update_list()
             self.select_game_by_title(game.title)
         else:
@@ -972,9 +999,9 @@ class Main(Gtk.ApplicationWindow):
     # ── Game Data Operations ─────────────────────────────────────────────
 
     def reload_playtimes(self):
-        """Reload playtime values from games.json onto the in-memory game objects."""
+        """Reload playtime values from the library onto the in-memory game objects."""
         try:
-            games_data = load_games_json(games_json)
+            games_data = self.library.load_all()
         except Exception:
             return
 
@@ -984,16 +1011,13 @@ class Main(Gtk.ApplicationWindow):
             if game.gameid in playtime_map:
                 game.playtime = playtime_map[game.gameid]
 
-    def backup_games(self):
-        """Create a timestamped backup of games.json."""
-        backup_games_file(games_json, backup_dir)
-
     def save_games(self):
-        """Persist the current in-memory game list to games.json."""
-        deleted_id = getattr(self, "_deleted_gameid", None)
-        save_games_json(games_json, self.games, deleted_gameid=deleted_id)
+        """Persist the current in-memory game list to per-game INI files."""
+        games_to_save = self.games
         if hasattr(self, "_deleted_gameid"):
+            games_to_save = [g for g in games_to_save if g.gameid != self._deleted_gameid]
             del self._deleted_gameid
+        self.library.save_all(games_to_save)
 
     # ── Shortcut & Icon Helpers ──────────────────────────────────────────
 
