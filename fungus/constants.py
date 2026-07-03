@@ -5,7 +5,10 @@ import subprocess
 
 from pathlib import Path
 
+from fungus.logger import get_logger
 from fungus.path_manager import PathManager
+
+log = get_logger(__name__)
 
 fungus_version = "@VERSION@-@RELEASE@"
 
@@ -13,7 +16,7 @@ def get_desktop_dir():
     try:
         return subprocess.check_output(['xdg-user-dir', 'DESKTOP'], text=True).strip()
     except (FileNotFoundError, subprocess.CalledProcessError):
-        print("xdg-user-dir not found or failed; falling back to ~/Desktop")
+        log.warning("xdg-user-dir not found or failed; falling back to ~/Desktop")
         return str(Path.home() / 'Desktop')
 
 # ── User config / data paths ────────────────────────────────────────────

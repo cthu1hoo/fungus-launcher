@@ -18,6 +18,9 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 from PIL import Image
 
 from fungus.config_manager import ConfigManager
+from fungus.logger import get_logger
+
+log = get_logger(__name__)
 from fungus.constants import (
     app_dir,
     desktop_dir,
@@ -559,10 +562,10 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
                 if result.returncode != 0:
                     if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
-                        print("The file does not contain icons.")
+                        log.debug("The file does not contain icons.")
                         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
                     else:
-                        print(f"Error extracting icon: {result.stderr}")
+                        log.error("Error extracting icon: %s", result.stderr)
                 else:
                     img = Image.open(self.icon_extracted)
                     img.save(self.icon_converted)
@@ -570,7 +573,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                         os.remove(self.icon_extracted)
 
             except Exception as e:
-                print(f"An error occurred: {e}")
+                log.error("An error occurred: %s", e)
 
         def is_valid_image(file_path):
             try:
@@ -683,7 +686,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                                 largest_resolution = (width, height)
                                 largest_image = file_path
                     except OSError:
-                        print(f"Unable to open {file_path}")
+                        log.debug("Unable to open %s", file_path)
 
         return largest_image
 
@@ -841,10 +844,10 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
                 if result.returncode != 0:
                     if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
-                        print("The file does not contain icons.")
+                        log.debug("The file does not contain icons.")
                         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
                     else:
-                        print(f"Error extracting icon: {result.stderr}")
+                        log.error("Error extracting icon: %s", result.stderr)
                 else:
                     img = Image.open(self.icon_extracted)
                     img.save(self.icon_converted)
@@ -864,7 +867,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                     self.button_shortcut_icon.set_image(image)
 
             except Exception as e:
-                print(f"An error occurred: {e}")
+                log.error("An error occurred: %s", e)
 
             self.entry_path.set_text(path)
 

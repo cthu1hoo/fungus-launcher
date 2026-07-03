@@ -14,6 +14,10 @@ from pathlib import Path
 from threading import Thread, Event
 from typing import ClassVar
 
+from fungus.logger import get_logger
+
+log = get_logger(__name__)
+
 
 gi.require_version("Gtk", "3.0")
 
@@ -151,12 +155,12 @@ class FungusRun:
                 full = os.path.join(search_dir, name)
                 if os.path.isfile(full):
                     self.game.path = full
-                    print(f"[cmd-resolve] {path!r} -> {full!r}")
+                    log.debug("cmd-resolve: %r -> %r", path, full)
                     return
 
         # If nothing found, leave the path as-is — the sandbox check will
         # handle it (either allow via prefix-system-path or warn).
-        print(f"[cmd-resolve] no match for {path!r} in prefix system dirs")
+        log.debug("cmd-resolve: no match for %r in prefix system dirs", path)
 
     def start_process(self):
         """Prepare the environment and launch the game process.
@@ -214,19 +218,19 @@ class FungusRun:
 
         self.env_from_file = self.load_env_from_file(envar_dir)
         if self.env_from_file:
-            print("\n=== GLOBAL ENVIRONMENT VARIABLES ===")
+            log.debug("=== GLOBAL ENVIRONMENT VARIABLES ===")
             for key in sorted(self.env_from_file):
-                print(f"{key}={self.env_from_file[key]}")
+                log.debug("%s=%s", key, self.env_from_file[key])
 
-        print("\n=== ENVIRONMENT VARIABLES ===")
+        log.debug("=== ENVIRONMENT VARIABLES ===")
         for key in sorted(self.SANDBOX_ENV_KEYS):
-            print(f"{key}={os.environ.get(key, '')}")
+            log.debug("%s=%s", key, os.environ.get(key, ''))
 
-        print("\n=== GAME INFORMATION ===")
-        print(f"Game: {self.game.title or self.game.gameid}")
-        print(f"Path: {self.game.path}")
-        print(f"Runner: {self.game.runner}")
-        print(f"Prefix: {self.game.prefix}\n")
+        log.debug("=== GAME INFORMATION ===")
+        log.debug("Game: %s", self.game.title or self.game.gameid)
+        log.debug("Path: %s", self.game.path)
+        log.debug("Runner: %s", self.game.runner)
+        log.debug("Prefix: %s", self.game.prefix)
 
         # Start the cleanup watchdog thread (monitors for orphaned bwrap)
         self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
@@ -353,7 +357,7 @@ class FungusRun:
 
         # Check whether the game executable's directory is within the whitelist
         exec_path = self.game.path
-        print(f"[sandbox-check] exec_path: {exec_path!r}")
+        log.debug("sandbox-check: exec_path=%r", exec_path)
         if exec_path and valid_dirs and not is_executable_in_whitelist(exec_path, valid_dirs):
             GLib.idle_add(
                 self._show_sandbox_warning, exec_path, valid_dirs
@@ -363,14 +367,14 @@ class FungusRun:
             self.game, valid_dirs, self.env_from_file,
         )
 
-        print("\n=== FINAL BWRAP COMMAND ===")
-        print(f"{' '.join(bwrap_cmd)}\n")
-        print(f"=== INNER COMMAND ===")
-        print(f"{' '.join(inner_cmd)}\n")
+        log.debug("=== FINAL BWRAP COMMAND ===")
+        log.debug("%s", ' '.join(bwrap_cmd))
+        log.debug("=== INNER COMMAND ===")
+        log.debug("%s", ' '.join(inner_cmd))
 
-        print("\n=== FINAL SANDBOX ENV ===")
+        log.debug("=== FINAL SANDBOX ENV ===")
         for key in sorted(sandbox_env):
-            print(f"{key}={os.environ.get(key, '')}")
+            log.debug("%s=%s", key, os.environ.get(key, ''))
 
         # Merge sandbox env into a copy of the current environment
         run_env = os.environ.copy()
@@ -671,7 +675,7 @@ class FungusRun:
                 try:
                     bwrap_proc = psutil.Process(self.process.pid)
                     if bwrap_proc.is_running() and bwrap_proc.status() != psutil.STATUS_ZOMBIE:
-                        print(f"[watchdog] Killing orphaned bwrap (PID {bwrap_proc.pid})")
+                        log.warning("Killing orphaned bwrap (PID %d)", bwrap_proc.pid)
                         bwrap_proc.kill()
                         bwrap_proc.wait(timeout=2)
                 except psutil.NoSuchProcess:
@@ -734,8 +738,8 @@ class FungusRun:
         """Create and display the splash window with window title and output view."""
         title = self.game.title or self.game.gameid or ""
         self.splash_window = Gtk.Window(title=title)
-        self.splash_window.set_decorated(False)
-        self.splash_window.set_resizable(False)
+        self.splash_window.set_decorated(True)
+        self.splash_window.set_resizable(True)
         self.splash_window.set_default_size(840, 400)
         self.splash_window.set_icon_from_file(fungus_png)
 
@@ -829,7 +833,7 @@ class FungusRun:
 
             self.check_game_output(clean_line)
 
-            print(line, end="")
+            log.info("%s", line.rstrip())
 
         return True
 
@@ -936,12 +940,12 @@ def run_winetricks(game: Game) -> None:
     # ── Build command: umu-run winetricks  ────────────────────────────
     winetricks_cmd = [umu_run, "winetricks", "--gui"]
 
-    print(f"\n=== WINETRICKS (unsandboxed) ===")
-    print(f"GAMEID={gameid}")
-    print(f"WINEPREFIX={prefix}")
+    log.debug("=== WINETRICKS (unsandboxed) ===")
+    log.debug("GAMEID=%s", gameid)
+    log.debug("WINEPREFIX=%s", prefix)
     if runner:
-        print(f"PROTONPATH={runner}")
-    print(f"Command: {' '.join(winetricks_cmd)}\n")
+        log.debug("PROTONPATH=%s", runner)
+    log.debug("Command: %s", ' '.join(winetricks_cmd))
 
     # ── Launch and wait ──────────────────────────────────────────────
     start_time = time.time()
@@ -1025,18 +1029,12 @@ def main():
     args = parser.parse_args()
 
     if not args.game:
-        print(
-            "Error: no game provided. Use --game <gameid>.",
-            file=sys.stderr,
-        )
+        log.error("no game provided. Use --game <gameid>.")
         sys.exit(1)
 
     game = load_game_from_json(args.game)
     if not game:
-        print(
-            f'Error: game "{args.game}" not found in games.json.',
-            file=sys.stderr,
-        )
+        log.error('game "%s" not found in games.json.', args.game)
         sys.exit(1)
 
     handle_command(game, cmd_override=args.cmd, igpu=args.igpu)

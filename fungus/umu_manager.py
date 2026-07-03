@@ -15,6 +15,10 @@ from collections.abc import Callable
 
 import requests
 
+from fungus.logger import get_logger
+
+log = get_logger(__name__)
+
 UMU_TAR_URL_TEMPLATE = (
     "https://github.com/Open-Wine-Components/umu-launcher/releases/download/{}/umu-launcher-{}-zipapp.tar"
 )
@@ -84,19 +88,19 @@ def get_latest_umu_version() -> str | None:
     Returns the tag string (e.g. ``"1.21.4"``) or ``None`` on failure.
     """
     try:
-        print(f"[UMU] Fetching latest version from {UMU_VERSION_API}")
+        log.debug("Fetching latest version from %s", UMU_VERSION_API)
         r = requests.get(UMU_VERSION_API, timeout=5)
-        print(f"[UMU] Response status: {r.status_code}")
+        log.debug("Response status: %d", r.status_code)
         if r.status_code == 200:
             releases = r.json()
             if releases:
                 tag = releases[0]["tag_name"]
-                print(f"[UMU] Latest version: {tag}")
+                log.debug("Latest version: %s", tag)
                 return tag
-            print("[UMU] No releases found")
-        print(f"[UMU] Unexpected status: {r.status_code}, body: {r.text[:200]}")
+            log.warning("No releases found")
+        log.warning("Unexpected status: %d, body: %s", r.status_code, r.text[:200])
     except Exception as e:
-        print(f"[UMU] Error fetching version: {e}")
+        log.error("Error fetching version: %s", e)
     return None
 
 
@@ -146,7 +150,7 @@ def save_steamrt_last_check() -> bool:
             f.write(timestamp)
         return True
     except OSError as e:
-        print(f"[Runtime] Failed to save last-check timestamp: {e}")
+        log.error("Failed to save last-check timestamp: %s", e)
         return False
 
 
@@ -163,31 +167,31 @@ def download_umu_run(version: str, progress_callback=None) -> bool:
     Returns:
         ``True`` on success, ``False`` on failure.
     """
-    print(f"[UMU] Installing version {version}")
-    print(f"[UMU] Install dir: {UMU_INSTALL_DIR}")
-    print(f"[UMU] Binary path: {UMU_BIN_PATH}")
+    log.info("Installing version %s", version)
+    log.debug("Install dir: %s", UMU_INSTALL_DIR)
+    log.debug("Binary path: %s", UMU_BIN_PATH)
 
     try:
         os.makedirs(UMU_INSTALL_DIR, exist_ok=True)
-        print(f"[UMU] Directory ready: {os.path.isdir(UMU_INSTALL_DIR)}")
+        log.debug("Directory ready: %s", os.path.isdir(UMU_INSTALL_DIR))
     except OSError as e:
-        print(f"[UMU] Failed to create directory: {e}")
+        log.error("Failed to create directory: %s", e)
         return False
 
     url = UMU_TAR_URL_TEMPLATE.format(version, version)
-    print(f"[UMU] Download URL: {url}")
+    log.debug("Download URL: %s", url)
     try:
         r = requests.get(url, timeout=15, stream=True)
-        print(f"[UMU] Download response status: {r.status_code}")
+        log.debug("Download response status: %d", r.status_code)
         if r.status_code != 200:
-            print(f"[UMU] Response body: {r.text[:500]}")
+            log.warning("Response body: %s", r.text[:500])
             return False
     except Exception as e:
-        print(f"[UMU] Download request failed: {e}")
+        log.error("Download request failed: %s", e)
         return False
 
     total = int(r.headers.get("content-length", 0))
-    print(f"[UMU] Content-Length: {total}")
+    log.debug("Content-Length: %d", total)
 
     # Download tar to a temp file, then extract umu-run
     tmp_path = None
@@ -201,13 +205,13 @@ def download_umu_run(version: str, progress_callback=None) -> bool:
                 if progress_callback and total:
                     progress_callback(int(downloaded / total * 100))
 
-        print(f"[UMU] Downloaded {downloaded} bytes to temp file")
+        log.debug("Downloaded %d bytes to temp file", downloaded)
 
         # Extract umu-run from the tar archive
         with tarfile.open(tmp_path, "r:") as tar:
             member = tar.extractfile("umu/umu-run")
             if member is None:
-                print("[UMU] Could not find umu/umu-run in archive")
+                log.error("Could not find umu/umu-run in archive")
                 os.remove(tmp_path)
                 return False
 
@@ -215,10 +219,10 @@ def download_umu_run(version: str, progress_callback=None) -> bool:
                 f.write(member.read())
 
         os.remove(tmp_path)
-        print(f"[UMU] Extracted umu-run from archive")
+        log.info("Extracted umu-run from archive")
 
     except Exception as e:
-        print(f"[UMU] Error during extraction: {e}")
+        log.error("Error during extraction: %s", e)
         # Clean up
         if tmp_path is not None:
             try:
@@ -234,17 +238,17 @@ def download_umu_run(version: str, progress_callback=None) -> bool:
     try:
         os.chmod(UMU_BIN_PATH, 0o755)
     except OSError as e:
-        print(f"[UMU] Failed to set executable permission: {e}")
+        log.error("Failed to set executable permission: %s", e)
         return False
 
     try:
         with open(UMU_VERSION_FILE, "w", encoding="utf-8") as f:
             f.write(version)
     except OSError as e:
-        print(f"[UMU] Failed to write version file: {e}")
+        log.error("Failed to write version file: %s", e)
         return False
 
-    print(f"[UMU] Installed successfully, version written to {UMU_VERSION_FILE}")
+    log.info("Installed successfully, version written to %s", UMU_VERSION_FILE)
     return True
 
 
@@ -262,25 +266,25 @@ def check_and_install_if_needed(progress_callback=None) -> tuple[bool, str]:
         ``"up_to_date"``, ``"updated"``, ``"installed"``, ``"failed"``.
     """
     installed = is_umu_installed()
-    print(f"[UMU] Already installed: {installed}")
+    log.debug("Already installed: %s", installed)
 
     if installed:
         installed_version = get_installed_umu_version()
         latest = get_latest_umu_version()
-        print(f"[UMU] Installed version: {installed_version}")
-        print(f"[UMU] Latest version: {latest}")
+        log.debug("Installed version: %s", installed_version)
+        log.debug("Latest version: %s", latest)
         if latest is None:
             return (False, "failed")
         if installed_version == latest:
-            print("[UMU] Already up to date")
+            log.info("Already up to date")
             return (True, "up_to_date")
-        print(f"[UMU] Outdated: {installed_version} < {latest}, updating...")
+        log.info("Outdated: %s < %s, updating...", installed_version, latest)
         if download_umu_run(latest, progress_callback):
             return (True, "updated")
         return (False, "failed")
 
     latest = get_latest_umu_version()
-    print(f"[UMU] Latest version result: {latest}")
+    log.debug("Latest version result: %s", latest)
     if latest is None:
         return (False, "failed")
 
@@ -339,7 +343,7 @@ def update_steam_runtime(
         for raw_line in proc.stdout:
             line = raw_line.strip()
             if line:
-                print(f"[Runtime] {line}")
+                log.info("%s", line)
                 if "Downloading" in line or "Extracting" in line:
                     if progress_callback:
                         progress_callback(50)
@@ -359,5 +363,5 @@ def update_steam_runtime(
         return (False, f"Update failed (exit code {proc.returncode})")
 
     except Exception as e:
-        print(f"[Runtime] Error: {e}")
+        log.error("Error: %s", e)
         return (False, str(e))

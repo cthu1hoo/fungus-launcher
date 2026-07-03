@@ -30,7 +30,10 @@ from pathlib import Path
 
 import requests
 
+from fungus.logger import get_logger
 from fungus.path_manager import PathManager
+
+log = get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -97,23 +100,23 @@ def _fetch_with_cache(url, cache_dir=None):
             with open(cache_path) as f:
                 entry = json.load(f)
             if now - entry["time"] < CACHE_TTL:
-                print(f"[ProtonManager] Cache hit: {url}")
+                log.debug("Cache hit: %s", url)
                 return entry["data"]
-            print(f"[ProtonManager] Cache expired: {url}")
+            log.debug("Cache expired: %s", url)
         except (json.JSONDecodeError, KeyError) as exc:
-            print(f"[ProtonManager] Corrupt cache, ignoring: {exc}")
+            log.warning("Corrupt cache, ignoring: %s", exc)
 
     # Fetch fresh data.
-    print(f"[ProtonManager] Fetching: {url}")
+    log.debug("Fetching: %s", url)
     releases = fetch_releases(url)
 
     # Save to cache.
     try:
         with open(cache_path, "w") as f:
             json.dump({"time": now, "data": releases}, f)
-        print(f"[ProtonManager] Cached: {url} ({len(releases)} releases)")
+        log.debug("Cached: %s (%d releases)", url, len(releases))
     except OSError as exc:
-        print(f"[ProtonManager] Cache write failed: {exc}")
+        log.warning("Cache write failed: %s", exc)
 
     return releases
 
@@ -152,7 +155,7 @@ def fetch_releases(url):
         else:
             break
 
-    print(f"[ProtonManager] Fetched {len(releases)} raw releases from {url}")
+    log.info("Fetched %d raw releases from %s", len(releases), url)
 
     filtered = []
     for release in releases:
@@ -163,26 +166,26 @@ def fetch_releases(url):
 
         if "GloriousEggroll" in url:
             if not tag_name.startswith("GE-Proton"):
-                print(f"[ProtonManager] Skipping {tag_name}: doesn't start with GE-Proton")
+                log.debug("Skipping %s: doesn't start with GE-Proton", tag_name)
                 continue
             try:
                 # Two formats: "GE-Proton-9.11-1" or "GE-Proton11-1"
                 after = tag_name[len("GE-Proton"):]
                 nums = re.findall(r"\d+", after)
                 if len(nums) < 2:
-                    print(f"[ProtonManager] Skipping {tag_name}: cannot parse version")
+                    log.debug("Skipping %s: cannot parse version", tag_name)
                     continue
                 major, minor = int(nums[0]), int(nums[1])
                 if (major, minor) < (9, 1):
-                    print(f"[ProtonManager] Skipping {tag_name}: version ({major}.{minor}) < 9.1")
+                    log.debug("Skipping %s: version (%d.%d) < 9.1", tag_name, major, minor)
                     continue
             except Exception as exc:
-                print(f"[ProtonManager] Skipping {tag_name}: version parse error: {exc}")
+                log.debug("Skipping %s: version parse error: %s", tag_name, exc)
                 continue
 
         elif "Etaash-mathamsetty" in url:
             if not tag_name.startswith("EM-"):
-                print(f"[ProtonManager] Skipping {tag_name}: doesn't start with EM-")
+                log.debug("Skipping %s: doesn't start with EM-", tag_name)
                 continue
 
         assets = release.get("assets", [])
@@ -191,12 +194,12 @@ def fetch_releases(url):
             for asset in assets
         )
         if not has_valid_asset:
-            print(f"[ProtonManager] Skipping {tag_name}: no tar.gz/tar.xz asset")
+            log.debug("Skipping %s: no tar.gz/tar.xz asset", tag_name)
             continue
 
         filtered.append(release)
 
-    print(f"[ProtonManager] Filtered down to {len(filtered)} releases")
+    log.info("Filtered down to %d releases", len(filtered))
     return filtered
 
 
@@ -228,7 +231,7 @@ def get_arch_asset(assets):
         else:
             continue
         if stem.endswith(MACHINE_ARCH):
-            print(f"[ProtonManager] Selected asset for arch {MACHINE_ARCH}: {name}")
+            log.debug("Selected asset for arch %s: %s", MACHINE_ARCH, name)
             return asset
 
     # Second pass (x86_64 only): the default build has no arch suffix.
@@ -244,15 +247,15 @@ def get_arch_asset(assets):
             else:
                 continue
             if not stem.endswith(MACHINE_ARCH) and not stem.endswith("aarch64"):
-                print(f"[ProtonManager] Selected default (x86_64) asset: {name}")
+                log.debug("Selected default (x86_64) asset: %s", name)
                 return asset
 
     # Fallback: return the first tar archive.
     for asset in assets:
         if asset["name"].endswith((".tar.gz", ".tar.xz")):
-            print(
-                f"[ProtonManager] No arch-specific asset found for {MACHINE_ARCH}, "
-                f"falling back to: {asset['name']}"
+            log.warning(
+                "No arch-specific asset found for %s, falling back to: %s",
+                MACHINE_ARCH, asset["name"],
             )
             return asset
     return None
@@ -414,7 +417,7 @@ def download_and_extract(
             progress_callback(100)
 
     except Exception as e:
-        print(f"Error during extraction: {e}")
+        log.error("Error during extraction: %s", e)
         if message_callback:
             message_callback("Error during extraction")
         if button_update_callback:

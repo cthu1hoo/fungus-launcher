@@ -11,6 +11,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib  # type: ignore
 
 from fungus.dark_theme import apply_dark_theme
+from fungus.logger import get_logger
 from fungus.path_manager import PathManager
 from fungus.proton_manager import (
     RATE_LIMITED_MSG,
@@ -22,6 +23,8 @@ from fungus.proton_manager import (
     get_installed_path,
     remove_path,
 )
+
+log = get_logger(__name__)
 
 fungus_png = PathManager.get_icon("fungus-launcher.png")
 
@@ -154,9 +157,9 @@ class ProtonDownloader(Gtk.Dialog):
             cache_path = get_cache_dir() / _cache_key(url)
             try:
                 cache_path.unlink(missing_ok=True)
-                print(f"[ProtonManager] Cache removed: {url}")
+                log.debug("Cache removed: %s", url)
             except OSError as exc:
-                print(f"[ProtonManager] Cache removal failed: {exc}")
+                log.warning("Cache removal failed: %s", exc)
 
     def _on_refresh_clicked(self, widget):
         """Clear cache and re-fetch releases."""
@@ -195,7 +198,7 @@ class ProtonDownloader(Gtk.Dialog):
 
     def _fetch_releases_async(self):
         """Fetch releases from GitHub in a background thread, then update UI."""
-        print("[ProtonManager] Starting async fetch...")
+        log.debug("Starting async fetch...")
         try:
             ge_releases = _fetch_with_cache(
                 "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
@@ -203,16 +206,13 @@ class ProtonDownloader(Gtk.Dialog):
             em_releases = _fetch_with_cache(
                 "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
             )
-            print(
-                f"[ProtonManager] GE-Proton: {len(ge_releases)}, "
-                f"Proton-EM: {len(em_releases)}"
-            )
+            log.info("GE-Proton: %d, Proton-EM: %d", len(ge_releases), len(em_releases))
 
             result = GLib.idle_add(self._render_releases, ge_releases, em_releases)
-            print(f"[ProtonManager] GLib.idle_add returned: {result}")
+            log.debug("GLib.idle_add returned: %s", result)
         except Exception as e:
             # RateLimited is caught here along with any other exception
-            print(f"[ProtonManager] Exception: {e}")
+            log.error("Exception: %s", e)
             GLib.idle_add(self._render_error, str(e))
 
     # ── UI rendering callbacks ────────────────────────────────────────
@@ -369,7 +369,7 @@ class ProtonDownloader(Gtk.Dialog):
             self.progress_bar.set_visible(False)
             self.progress_label.set_visible(False)
         else:
-            print(f"[ProtonManager] No suitable asset found for {release['tag_name']}")
+            log.warning("No suitable asset found for %s", release['tag_name'])
             widget.set_label("Download")
             widget.set_sensitive(True)
             self.enable_all_buttons()
