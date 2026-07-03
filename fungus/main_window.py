@@ -840,25 +840,26 @@ class Main(Gtk.ApplicationWindow):
             runner = add_game_dialog.combobox_runner.get_active_text()
 
             if prefix:
-                os.makedirs(prefix, exist_ok=True)
-                # Initialize the Wine prefix via UMU
-                gameid = protonfix if protonfix else title_formatted
-                if gameid and runner:
-                    env = os.environ.copy()
-                    env["GAMEID"] = gameid
-                    env["WINEPREFIX"] = prefix
-                    env["PROTONPATH"] = runner
-                    try:
-                        subprocess.run(
-                            [umu_run, "wineprefixcreate", "/usr/bin/true"],
-                            env=env,
-                            check=True,
-                            capture_output=True,
-                        )
-                    except subprocess.CalledProcessError as e:
-                        print(f"Prefix initialization failed for '{title}': {e.stderr.decode()}")
-                else:
-                    print(f"Skipping prefix init for '{title}' (GAMEID or runner missing)")
+                if not os.path.isdir(prefix):
+                    os.makedirs(prefix, exist_ok=True)
+                    # Initialize the Wine prefix via UMU
+                    gameid = protonfix if protonfix else title_formatted
+                    if gameid and runner:
+                        env = os.environ.copy()
+                        env["GAMEID"] = gameid
+                        env["WINEPREFIX"] = prefix
+                        env["PROTONPATH"] = runner
+                        try:
+                            subprocess.run(
+                                [umu_run, "wineprefixcreate", "/usr/bin/true"],
+                                env=env,
+                                check=True,
+                                capture_output=True,
+                            )
+                        except subprocess.CalledProcessError as e:
+                            print(f"Prefix initialization failed for '{title}': {e.stderr.decode()}")
+                    else:
+                        print(f"Skipping prefix init for '{title}' (GAMEID or runner missing)")
 
             if os.path.exists(games_json):
                 existing = load_games_json(games_json)
