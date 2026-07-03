@@ -496,10 +496,10 @@ class FungusRun:
         if not self.splash_window:
             self.show_splash_window()
 
-        # Update label with exit code
-        self.label.set_text(
-            "Process exited with code %d" % exit_code
-        )
+        # Update window title with exit code
+        if self.splash_window:
+            current_title = self.splash_window.get_title() or ""
+            self.splash_window.set_title(f"{current_title} — exited with code {exit_code}")
 
         # Show accumulated stderr in the text view
         if self.error_output:
@@ -731,8 +731,9 @@ class FungusRun:
                 pass
 
     def show_splash_window(self):
-        """Create and display the splash window with logo, title, and output view."""
-        self.splash_window = Gtk.Window(title="Fungus Launcher")
+        """Create and display the splash window with window title and output view."""
+        title = self.game.title or self.game.gameid or ""
+        self.splash_window = Gtk.Window(title=title)
         self.splash_window.set_decorated(False)
         self.splash_window.set_resizable(False)
         self.splash_window.set_default_size(840, 400)
@@ -747,12 +748,6 @@ class FungusRun:
         grid.set_vexpand(True)
         grid.set_row_spacing(10)
         frame.add(grid)
-
-        # Game title
-        self.label = Gtk.Label(label=self.game.title or self.game.gameid or "")
-        self.label.set_halign(Gtk.Align.CENTER)
-        self.label.set_margin_bottom(5)
-        grid.attach(self.label, 0, 1, 1, 1)
 
         # Live output text view (hidden until output arrives)
         self.output_buffer = Gtk.TextBuffer()
@@ -774,14 +769,14 @@ class FungusRun:
         self.scrolled_output.set_vexpand(True)
         self.scrolled_output.set_visible(False)
         self.scrolled_output.add(self.text_view)
-        grid.attach(self.scrolled_output, 0, 2, 1, 1)
+        grid.attach(self.scrolled_output, 0, 1, 1, 1)
 
         # Close button (hidden until error)
         self.close_button = Gtk.Button(label="Close")
         self.close_button.set_sensitive(False)
         self.close_button.set_size_request(150, -1)
         self.close_button.connect("clicked", self._on_splash_close)
-        grid.attach(self.close_button, 0, 3, 1, 1)
+        grid.attach(self.close_button, 0, 2, 1, 1)
 
         self.splash_window.add(frame)
         self.splash_window.show_all()
