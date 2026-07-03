@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Main window — game list, sidebar, search, play/kill/edit/delete, context menus."""
 
+import logging
 import os
 import shutil
 import subprocess
@@ -793,6 +794,8 @@ class Main(Gtk.ApplicationWindow):
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
         cmd = [sys.executable, fungus_run, "--game", game.gameid]
+        if logging.root.level <= logging.DEBUG:
+            cmd.insert(2, "--verbose")
         if igpu:
             cmd.append("--igpu")
 
