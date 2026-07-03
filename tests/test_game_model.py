@@ -197,6 +197,7 @@ class TestGameLibrary:
         library = GameLibrary(str(sample_games_dir))
         assert library.update_field("umu-1234", "favorite", False) is True
         game = library.load("umu-1234")
+        assert game is not None
         assert game.favorite is False
 
     def test_update_field_nonexistent(self, sample_games_dir):
@@ -215,6 +216,7 @@ class TestGameLibrary:
         assert library.add(game) is False
         # Original still intact
         original = library.load("umu-1234")
+        assert original is not None
         assert original.title == "Test Game Alpha"
 
     def test_save_all(self, tmp_path):
@@ -226,8 +228,12 @@ class TestGameLibrary:
         library.save_all(games)
         assert library.exists("a")
         assert library.exists("b")
-        assert library.load("a").title == "A"
-        assert library.load("b").title == "B"
+        game_a = library.load("a")
+        assert game_a is not None
+        assert game_a.title == "A"
+        game_b = library.load("b")
+        assert game_b is not None
+        assert game_b.title == "B"
 
     def test_atomic_write_crash_safety(self, tmp_path):
         """Verify writes use temp files (no partial .ini left on crash)."""
@@ -313,7 +319,9 @@ class TestMigrateToPerGame:
         library = GameLibrary(str(games_dir))
         assert library.exists("umu-1234")
         assert library.exists("umu-5678")
-        assert library.load("umu-1234").title == "Test Game Alpha"
+        loaded = library.load("umu-1234")
+        assert loaded is not None
+        assert loaded.title == "Test Game Alpha"
 
     def test_migrate_empty_json(self, tmp_path):
         games_json = tmp_path / "games.json"
@@ -353,6 +361,7 @@ class TestMigrateToPerGame:
         assert result.skipped_duplicate == 1
         library = GameLibrary(str(games_dir))
         game = library.load("dup")
+        assert game is not None
         assert game.title == "First"  # first occurrence wins
 
     def test_migrate_dry_run(self, tmp_path, sample_games):
