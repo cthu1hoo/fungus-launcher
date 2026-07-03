@@ -17,7 +17,7 @@ from typing import ClassVar
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk, GLib, GdkPixbuf  # type: ignore
+from gi.repository import Gtk, GLib  # type: ignore
 from fungus.config_manager import ConfigManager
 from fungus.constants import (
     envar_dir,
