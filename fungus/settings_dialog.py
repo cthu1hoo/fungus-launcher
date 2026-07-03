@@ -18,7 +18,7 @@ from fungus.constants import (
 )
 from fungus.config_manager import ConfigManager
 from fungus.dialogs import show_warning_dialog
-from fungus.utils import EntryTooltipMixin
+from fungus.utils import EntryTooltipMixin, pick_folder
 from fungus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
@@ -483,22 +483,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def on_button_add_gamedir_clicked(self, widget):
         """Open a folder chooser and append the selected directory to the game directories list."""
-        filechooser = Gtk.FileChooserNative(
-            title="Select a game directory",
-            transient_for=self,
-            action=Gtk.FileChooserAction.SELECT_FOLDER,
-            accept_label="Open",
-            cancel_label="Cancel",
-        )
-
-        response = filechooser.run()
-
-        if response == Gtk.ResponseType.ACCEPT:
-            folder = filechooser.get_filename()
-            if folder and not any(row[0] == folder for row in self.liststore_game_dirs):
-                self.liststore_game_dirs.append([folder])
-
-        filechooser.destroy()
+        folder = pick_folder("Select a game directory", self)
+        if folder and not any(row[0] == folder for row in self.liststore_game_dirs):
+            self.liststore_game_dirs.append([folder])
 
     def populate_combobox_with_runners(self):
         """Fill the Proton runner combobox with available runners."""
