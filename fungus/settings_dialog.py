@@ -388,7 +388,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.populate_combobox_with_runners()
         self.combobox_runner.connect("changed", self._on_runner_changed)
         self.load_config()
-        # Update runtime display to reflect the loaded config selection
         self._update_runtime_variant()
 
         self.show_all()
@@ -517,8 +516,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             variant = proton_to_steamrt_variant(runner)
             self.label_umu_runtime_variant.set_text(f"Expected: {variant}")
             self.label_umu_runtime_variant.set_sensitive(True)
-            # Invalidate last-checked since the runtime may differ
-            self.label_umu_runtime_last.set_text("Last checked: -")
         else:
             self.label_umu_runtime_variant.set_text("Expected: steamrt3")
             self.label_umu_runtime_variant.set_sensitive(False)
