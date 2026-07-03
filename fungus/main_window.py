@@ -25,6 +25,8 @@ from fungus.constants import (
     icons_dir,
     umu_run,
     fungus_version,
+    desktop_dir,
+    app_dir,
 )
 from fungus.dialogs import (
     GameDirectoriesNotConfiguredDialog,
@@ -116,6 +118,8 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_delete.connect("activate", self.on_context_menu_delete)
         self.context_menu.append(self.menu_item_delete)
 
+        self.context_menu.append(Gtk.SeparatorMenuItem())
+
         self.menu_item_hide = Gtk.MenuItem(label="Hide")
         self.menu_item_hide.connect("activate", self.on_context_menu_hide)
         self.context_menu.append(self.menu_item_hide)
@@ -124,6 +128,8 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_favorite.connect("activate", self.on_context_menu_favorite)
         self.context_menu.append(self.menu_item_favorite)
 
+        self.context_menu.append(Gtk.SeparatorMenuItem())
+
         self.menu_item_game = Gtk.MenuItem(label="Open game location")
         self.menu_item_game.connect("activate", self.on_context_menu_game)
         self.context_menu.append(self.menu_item_game)
@@ -131,6 +137,16 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_prefix = Gtk.MenuItem(label="Open prefix location")
         self.menu_item_prefix.connect("activate", self.on_context_menu_prefix)
         self.context_menu.append(self.menu_item_prefix)
+
+        self.context_menu.append(Gtk.SeparatorMenuItem())
+
+        self.menu_item_desktop = Gtk.MenuItem(label="Add to Desktop")
+        self.menu_item_desktop.connect("activate", self.on_context_menu_desktop)
+        self.context_menu.append(self.menu_item_desktop)
+
+        self.menu_item_appmenu = Gtk.MenuItem(label="Add to App Menu")
+        self.menu_item_appmenu.connect("activate", self.on_context_menu_appmenu)
+        self.context_menu.append(self.menu_item_appmenu)
 
         self.context_menu.show_all()
 
@@ -350,6 +366,19 @@ class Main(Gtk.ApplicationWindow):
                 else:
                     self.menu_item_prefix.set_sensitive(False)
                     self.current_prefix = None
+
+                # Shortcut menu items — toggle label based on existence
+                desktop_path = f"{desktop_dir}/{game.gameid}.desktop"
+                appmenu_path = f"{app_dir}/{game.gameid}.desktop"
+                if os.path.exists(desktop_path):
+                    self.menu_item_desktop.get_child().set_text("Remove from Desktop")
+                else:
+                    self.menu_item_desktop.get_child().set_text("Add to Desktop")
+
+                if os.path.exists(appmenu_path):
+                    self.menu_item_appmenu.get_child().set_text("Remove from App Menu")
+                else:
+                    self.menu_item_appmenu.get_child().set_text("Add to App Menu")
 
                 self.context_menu.popup_at_pointer(event)
 
@@ -575,6 +604,44 @@ class Main(Gtk.ApplicationWindow):
         if not self.current_prefix:
             return
         subprocess.run(["xdg-open", self.current_prefix], check=True)
+
+    def on_context_menu_desktop(self, menu_item):
+        """Toggle the desktop shortcut for the selected game."""
+        selected = self.flowbox.get_selected_children()
+        if not selected:
+            return
+
+        game = selected[0].game
+        if not game:
+            return
+
+        desktop_path = f"{desktop_dir}/{game.gameid}.desktop"
+        if os.path.exists(desktop_path):
+            remove_shortcut(game, "desktop")
+        else:
+            icon_final = f'{icons_dir}/{game.gameid}.ico'
+            create_shortcut(game, True, "desktop", "", icon_final)
+
+        self.update_list()
+
+    def on_context_menu_appmenu(self, menu_item):
+        """Toggle the application menu shortcut for the selected game."""
+        selected = self.flowbox.get_selected_children()
+        if not selected:
+            return
+
+        game = selected[0].game
+        if not game:
+            return
+
+        appmenu_path = f"{app_dir}/{game.gameid}.desktop"
+        if os.path.exists(appmenu_path):
+            remove_shortcut(game, "appmenu")
+        else:
+            icon_final = f'{icons_dir}/{game.gameid}.ico'
+            create_shortcut(game, True, "appmenu", "", icon_final)
+
+        self.update_list()
 
     # ── Button Handlers (Add / Edit / Delete / Play / Kill / Settings) ───
 
@@ -888,18 +955,16 @@ class Main(Gtk.ApplicationWindow):
                 playtime, hidden, favorite,
             )
 
-            desktop_shortcut_state = add_game_dialog.checkbox_shortcut_desktop.get_active()
-            appmenu_shortcut_state = add_game_dialog.checkbox_shortcut_appmenu.get_active()
-
             icon_temp = os.path.expanduser(add_game_dialog.icon_temp)
             icon_final = f'{add_game_dialog.icons_path}/{title_formatted}.ico'
+
+            # Copy icon to final location (shortcut creation is now a context-menu action)
+            if os.path.isfile(icon_temp):
+                shutil.copyfile(icon_temp, icon_final)
 
             self.backup_games()
             save_games_json(games_json, [*self.games, game])
             self.games.append(game)
-
-            self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
-            self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
 
             self.add_item_list(game)
             self.update_list()
@@ -935,11 +1000,9 @@ class Main(Gtk.ApplicationWindow):
             icon_temp = os.path.expanduser(edit_game_dialog.icon_temp)
             icon_final = f'{edit_game_dialog.icons_path}/{title_formatted}.ico'
 
-            desktop_shortcut_state = edit_game_dialog.checkbox_shortcut_desktop.get_active()
-            appmenu_shortcut_state = edit_game_dialog.checkbox_shortcut_appmenu.get_active()
-
-            self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
-            self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
+            # Copy icon to final location (shortcut creation is now a context-menu action)
+            if os.path.isfile(icon_temp):
+                shutil.copyfile(icon_temp, icon_final)
 
             save_games_json(games_json, self.games)
             self.update_list()

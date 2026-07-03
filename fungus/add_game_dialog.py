@@ -22,8 +22,6 @@ from fungus.logger import get_logger
 
 log = get_logger(__name__)
 from fungus.constants import (
-    app_dir,
-    desktop_dir,
     fungus_png,
     fungus_run,
     icons_dir,
@@ -119,14 +117,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_runner.set_margin_start(10)
         self.grid_runner.set_margin_end(10)
         self.grid_runner.set_margin_top(10)
-
-        self.grid_shortcut = Gtk.Grid(orientation=Gtk.Orientation.VERTICAL)
-        self.grid_shortcut.set_row_spacing(10)
-        self.grid_shortcut.set_column_spacing(10)
-        self.grid_shortcut.set_margin_start(10)
-        self.grid_shortcut.set_margin_end(10)
-        self.grid_shortcut.set_margin_top(10)
-        self.grid_shortcut.set_margin_bottom(10)
 
         self.grid_shortcut_icon = Gtk.Grid(orientation=Gtk.Orientation.VERTICAL)
         self.grid_shortcut_icon.set_row_spacing(10)
@@ -270,19 +260,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_run.connect("clicked", self.on_button_run_clicked)
         self.button_run.set_tooltip_text("Run a file inside the prefix")
 
-        # Button for creating shortcut
-        self.label_shortcut = Gtk.Label(label="Shortcut")
-        self.label_shortcut.set_margin_start(10)
-        self.label_shortcut.set_margin_end(10)
-        self.label_shortcut.set_margin_top(10)
-        self.label_shortcut.set_halign(Gtk.Align.START)
-        self.checkbox_shortcut_desktop = Gtk.CheckButton(label="Desktop")
-        self.checkbox_shortcut_desktop.set_tooltip_text(
-            "Add or remove a shortcut from the Desktop.")
-        self.checkbox_shortcut_appmenu = Gtk.CheckButton(label="App Menu")
-        self.checkbox_shortcut_appmenu.set_tooltip_text(
-            "Add or remove a shortcut from the Application Menu.")
-
         # Button for selection shortcut icon
         self.button_shortcut_icon = Gtk.Button()
         self.button_shortcut_icon.set_size_request(120, -1)
@@ -362,23 +339,15 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_runner.attach(self.combobox_runner, 0, 1, 1, 1)
         self.combobox_runner.set_hexpand(True)
 
-        self.label_shortcut.set_hexpand(True)
-        self.grid_shortcut.add(self.checkbox_shortcut_desktop)
-        self.grid_shortcut.add(self.checkbox_shortcut_appmenu)
         self.grid_shortcut_icon.add(self.button_shortcut_icon)
         self.grid_shortcut_icon.set_valign(Gtk.Align.CENTER)
-
-        self.box_shortcut = Gtk.Box()
-        self.box_shortcut.pack_start(self.grid_shortcut, False, False, 0)
-        self.box_shortcut.pack_end(self.grid_shortcut_icon, False, False, 0)
 
         page1.add(self.grid_launcher)
         page1.add(self.grid_title)
         page1.add(self.grid_path)
         page1.add(self.grid_prefix)
         page1.add(self.grid_runner)
-        page1.add(self.label_shortcut)
-        page1.add(self.box_shortcut)
+        page1.add(self.grid_shortcut_icon)
 
         self.grid_protonfix.attach(self.label_protonfix, 0, 0, 1, 1)
         self.grid_protonfix.attach(self.entry_protonfix, 0, 1, 3, 1)
@@ -693,20 +662,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 dialog.set_preview_widget_active(False)
         else:
             dialog.set_preview_widget_active(False)
-
-    def check_existing_shortcut(self):
-        """Mark the desktop/appmenu checkboxes if a shortcut already exists."""
-        title = self.entry_title.get_text().strip()
-        if not title:
-            return
-
-        # Build a minimal Game-like object for the lookup
-        gameid = format_title(title)
-        desktop_exists = os.path.exists(f"{desktop_dir}/{gameid}.desktop")
-        appmenu_exists = os.path.exists(f"{app_dir}/{gameid}.desktop")
-
-        self.checkbox_shortcut_desktop.set_active(desktop_exists)
-        self.checkbox_shortcut_appmenu.set_active(appmenu_exists)
 
     def on_button_winecfg_clicked(self, widget):
         """Launch winecfg inside the Wine prefix via fungus_run."""
