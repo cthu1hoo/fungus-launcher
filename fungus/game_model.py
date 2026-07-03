@@ -439,7 +439,10 @@ def migrate_to_per_game(
     # Step 2: load games from JSON
     games = load_games_json(games_json_path)
     if not games:
-        # Empty or missing file — nothing to migrate
+        # Empty or missing file — nothing to migrate, but still rename if source exists
+        if not dry_run and os.path.isfile(games_json_path):
+            migrated_path = games_json_path + ".migrated"
+            os.replace(games_json_path, migrated_path)
         return result
 
     # Step 3: deduplicate by gameid (keep first occurrence)

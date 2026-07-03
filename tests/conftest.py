@@ -71,3 +71,18 @@ def populated_games_file(games_file, sample_games):
 
     save_games_json(str(games_file), sample_games)
     return games_file
+
+
+@pytest.fixture()
+def sample_games_dir(tmp_path, sample_games):
+    """Provide a temporary games directory with sample .ini files.
+
+    Returns the path to the games directory.
+    """
+    from fungus.game_model import GameLibrary
+
+    games_dir = tmp_path / "games"
+    library = GameLibrary(str(games_dir))
+    for game in sample_games:
+        library.save(game)
+    return games_dir
