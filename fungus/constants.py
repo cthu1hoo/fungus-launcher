@@ -35,6 +35,7 @@ fungus_run = PathManager.find_binary('fungus-run')
 fungus_proton_manager = PathManager.find_binary('fungus-proton-manager')
 umu_run = PathManager.user_data('fungus-launcher/umu-run')
 
+games_dir = PathManager.user_config('fungus-launcher/games')
 games_json = PathManager.user_config('fungus-launcher/games.json')
 prefixes_dir = PathManager.user_config('fungus-launcher/prefixes')
 fungus_launcher_share_dir = PathManager.user_data('fungus-launcher')

@@ -25,11 +25,10 @@ from gi.repository import Gtk, GLib  # type: ignore
 from fungus.config_manager import ConfigManager
 from fungus.constants import (
     envar_dir,
-    games_json,
     share_dir,
     umu_run,
 )
-from fungus.game_model import Game, load_games_json, save_games_json
+from fungus.game_model import Game, GameLibrary
 from fungus.path_manager import PathManager
 from fungus.utils import has_proton_installed, is_executable_in_whitelist
 from fungus.dialogs import SandboxWarningDialog
@@ -314,7 +313,7 @@ class FungusRun:
 
         # ── Config files (read-only) ────────────────────────────────────
         config_dir = Path(PathManager.user_config("fungus-launcher"))
-        for cfg_file in ("games.json", "config.ini"):
+        for cfg_file in ("games.json", "games.json.migrated", "config.ini"):
             cfg_path = config_dir / cfg_file
             if cfg_path.exists():
                 bwrap_args.extend(["--ro-bind", str(cfg_path), str(cfg_path)])
@@ -724,14 +723,13 @@ class FungusRun:
 
         game_id = os.environ.get("GAMEID")
 
-        if game_id and os.path.exists(games_json):
+        if game_id:
             try:
-                games = load_games_json(games_json)
-                for game in games:
-                    if game.gameid == game_id:
-                        game.playtime = int(game.playtime or 0) + runtime
-                        break
-                save_games_json(games_json, games)
+                library = GameLibrary()
+                game = library.load(game_id)
+                if game:
+                    game.playtime = int(game.playtime or 0) + runtime
+                    library.save(game)
             except Exception:
                 pass
 
@@ -773,14 +771,13 @@ def run_winetricks(game: Game) -> None:
     runtime = int(time.time() - start_time)
 
     # ── Save playtime ────────────────────────────────────────────────
-    if gameid and os.path.exists(games_json):
+    if gameid:
         try:
-            games = load_games_json(games_json)
-            for g in games:
-                if g.gameid == gameid:
-                    g.playtime = int(g.playtime or 0) + runtime
-                    break
-            save_games_json(games_json, games)
+            library = GameLibrary()
+            g = library.load(gameid)
+            if g:
+                g.playtime = int(g.playtime or 0) + runtime
+                library.save(g)
         except Exception:
             pass
 
@@ -827,10 +824,10 @@ def handle_command(game: Game, cmd_override: str | None = None, igpu: bool = Fal
 
 
 def load_game_from_json(gameid):
-    """Load a ``Game`` object from games.json by its gameid."""
-    for game in load_games_json(games_json):
-        if game.gameid == gameid:
-            return game
+    """Load a ``Game`` object from the library by its gameid."""
+    library = GameLibrary()
+    if library.exists(gameid):
+        return library.load(gameid)
     return None
 
 
