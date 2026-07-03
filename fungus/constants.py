@@ -25,7 +25,6 @@ icons_dir = PathManager.user_config('fungus-launcher/icons')
 config_file_dir = PathManager.user_config('fungus-launcher/config.ini')
 envar_dir = PathManager.user_config('fungus-launcher/envar.txt')
 share_dir = PathManager.user_data()
-backup_dir = PathManager.user_config("fungus-launcher/games-backup")
 
 app_dir = PathManager.user_data('applications')
 fungus_png = PathManager.get_icon('fungus-launcher.png')

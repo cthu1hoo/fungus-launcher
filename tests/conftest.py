@@ -67,9 +67,10 @@ def sample_games():
 @pytest.fixture()
 def populated_games_file(games_file, sample_games):
     """Write sample games to a JSON file and return the path."""
-    from fungus.game_model import save_games_json
+    import json
 
-    save_games_json(str(games_file), sample_games)
+    with open(games_file, "w", encoding="utf-8") as f:
+        json.dump([g.to_dict() for g in sample_games], f, ensure_ascii=False, indent=4)
     return games_file
 
 

@@ -11,7 +11,6 @@ __all__ = [
     "SandboxWarningDialog",
     "SettingsDialog",
     "app_dir",
-    "backup_dir",
     "config_file_dir",
     "desktop_dir",
     "envar_dir",
@@ -49,7 +48,6 @@ def __getattr__(name):
     # Fall back to module-level constants
     from fungus.constants import (
         app_dir,
-        backup_dir,
         config_file_dir,
         desktop_dir,
         envar_dir,
@@ -62,7 +60,6 @@ def __getattr__(name):
 
     _constants = {
         "app_dir": app_dir,
-        "backup_dir": backup_dir,
         "config_file_dir": config_file_dir,
         "desktop_dir": desktop_dir,
         "envar_dir": envar_dir,
