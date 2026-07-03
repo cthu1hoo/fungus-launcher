@@ -13,6 +13,7 @@ import sys
 import time
 from pathlib import Path
 from threading import Thread, Event
+from typing import ClassVar
 
 
 gi.require_version("Gtk", "3.0")
@@ -43,6 +44,62 @@ class FungusRun:
         "__VK_LAYER_NV_OPTIMUS", "__GLX_VENDOR_LIBRARY_NAME",
         "GAMEID", "PROTONFIXES_DISABLE", "WINEPREFIX",
     )
+
+    # Predefined bwrap mount entries, grouped by type.
+    # Each entry is a tuple: (flag, *args) — the number of args depends
+    # on the flag (e.g. "--bind" takes 2, "--proc" takes 1).
+    # To change a mount's access mode, simply swap the flag
+    # (e.g. "--bind" ↔ "--ro-bind").
+    SYSTEM_RO_BINDS: ClassVar[list[tuple[str, ...]]] = [
+        ("--ro-bind", "/usr", "/usr"),
+        ("--ro-bind", "/usr/lib", "/lib"),
+        ("--ro-bind", "/usr/lib64", "/lib64"),
+        ("--ro-bind", "/usr/bin", "/bin"),
+        ("--ro-bind", "/etc", "/etc"),
+        ("--ro-bind", "/sys", "/sys"),
+    ]
+    """Read-only system directories mapped into the sandbox."""
+
+    SYSTEM_BINDS: ClassVar[list[tuple[str, ...]]] = [
+        ("--bind", "/tmp", "/tmp"),
+        ("--proc", "/proc"),
+        ("--dev-bind", "/dev", "/dev"),
+    ]
+    """Writable or special-purpose system mounts (tmp, proc, dev)."""
+
+    HOME_SHARED_BINDS: ClassVar[list[tuple[str, ...]]] = [
+        ("--bind", str(Path.home() / ".local" / "share" / "umu"),
+                        str(Path.home() / ".local" / "share" / "umu")),
+        ("--bind", str(Path.home() / ".local" / "share" / "Steam"),
+                        str(Path.home() / ".local" / "share" / "Steam")),
+        ("--bind", str(Path.home() / ".local" / "share" / "fungus-launcher"),
+                        str(Path.home() / ".local" / "share" / "fungus-launcher")),
+        ("--ro-bind", str(Path.home() / ".Xauthority"),
+                        str(Path.home() / ".Xauthority")),
+    ]
+    """User home directories shared with the sandbox (UMU runtime, Steam, launcher data, X auth)."""
+
+    @staticmethod
+    def _flatten_bwrap_args(entries: list[tuple[str, ...]]) -> list[str]:
+        """Flatten a list of (flag, *args) tuples into a bwrap argument list.
+
+        Parameters
+        ----------
+        entries : list[tuple[str, ...]]
+            Each tuple is ``(flag, *args)`` where *flag* is a bwrap mount
+            directive.  The number of positional args depends on the flag
+            (e.g. ``"--bind"`` takes 2, ``"--proc"`` takes 1).
+
+        Returns
+        -------
+        list[str]
+            A flat list suitable for ``bwrap_args.extend(...)``, e.g.
+            ``["--ro-bind", "/usr", "/usr", "--proc", "/proc", ...]``.
+        """
+        args: list[str] = []
+        for entry in entries:
+            args.extend(entry)
+        return args
 
     def __init__(self, game: Game, igpu: bool = False):
         """Initialize with a Game and register signal handlers.
@@ -189,7 +246,6 @@ class FungusRun:
         Returns a tuple of (bwrap_args_list, env_dict) where env_dict
         contains only the variables that should be set inside the sandbox.
         """
-        home = Path.home()
         bwrap_args: list[str] = []
         sandbox_env: dict[str, str] = {}
 
@@ -240,14 +296,7 @@ class FungusRun:
             bwrap_args.extend(["--setenv", key, val])
 
         # ── Read-only system binds ──────────────────────────────────────
-        bwrap_args.extend([
-            "--ro-bind", "/usr", "/usr",
-            "--ro-bind", "/usr/lib", "/lib",
-            "--ro-bind", "/usr/lib64", "/lib64",
-            "--ro-bind", "/usr/bin", "/bin",
-            "--ro-bind", "/etc", "/etc",
-            "--ro-bind", "/sys", "/sys",
-        ])
+        bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_RO_BINDS))
 
         # ── GAME_DIRS bind mounts ───────────────────────────────────────
         for dir_path in game_dirs:
@@ -258,26 +307,15 @@ class FungusRun:
         if xdg_runtime:
             bwrap_args.extend(["--bind", xdg_runtime, xdg_runtime])
 
-        bwrap_args.extend([
-            "--bind", "/tmp", "/tmp",
-            "--proc", "/proc",
-            "--dev-bind", "/dev", "/dev",
-        ])
+        # ── System writable / special mounts ────────────────────────────
+        bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_BINDS))
 
         wineprefix = os.environ.get("WINEPREFIX", "")
         if wineprefix:
             bwrap_args.extend(["--bind", wineprefix, wineprefix])
 
-        bwrap_args.extend([
-            "--bind", str(home / ".local" / "share" / "umu"),
-                       str(home / ".local" / "share" / "umu"),
-            "--bind", str(home / ".local" / "share" / "Steam"),
-                       str(home / ".local" / "share" / "Steam"),
-            "--bind", str(home / ".local" / "share" / "fungus-launcher"),
-                       str(home / ".local" / "share" / "fungus-launcher"),
-            "--ro-bind", str(home / ".Xauthority"),
-                         str(home / ".Xauthority"),
-        ])
+        # ── Home shared directories ─────────────────────────────────────
+        bwrap_args.extend(self._flatten_bwrap_args(self.HOME_SHARED_BINDS))
 
         # ── Config files (read-only) ────────────────────────────────────
         config_dir = Path(PathManager.user_config("fungus-launcher"))
