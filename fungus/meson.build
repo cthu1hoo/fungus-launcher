@@ -25,6 +25,7 @@ py.install_sources(
   'proton_manager.py',
   'settings_dialog.py',
   'shortcuts.py',
+  'splash_window.py',
   'umu_manager.py',
   'utils.py',
   'utils_pure.py',
