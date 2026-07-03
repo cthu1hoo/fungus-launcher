@@ -23,6 +23,8 @@ from fungus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
     get_latest_umu_version,
+    get_steamrt_last_check,
+    save_steamrt_last_check,
     update_steam_runtime,
 )
 
@@ -302,10 +304,17 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_umu.attach(self.progress_umu, 0, 4, 2, 1)
 
         # Steam Runtime section
+        self.label_umu_runtime_last = Gtk.Label(label="Last checked: -")
+        self.label_umu_runtime_last.set_halign(Gtk.Align.START)
+        self.label_umu_runtime_last.set_margin_start(10)
+        self.label_umu_runtime_last.set_max_width_chars(30)
+        self.label_umu_runtime_last.set_ellipsize(Pango.EllipsizeMode.END)
+
         grid_umu.attach(self.label_umu_runtime, 0, 5, 1, 1)
         grid_umu.attach(self.label_umu_runtime_status, 0, 6, 1, 1)
-        grid_umu.attach(self.button_umu_runtime, 0, 7, 1, 1)
-        grid_umu.attach(self.progress_umu_runtime, 0, 8, 2, 1)
+        grid_umu.attach(self.label_umu_runtime_last, 0, 7, 1, 1)
+        grid_umu.attach(self.button_umu_runtime, 0, 8, 1, 1)
+        grid_umu.attach(self.progress_umu_runtime, 0, 9, 2, 1)
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
@@ -695,7 +704,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 GLib.idle_add(self.progress_umu_runtime.set_fraction, percent / 100.0)
                 GLib.idle_add(update_progress, "Updating…")
 
-            success, message = update_steam_runtime(runner, progress_callback=progress_cb)
+            def on_success():
+                save_steamrt_last_check()
+
+            success, message = update_steam_runtime(
+                runner, progress_callback=progress_cb, on_success=on_success
+            )
             GLib.idle_add(self._on_runtime_done, success, message)
 
         threading.Thread(target=runtime_thread, daemon=True).start()
@@ -796,6 +810,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             self.label_umu_installed.set_text(installed)
         else:
             self.label_umu_installed.set_text("Not installed")
+
+        # Load Steam Runtime last-check time
+        last_check = get_steamrt_last_check()
+        if last_check:
+            self.label_umu_runtime_last.set_text(f"Last checked: {last_check}")
+        else:
+            self.label_umu_runtime_last.set_text("Last checked: -")
 
     def load_liststore_from_file(self, filename=envar_dir):
         """Read environment variable lines from *filename* and populate the liststore."""

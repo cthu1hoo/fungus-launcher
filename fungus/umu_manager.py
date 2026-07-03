@@ -10,6 +10,7 @@ import subprocess
 import tarfile
 import tempfile
 from pathlib import Path
+from collections.abc import Callable
 
 import requests
 
@@ -22,6 +23,7 @@ xdg_data_home = os.getenv("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
 UMU_INSTALL_DIR = os.path.join(xdg_data_home, "fungus-launcher")
 UMU_VERSION_FILE = os.path.join(UMU_INSTALL_DIR, "version.txt")
 UMU_BIN_PATH = os.path.join(UMU_INSTALL_DIR, "umu-run")
+STEAMRT_CHECK_FILE = os.path.join(UMU_INSTALL_DIR, "steamrt.txt")
 
 # Path to the umu-run binary (may differ from UMU_BIN_PATH depending on deployment)
 def get_umu_run_path() -> str:
@@ -66,6 +68,40 @@ def get_installed_umu_version() -> str | None:
 def is_umu_installed() -> bool:
     """Check whether the umu-run binary exists and is executable."""
     return os.path.isfile(UMU_BIN_PATH) and os.access(UMU_BIN_PATH, os.X_OK)
+
+
+def get_steamrt_last_check() -> str | None:
+    """Read the last Steam Runtime update-check timestamp.
+
+    Returns a human-readable string (e.g. ``"2025-07-01 14:30"``) or ``None``
+    if the file does not exist or is empty.
+    """
+    if os.path.exists(STEAMRT_CHECK_FILE):
+        try:
+            with open(STEAMRT_CHECK_FILE, encoding="utf-8") as f:
+                value = f.read().strip()
+            return value if value else None
+        except OSError:
+            return None
+    return None
+
+
+def save_steamrt_last_check() -> bool:
+    """Write the current timestamp to the SteamRT last-check file.
+
+    Returns ``True`` on success, ``False`` on failure.
+    """
+    from datetime import datetime
+
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    try:
+        os.makedirs(UMU_INSTALL_DIR, exist_ok=True)
+        with open(STEAMRT_CHECK_FILE, "w", encoding="utf-8") as f:
+            f.write(timestamp)
+        return True
+    except OSError as e:
+        print(f"[Runtime] Failed to save last-check timestamp: {e}")
+        return False
 
 
 def download_umu_run(version: str, progress_callback=None) -> bool:
@@ -210,6 +246,7 @@ def check_and_install_if_needed(progress_callback=None) -> tuple[bool, str]:
 def update_steam_runtime(
     protonpath: str,
     progress_callback=None,
+    on_success: Callable[[], None] | None = None,
 ) -> tuple[bool, str]:
     """Trigger the UMU Steam Runtime download/update for a given Proton path.
 
@@ -258,6 +295,8 @@ def update_steam_runtime(
                     if progress_callback:
                         progress_callback(50)
                 elif "up to date" in line.lower():
+                    if on_success:
+                        on_success()
                     return (True, "Already up to date")
 
         proc.wait()
@@ -265,6 +304,8 @@ def update_steam_runtime(
         if proc.returncode == 0:
             if progress_callback:
                 progress_callback(100)
+            if on_success:
+                on_success()
             return (True, "Update OK")
         return (False, f"Update failed (exit code {proc.returncode})")
 
