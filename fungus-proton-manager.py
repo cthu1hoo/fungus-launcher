@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Fungus Proton Manager — GTK UI for downloading / removing Proton versions."""
 
+import argparse
 import os
 import threading
 
@@ -11,8 +12,26 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib  # type: ignore
 
 from fungus.dark_theme import apply_dark_theme
-from fungus.logger import get_logger
+from fungus.logger import get_logger, set_level
 from fungus.path_manager import PathManager
+import logging
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Fungus Proton Manager — download / remove Proton versions.",
+    )
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="Enable debug logging output")
+    args = parser.parse_args()
+
+    if args.verbose:
+        set_level(logging.DEBUG)
+
+    apply_dark_theme()
+    win = ProtonDownloader()
+    win.connect("destroy", Gtk.main_quit)
+    Gtk.main()
 from fungus.proton_manager import (
     RATE_LIMITED_MSG,
     _cache_key,
@@ -383,16 +402,6 @@ class ProtonDownloader(Gtk.Dialog):
         remove_path(version_path)
         widget.set_label("Download")
         widget.set_sensitive(True)
-
-
-# ── Main ──────────────────────────────────────────────────────────────
-
-
-def main():
-    apply_dark_theme()
-    win = ProtonDownloader()
-    win.connect("destroy", Gtk.main_quit)
-    Gtk.main()
 
 
 if __name__ == "__main__":

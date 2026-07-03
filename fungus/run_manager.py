@@ -1,6 +1,5 @@
 #!/usr/bin/python3
 
-import argparse
 import dbus  # type: ignore
 import gi  # type: ignore
 import os
@@ -1014,27 +1013,4 @@ def load_game_from_json(gameid):
     return None
 
 
-def main():
-    """CLI entry point — parse args, load game, and launch it."""
-    from fungus.dark_theme import apply_dark_theme
 
-    apply_dark_theme()
-
-    parser = argparse.ArgumentParser(description=None)
-    parser.add_argument("--game")
-    parser.add_argument("--cmd", help="Override the game executable path")
-    parser.add_argument("--igpu", action="store_true",
-                        help="Force integrated GPU (overrides global discrete-GPU setting)")
-
-    args = parser.parse_args()
-
-    if not args.game:
-        log.error("no game provided. Use --game <gameid>.")
-        sys.exit(1)
-
-    game = load_game_from_json(args.game)
-    if not game:
-        log.error('game "%s" not found in games.json.', args.game)
-        sys.exit(1)
-
-    handle_command(game, cmd_override=args.cmd, igpu=args.igpu)
