@@ -306,6 +306,11 @@ class FungusRun:
         xdg_runtime = os.environ.get("XDG_RUNTIME_DIR", "")
         if xdg_runtime:
             bwrap_args.extend(["--bind", xdg_runtime, xdg_runtime])
+            # Mask the SSH agent socket so the sandbox cannot reach it
+            bwrap_args.extend([
+                "--bind", "/dev/null",
+                os.path.join(xdg_runtime, "ssh-agent.socket"),
+            ])
 
         # ── System writable / special mounts ────────────────────────────
         bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_BINDS))
