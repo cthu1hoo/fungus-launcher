@@ -5,7 +5,6 @@ import dbus  # type: ignore
 import gi  # type: ignore
 import os
 import re
-import shlex
 import signal
 import subprocess
 import psutil  # type: ignore
@@ -226,7 +225,7 @@ class FungusRun:
         print("\n=== GAME INFORMATION ===")
         print(f"Game: {self.game.title or self.game.gameid}")
         print(f"Path: {self.game.path}")
-        print(f"Runner: {self.game.runner or 'default'}")
+        print(f"Runner: {self.game.runner}")
         print(f"Prefix: {self.game.prefix}\n")
 
         # Start the cleanup watchdog thread (monitors for orphaned bwrap)
@@ -240,33 +239,16 @@ class FungusRun:
         game: Game,
         game_dirs: list[str],
         env_from_file: dict[str, str] | None = None,
-    ) -> tuple[list[str], dict[str, str]]:
-        """Construct the bwrap command and its environment variables.
+    ) -> tuple[list[str], dict[str, str], list[str]]:
+        """Construct the bwrap sandbox and inner command.
 
-        Returns a tuple of (bwrap_args_list, env_dict) where env_dict
-        contains only the variables that should be set inside the sandbox.
+        Returns a tuple of ``(bwrap_args, sandbox_env, inner_cmd)`` where
+        *bwrap_args* is the full bwrap invocation, *sandbox_env* contains
+        the environment variables to pass inside the sandbox, and
+        *inner_cmd* is the command to execute (as a list of arguments).
         """
         bwrap_args: list[str] = []
         sandbox_env: dict[str, str] = {}
-
-        # ── Construct inner command from game properties ────────────────
-        inner_cmd_parts: list[str] = []
-        if game.protonfix:
-            inner_cmd_parts.append(f"GAMEID={game.protonfix}")
-        else:
-            inner_cmd_parts.append(f"GAMEID={game.gameid}")
-        if game.runner:
-            inner_cmd_parts.append(f"WINEPREFIX={shlex.quote(game.prefix)}")
-            inner_cmd_parts.append(f"PROTONPATH='{game.runner}'")
-        else:
-            inner_cmd_parts.append(f"WINEPREFIX={shlex.quote(game.prefix)}")
-        if game.launch_arguments:
-            inner_cmd_parts.append(game.launch_arguments)
-        inner_cmd_parts.append(f"'{umu_run}'")
-        inner_cmd_parts.append(shlex.quote(game.path))
-        if game.game_arguments:
-            inner_cmd_parts.append(game.game_arguments)
-        inner_cmd = " ".join(inner_cmd_parts)
 
         # ── Sandbox namespaces ──────────────────────────────────────────
         # NOTE: We deliberately omit --as-pid-1. Without it, bwrap installs
@@ -291,6 +273,11 @@ class FungusRun:
         # ── Environment variables to pass through (override layer) ──────
         for key in self.SANDBOX_ENV_KEYS:
             sandbox_env[key] = os.environ.get(key, "")
+
+        # ── UMU-Launcher environment variables ──────────────────────────
+        sandbox_env["GAMEID"] = game.protonfix or game.gameid or ""
+        sandbox_env["WINEPREFIX"] = game.prefix or ""
+        sandbox_env["PROTONPATH"] = game.runner
 
         for key, val in sandbox_env.items():
             bwrap_args.extend(["--setenv", key, val])
@@ -329,10 +316,12 @@ class FungusRun:
             if cfg_path.exists():
                 bwrap_args.extend(["--ro-bind", str(cfg_path), str(cfg_path)])
 
-        # ── Final command ───────────────────────────────────────────────
-        bwrap_args.extend(["/bin/bash", "-c", inner_cmd])
+        # ── Inner command ───────────────────────────────────────────────
+        inner_cmd: list[str] = [umu_run, game.path]
+        if game.game_arguments:
+            inner_cmd.append(game.game_arguments)
 
-        return bwrap_args, sandbox_env
+        return bwrap_args, sandbox_env, inner_cmd
 
     def execute_final_command(self):
         """Build and execute the sandboxed bwrap command.
@@ -370,10 +359,14 @@ class FungusRun:
                 self._show_sandbox_warning, exec_path, valid_dirs
             )
 
-        bwrap_cmd, sandbox_env = self.build_bwrap_command(self.game, valid_dirs, self.env_from_file)
+        bwrap_cmd, sandbox_env, inner_cmd = self.build_bwrap_command(
+            self.game, valid_dirs, self.env_from_file,
+        )
 
         print("\n=== FINAL BWRAP COMMAND ===")
-        print(f"{bwrap_cmd}\n")
+        print(f"{' '.join(bwrap_cmd)}\n")
+        print(f"=== INNER COMMAND ===")
+        print(f"{' '.join(inner_cmd)}\n")
 
         print("\n=== FINAL SANDBOX ENV ===")
         for key in sorted(sandbox_env):
@@ -383,9 +376,11 @@ class FungusRun:
         run_env = os.environ.copy()
         run_env.update(sandbox_env)
 
+        full_cmd = bwrap_cmd + inner_cmd
+
         try:
             self.process = subprocess.Popen(
-                bwrap_cmd,
+                full_cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 bufsize=8192,
@@ -395,7 +390,7 @@ class FungusRun:
         except (FileNotFoundError, OSError) as exc:
             error_msg = (
                 f"Failed to start game runner: {exc}\n"
-                f"Command: {' '.join(bwrap_cmd[:5])}..."
+                f"Command: {' '.join(full_cmd[:5])}..."
             )
             GLib.idle_add(self._show_spawn_error, error_msg)
             return
@@ -950,8 +945,7 @@ def run_winetricks(game: Game) -> None:
     run_env = os.environ.copy()
     run_env["GAMEID"] = gameid
     run_env["WINEPREFIX"] = prefix
-    if runner:
-        run_env["PROTONPATH"] = runner
+    run_env["PROTONPATH"] = runner
 
     # ── Build command: umu-run winetricks  ────────────────────────────
     winetricks_cmd = [umu_run, "winetricks", "--gui"]
