@@ -11,9 +11,6 @@ import os
 import shutil
 from typing import TYPE_CHECKING
 
-import gi
-
-#gi.require_version("GdkPixbuf", "3.0")
 from gi.repository import GdkPixbuf, Gtk  # type: ignore
 
 from fungus.constants import (

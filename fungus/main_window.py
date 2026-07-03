@@ -10,7 +10,6 @@ import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
-gi.require_version("GdkPixbuf", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from fungus.config_manager import ConfigManager
