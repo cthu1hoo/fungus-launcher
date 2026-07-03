@@ -24,6 +24,7 @@ py.install_sources(
   'run_manager.py',
   'proton_manager.py',
   'settings_dialog.py',
+  'shortcuts.py',
   'umu_manager.py',
   'utils.py',
   'utils_pure.py',

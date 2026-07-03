@@ -32,7 +32,7 @@ from fungus.constants import (
 from fungus.game_model import Game, load_games_json, save_games_json
 from fungus.path_manager import PathManager
 from fungus.utils import has_proton_installed, is_executable_in_whitelist
-from fungus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
+from fungus.dialogs import SandboxWarningDialog
 from fungus.umu_manager import proton_to_steamrt_variant
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
@@ -421,9 +421,17 @@ class FungusRun:
 
     def show_error_dialog_steam_runtime(self):
         """Show error when UMU Steam Runtime is not available."""
-        SteamRuntimeWarningDialog()
-        Gtk.main_quit()
-        sys.exit()
+        from fungus.dialogs import create_error_dialog
+
+        create_error_dialog(
+            title="Fungus Launcher",
+            primary="The UMU Steam Runtime directory was not found.",
+            secondary=(
+                "Games using UMU-Launcher will not be able to run. "
+                "Please open Settings → UMU-Launcher and update the runtime."
+            ),
+            quit_app=True,
+        )
 
     def _show_spawn_error(self, error_msg: str) -> None:
         """Show an error dialog when the process could not be spawned."""
@@ -431,68 +439,15 @@ class FungusRun:
             self.splash_window.destroy()
             self.splash_window = None
 
-        dialog = Gtk.Dialog(title="Fungus Launcher")
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(fungus_png)
+        from fungus.dialogs import create_error_dialog
 
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        label = Gtk.Label(
-            label="The game runner could not be started.",
+        create_error_dialog(
+            title="Fungus Launcher",
+            primary="The game runner could not be started.",
+            secondary="Check the terminal output for details.",
+            error_text=error_msg,
+            quit_app=True,
         )
-        label.set_halign(Gtk.Align.CENTER)
-        label.set_line_wrap(True)
-        label.set_max_width_chars(60)
-
-        label2 = Gtk.Label(
-            label="Check the terminal output for details.",
-        )
-        label2.set_halign(Gtk.Align.CENTER)
-
-        box_top.pack_start(label, True, True, 0)
-        box_top.pack_start(label2, True, True, 0)
-
-        if error_msg:
-            scrolled = Gtk.ScrolledWindow()
-            scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-            scrolled.set_min_content_height(120)
-            text_view = Gtk.TextView()
-            text_view.set_editable(False)
-            text_view.set_cursor_visible(False)
-            buffer = text_view.get_buffer()
-            buffer.set_text(error_msg)
-            scrolled.add(text_view)
-            box_top.pack_start(scrolled, True, True, 0)
-
-        button_ok = Gtk.Button(label="Ok")
-        button_ok.set_size_request(150, -1)
-        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_ok, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
-        Gtk.main_quit()
-        sys.exit()
 
     def _show_process_error(self, exit_code: int) -> bool:
         """Show process error in the splash window with accumulated output."""
@@ -519,106 +474,32 @@ class FungusRun:
 
     def show_error_dialog_no_proton(self):
         """Show error when no proton versions are installed at all."""
-        dialog = Gtk.Dialog(title="Fungus Launcher")
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(fungus_png)
+        from fungus.dialogs import create_error_dialog
 
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        label = Gtk.Label(label="No Proton version is installed.")
-        label.set_halign(Gtk.Align.CENTER)
-
-        label2 = Gtk.Label(
-            label="Please install one via Settings → Proton Manager.",
+        create_error_dialog(
+            title="Fungus Launcher",
+            primary="No Proton version is installed.",
+            secondary="Please install one via Settings → Proton Manager.",
+            quit_app=True,
         )
-        label2.set_halign(Gtk.Align.CENTER)
-
-        box_top.pack_start(label, True, True, 0)
-        box_top.pack_start(label2, True, True, 0)
-
-        button_ok = Gtk.Button(label="Ok")
-        button_ok.set_size_request(150, -1)
-        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_ok, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
-        Gtk.main_quit()
-        sys.exit()
 
     def show_error_dialog(self, protonpath=None, network_error=False):
         """Show a generic error dialog for missing Proton or network errors."""
-        dialog = Gtk.Dialog(title="Fungus Launcher")
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(fungus_png)
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
+        from fungus.dialogs import create_error_dialog
 
         if network_error:
-            label = Gtk.Label(label="Internet connection error.")
-            label.set_halign(Gtk.Align.CENTER)
-            box_top.pack_start(label, True, True, 0)
+            primary = "Internet connection error."
+            secondary = None
         else:
-            label = Gtk.Label(label="%s was not found." % protonpath)
-            label.set_halign(Gtk.Align.CENTER)
+            primary = f"{protonpath} was not found."
+            secondary = "Please install it or use another Proton version."
 
-            label2 = Gtk.Label(
-                label="Please install it or use another Proton version.",
-            )
-            label2.set_halign(Gtk.Align.CENTER)
-
-            box_top.pack_start(label, True, True, 0)
-            box_top.pack_start(label2, True, True, 0)
-
-        button_ok = Gtk.Button(label="Ok")
-        button_ok.set_size_request(150, -1)
-        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_ok, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
-        Gtk.main_quit()
-        sys.exit()
+        create_error_dialog(
+            title="Fungus Launcher",
+            primary=primary,
+            secondary=secondary,
+            quit_app=True,
+        )
 
     def load_env_from_file(self, filename=envar_dir):
         """Read key=value pairs from *filename* and merge them into os.environ.

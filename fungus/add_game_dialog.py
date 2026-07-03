@@ -6,6 +6,7 @@ import gi # type: ignore
 
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
+gi.require_version("GdkPixbuf", "3.0")
 
 import os
 import shutil
@@ -30,6 +31,10 @@ from fungus.constants import (
     prefixes_dir,
 )
 
+from fungus.shortcuts import (
+    set_default_icon,
+    find_largest_resolution,
+)
 from fungus.utils import (
     EntryTooltipMixin,
     format_title,
@@ -530,16 +535,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
     def set_image_shortcut_icon(self):
         """Set the default icon (fungus_png) as the shortcut icon preview."""
-        image_path = fungus_png
-        shutil.copyfile(image_path, self.icon_temp)
-
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-        scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-
-        image = Gtk.Image.new_from_file(self.icon_temp)
-        image.set_from_pixbuf(scaled_pixbuf)
-
-        return image
+        return set_default_icon(self.icon_temp)
 
     def on_button_shortcut_icon_clicked(self, widget):
         """Extract an icon from the game executable or let the user pick one."""
@@ -667,28 +663,8 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.set_sensitive(True)
 
     def find_largest_resolution(self, directory):
-        """Find the image file with the largest pixel area in *directory*."""
-        largest_image = None
-        largest_resolution = (0, 0)  # (width, height)
-
-        # Define a set of valid image extensions
-        valid_image_extensions = {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff'}
-
-        for file_name in os.listdir(directory):
-            file_path = os.path.join(directory, file_name)
-            if os.path.isfile(file_path):
-                # Check if the file has a valid image extension
-                if os.path.splitext(file_name)[1].lower() in valid_image_extensions:
-                    try:
-                        with Image.open(file_path) as img:
-                            width, height = img.size
-                            if width * height > largest_resolution[0] * largest_resolution[1]:
-                                largest_resolution = (width, height)
-                                largest_image = file_path
-                    except OSError:
-                        log.debug("Unable to open %s", file_path)
-
-        return largest_image
+        """Delegate to the shared largest-resolution finder."""
+        return find_largest_resolution(directory)
 
     def update_preview(self, dialog):
         """Show a scaled thumbnail preview in a file-chooser dialog."""
@@ -720,19 +696,18 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             dialog.set_preview_widget_active(False)
 
     def check_existing_shortcut(self):
-        """Mark the desktop/appmenu checkboxes if a shortcut for the current title already exists."""
-        # Check if the shortcut already exists and mark or unmark the checkbox
+        """Mark the desktop/appmenu checkboxes if a shortcut already exists."""
         title = self.entry_title.get_text().strip()
         if not title:
-            return  # If there's no title, there's no shortcut to check
+            return
 
-        title_formatted = format_title(title)
-        desktop_file_path = f"{desktop_dir}/{title_formatted}.desktop"
-        applications_shortcut_path = f"{app_dir}/{title_formatted}.desktop"
+        # Build a minimal Game-like object for the lookup
+        gameid = format_title(title)
+        desktop_exists = os.path.exists(f"{desktop_dir}/{gameid}.desktop")
+        appmenu_exists = os.path.exists(f"{app_dir}/{gameid}.desktop")
 
-        # Mark the checkbox if the shortcut exists
-        self.checkbox_shortcut_desktop.set_active(os.path.exists(desktop_file_path))
-        self.checkbox_shortcut_appmenu.set_active(os.path.exists(applications_shortcut_path))
+        self.checkbox_shortcut_desktop.set_active(desktop_exists)
+        self.checkbox_shortcut_appmenu.set_active(appmenu_exists)
 
     def on_button_winecfg_clicked(self, widget):
         """Launch winecfg inside the Wine prefix via fungus_run."""

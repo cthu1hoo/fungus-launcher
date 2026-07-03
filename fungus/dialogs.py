@@ -123,6 +123,98 @@ class GameDirectoriesNotConfiguredDialog(Gtk.MessageDialog):
         self.destroy()
 
 
+def create_error_dialog(
+    title: str,
+    primary: str,
+    secondary: str | None = None,
+    error_text: str | None = None,
+    *,
+    quit_app: bool = False,
+) -> None:
+    """Build and display a modal error dialog.
+
+    Parameters
+    ----------
+    title : str
+        Dialog window title.
+    primary : str
+        Primary message (always shown, centred, line-wrapped).
+    secondary : str, optional
+        Secondary message shown below *primary*. Ignored when ``None``.
+    error_text : str, optional
+        Raw error output shown in a scrollable text view below the labels.
+        Ignored when ``None`` or empty.
+    quit_app : bool, default False
+        If ``True``, call ``Gtk.main_quit()`` and ``sys.exit()`` after
+        the dialog is dismissed.
+    """
+    from gi.repository import Gtk  # type: ignore
+    import sys
+
+    from fungus.constants import fungus_png
+
+    dialog = Gtk.Dialog(title=title)
+    dialog.set_resizable(False)
+    dialog.set_icon_from_file(fungus_png)
+
+    content_area = dialog.get_content_area()
+    content_area.set_border_width(0)
+    content_area.set_halign(Gtk.Align.CENTER)
+    content_area.set_valign(Gtk.Align.CENTER)
+    content_area.set_vexpand(True)
+    content_area.set_hexpand(True)
+
+    box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box_top.set_margin_start(20)
+    box_top.set_margin_end(20)
+    box_top.set_margin_top(20)
+    box_top.set_margin_bottom(20)
+
+    label = Gtk.Label(label=primary)
+    label.set_halign(Gtk.Align.CENTER)
+    label.set_line_wrap(True)
+    label.set_max_width_chars(60)
+    box_top.pack_start(label, True, True, 0)
+
+    if secondary:
+        label2 = Gtk.Label(label=secondary)
+        label2.set_halign(Gtk.Align.CENTER)
+        box_top.pack_start(label2, True, True, 0)
+
+    if error_text:
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scrolled.set_min_content_height(120)
+        text_view = Gtk.TextView()
+        text_view.set_editable(False)
+        text_view.set_cursor_visible(False)
+        buffer = text_view.get_buffer()
+        buffer.set_text(error_text)
+        scrolled.add(text_view)
+        box_top.pack_start(scrolled, True, True, 0)
+
+    button_ok = Gtk.Button(label="Ok")
+    button_ok.set_size_request(150, -1)
+    button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
+
+    box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+    box_bottom.set_margin_start(10)
+    box_bottom.set_margin_end(10)
+    box_bottom.set_margin_bottom(10)
+    box_bottom.pack_start(button_ok, True, True, 0)
+
+    content_area.add(box_top)
+    content_area.add(box_bottom)
+
+    dialog.show_all()
+    dialog.run()
+    dialog.destroy()
+
+    if quit_app:
+        Gtk.main_quit()
+        sys.exit()
+
+
 class SteamRuntimeWarningDialog(Gtk.MessageDialog):
     """Warn the user that the UMU Steam Runtime is not available."""
 

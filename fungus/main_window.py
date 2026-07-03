@@ -10,16 +10,16 @@ import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
+gi.require_version("GdkPixbuf", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from fungus.config_manager import ConfigManager
 from fungus.logger import get_logger
+from fungus.shortcuts import create_shortcut, remove_shortcut, set_image_shortcut_icon
 from fungus.constants import (
-    app_dir,
     backup_dir,
     fungus_backup,
     games_json,
-    desktop_dir,
     fungus_launcher_dir,
     fungus_png,
     fungus_run,
@@ -1030,87 +1030,13 @@ class Main(Gtk.ApplicationWindow):
     # ── Shortcut & Icon Helpers ──────────────────────────────────────────
 
     def set_image_shortcut_icon(self, title, icons_path, icon_temp):
-        """Copy the icon for *title* into *icon_temp* for use in the add/edit dialog."""
-        title_formatted = format_title(title)
-
-        icon_path = os.path.join(icons_path, f"{title_formatted}.ico")
-
-        if os.path.exists(icon_path):
-            shutil.copyfile(icon_path, icon_temp)
-        if not os.path.exists(icon_path):
-            icon_temp = fungus_png
-
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(icon_temp)
-        scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-
-        image = Gtk.Image.new_from_file(icon_temp)
-        image.set_from_pixbuf(scaled_pixbuf)
-
-        return image
+        """Delegate to the shared shortcut icon helper."""
+        return set_image_shortcut_icon(title, icons_path, icon_temp)
 
     def add_shortcut(self, game, shortcut_state, shortcut, icon_temp, icon_final):
-        """Create a .desktop shortcut for *game* (desktop or appmenu) if *shortcut_state* is True."""
-        applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
-        desktop_shortcut_path = f"{desktop_dir}/{game.gameid}.desktop"
-
-        if shortcut == "desktop" and not shortcut_state:
-            self.remove_shortcut(game, shortcut)
-            if os.path.isfile(os.path.expanduser(icon_temp)):
-                os.rename(os.path.expanduser(icon_temp), icon_final)
-            return
-        if shortcut == "appmenu" and not shortcut_state:
-            self.remove_shortcut(game, shortcut)
-            if os.path.isfile(os.path.expanduser(icon_temp)):
-                os.rename(os.path.expanduser(icon_temp), icon_final)
-            return
-
-        if os.path.isfile(os.path.expanduser(icon_temp)):
-            os.rename(os.path.expanduser(icon_temp), icon_final)
-
-        new_icon_path = f"{icons_dir}/{game.gameid}.ico"
-        if not os.path.exists(new_icon_path):
-            new_icon_path = fungus_png
-
-        game_directory = os.path.dirname(game.path)
-
-        desktop_file_content = (
-            f'[Desktop Entry]\n'
-            f'Name={game.title}\n'
-            f'Exec={fungus_run} --game {game.gameid}\n'
-            f'Icon={new_icon_path}\n'
-                f'Type=Application\n'
-                f'Categories=Game;\n'
-                f'Path={game_directory}\n'
-        )
-
-        if not os.path.exists(app_dir):
-            os.makedirs(app_dir)
-
-        if not os.path.exists(desktop_dir):
-            os.makedirs(desktop_dir)
-
-        if shortcut == "appmenu":
-            with open(applications_shortcut_path, 'w') as appmenu_file:
-                appmenu_file.write(desktop_file_content)
-            os.chmod(applications_shortcut_path, 0o755)
-
-        if shortcut == "desktop":
-            with open(desktop_shortcut_path, 'w') as desktop_file:
-                desktop_file.write(desktop_file_content)
-            os.chmod(desktop_shortcut_path, 0o755)
+        """Delegate to the shared shortcut creation helper."""
+        create_shortcut(game, shortcut_state, shortcut, icon_temp, icon_final)
 
     def remove_shortcut(self, game, shortcut):
-        """Delete the .desktop shortcut for *game* (desktop, appmenu, or both)."""
-        applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
-        desktop_shortcut_path = f"{desktop_dir}/{game.gameid}.desktop"
-        if shortcut == "appmenu":
-            if os.path.exists(applications_shortcut_path):
-                os.remove(applications_shortcut_path)
-        if shortcut == "desktop":
-            if os.path.exists(desktop_shortcut_path):
-                os.remove(desktop_shortcut_path)
-        if shortcut == "both":
-            if os.path.exists(applications_shortcut_path):
-                os.remove(applications_shortcut_path)
-            if os.path.exists(desktop_shortcut_path):
-                os.remove(desktop_shortcut_path)
+        """Delegate to the shared shortcut removal helper."""
+        remove_shortcut(game, shortcut)
