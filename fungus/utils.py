@@ -14,6 +14,10 @@ import gi
 gi.require_version('Pango', '1.0')
 from gi.repository import Pango  # type: ignore
 
+from fungus.logger import get_logger
+
+log = get_logger(__name__)
+
 # Re-export pure utilities so existing imports from fungus.utils continue
 # to work without breaking.
 from fungus.utils_pure import (  # noqa: F401
@@ -68,7 +72,7 @@ def populate_combobox_with_runners(combobox):
                 combobox.append_text(version)
 
     except Exception as e:
-        print(f"Error accessing the directory: {e}")
+        log.error("Error accessing the directory: %s", e)
 
     if versions:
         combobox.set_active(0)

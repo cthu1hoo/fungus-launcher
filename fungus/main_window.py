@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Main window — game list, sidebar, search, play/kill/edit/delete, context menus."""
 
+import logging
 import os
 import shutil
 import subprocess
@@ -12,6 +13,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from fungus.config_manager import ConfigManager
+from fungus.logger import get_logger
 from fungus.constants import (
     app_dir,
     backup_dir,
@@ -43,6 +45,8 @@ from fungus.umu_manager import (
     is_umu_installed,
 )
 
+log = get_logger(__name__)
+
 
 class Main(Gtk.ApplicationWindow):
     def __init__(self, app):
@@ -50,7 +54,7 @@ class Main(Gtk.ApplicationWindow):
         super().__init__(application=app, title="Fungus Launcher")
         self.set_icon_from_file(fungus_png)
         self.connect("delete-event", self.on_close)
-        print(f"Fungus Launcher {fungus_version}")
+        log.info("Fungus Launcher %s", fungus_version)
 
         self.start_maximized = False
         self.current_prefix = None
@@ -790,6 +794,8 @@ class Main(Gtk.ApplicationWindow):
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
         cmd = [sys.executable, fungus_run, "--game", game.gameid]
+        if logging.root.level <= logging.DEBUG:
+            cmd.insert(2, "--verbose")
         if igpu:
             cmd.append("--igpu")
 
@@ -840,25 +846,26 @@ class Main(Gtk.ApplicationWindow):
             runner = add_game_dialog.combobox_runner.get_active_text()
 
             if prefix:
-                os.makedirs(prefix, exist_ok=True)
-                # Initialize the Wine prefix via UMU
-                gameid = protonfix if protonfix else title_formatted
-                if gameid and runner:
-                    env = os.environ.copy()
-                    env["GAMEID"] = gameid
-                    env["WINEPREFIX"] = prefix
-                    env["PROTONPATH"] = runner
-                    try:
-                        subprocess.run(
-                            [umu_run, "wineprefixcreate", "/usr/bin/true"],
-                            env=env,
-                            check=True,
-                            capture_output=True,
-                        )
-                    except subprocess.CalledProcessError as e:
-                        print(f"Prefix initialization failed for '{title}': {e.stderr.decode()}")
-                else:
-                    print(f"Skipping prefix init for '{title}' (GAMEID or runner missing)")
+                if not os.path.isdir(prefix):
+                    os.makedirs(prefix, exist_ok=True)
+                    # Initialize the Wine prefix via UMU
+                    gameid = protonfix if protonfix else title_formatted
+                    if gameid and runner:
+                        env = os.environ.copy()
+                        env["GAMEID"] = gameid
+                        env["WINEPREFIX"] = prefix
+                        env["PROTONPATH"] = runner
+                        try:
+                            subprocess.run(
+                                [umu_run, "wineprefixcreate", "/usr/bin/true"],
+                                env=env,
+                                check=True,
+                                capture_output=True,
+                            )
+                        except subprocess.CalledProcessError as e:
+                            log.error("Prefix initialization failed for '%s': %s", title, e.stderr.decode())
+                    else:
+                        log.warning("Skipping prefix init for '%s' (GAMEID or runner missing)", title)
 
             if os.path.exists(games_json):
                 existing = load_games_json(games_json)

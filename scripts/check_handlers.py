@@ -13,9 +13,16 @@ Exit code 0 = clean, 1 = issues found.
 """
 
 import ast
+import logging
 import re
 import sys
 from pathlib import Path
+
+logging.basicConfig(
+    format="[%(name)s] %(levelname)s %(message)s",
+    level=logging.INFO,
+    stream=sys.stderr,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -206,11 +213,11 @@ def main():
         all_errors.extend(errors)
 
     if all_errors:
-        print("\n".join(all_errors))
-        print(f"\n--- {len(all_errors)} issue(s) found ---")
+        logging.error("\n".join(all_errors))
+        logging.error("--- %d issue(s) found ---", len(all_errors))
         sys.exit(1)
     else:
-        print("All connect() handlers and widget references validated successfully.")
+        logging.info("All connect() handlers and widget references validated successfully.")
         sys.exit(0)
 
 

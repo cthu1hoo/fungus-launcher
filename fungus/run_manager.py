@@ -1,11 +1,9 @@
 #!/usr/bin/python3
 
-import argparse
 import dbus  # type: ignore
 import gi  # type: ignore
 import os
 import re
-import shlex
 import signal
 import subprocess
 import psutil  # type: ignore
@@ -13,11 +11,16 @@ import sys
 import time
 from pathlib import Path
 from threading import Thread, Event
+from typing import ClassVar
+
+from fungus.logger import get_logger
+
+log = get_logger(__name__)
 
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk, GLib, GdkPixbuf  # type: ignore
+from gi.repository import Gtk, GLib  # type: ignore
 from fungus.config_manager import ConfigManager
 from fungus.constants import (
     envar_dir,
@@ -30,9 +33,7 @@ from fungus.game_model import Game, load_games_json, save_games_json
 from fungus.path_manager import PathManager
 from fungus.utils import has_proton_installed, is_executable_in_whitelist
 from fungus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
-
-# Path to the UMU Steam Runtime (used by umu-run)
-UMU_STEAMRT_DIR = os.path.expanduser("~/.local/share/umu/steamrt3")
+from fungus.umu_manager import proton_to_steamrt_variant
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
 os.makedirs(compatibility_dir, exist_ok=True)
@@ -45,6 +46,62 @@ class FungusRun:
         "__VK_LAYER_NV_OPTIMUS", "__GLX_VENDOR_LIBRARY_NAME",
         "GAMEID", "PROTONFIXES_DISABLE", "WINEPREFIX",
     )
+
+    # Predefined bwrap mount entries, grouped by type.
+    # Each entry is a tuple: (flag, *args) — the number of args depends
+    # on the flag (e.g. "--bind" takes 2, "--proc" takes 1).
+    # To change a mount's access mode, simply swap the flag
+    # (e.g. "--bind" ↔ "--ro-bind").
+    SYSTEM_RO_BINDS: ClassVar[list[tuple[str, ...]]] = [
+        ("--ro-bind", "/usr", "/usr"),
+        ("--ro-bind", "/usr/lib", "/lib"),
+        ("--ro-bind", "/usr/lib64", "/lib64"),
+        ("--ro-bind", "/usr/bin", "/bin"),
+        ("--ro-bind", "/etc", "/etc"),
+        ("--ro-bind", "/sys", "/sys"),
+    ]
+    """Read-only system directories mapped into the sandbox."""
+
+    SYSTEM_BINDS: ClassVar[list[tuple[str, ...]]] = [
+        ("--bind", "/tmp", "/tmp"),
+        ("--proc", "/proc"),
+        ("--dev-bind", "/dev", "/dev"),
+    ]
+    """Writable or special-purpose system mounts (tmp, proc, dev)."""
+
+    HOME_SHARED_BINDS: ClassVar[list[tuple[str, ...]]] = [
+        ("--bind", str(Path.home() / ".local" / "share" / "umu"),
+                        str(Path.home() / ".local" / "share" / "umu")),
+        ("--bind", str(Path.home() / ".local" / "share" / "Steam"),
+                        str(Path.home() / ".local" / "share" / "Steam")),
+        ("--bind", str(Path.home() / ".local" / "share" / "fungus-launcher"),
+                        str(Path.home() / ".local" / "share" / "fungus-launcher")),
+        ("--ro-bind", str(Path.home() / ".Xauthority"),
+                        str(Path.home() / ".Xauthority")),
+    ]
+    """User home directories shared with the sandbox (UMU runtime, Steam, launcher data, X auth)."""
+
+    @staticmethod
+    def _flatten_bwrap_args(entries: list[tuple[str, ...]]) -> list[str]:
+        """Flatten a list of (flag, *args) tuples into a bwrap argument list.
+
+        Parameters
+        ----------
+        entries : list[tuple[str, ...]]
+            Each tuple is ``(flag, *args)`` where *flag* is a bwrap mount
+            directive.  The number of positional args depends on the flag
+            (e.g. ``"--bind"`` takes 2, ``"--proc"`` takes 1).
+
+        Returns
+        -------
+        list[str]
+            A flat list suitable for ``bwrap_args.extend(...)``, e.g.
+            ``["--ro-bind", "/usr", "/usr", "--proc", "/proc", ...]``.
+        """
+        args: list[str] = []
+        for entry in entries:
+            args.extend(entry)
+        return args
 
     def __init__(self, game: Game, igpu: bool = False):
         """Initialize with a Game and register signal handlers.
@@ -97,12 +154,12 @@ class FungusRun:
                 full = os.path.join(search_dir, name)
                 if os.path.isfile(full):
                     self.game.path = full
-                    print(f"[cmd-resolve] {path!r} -> {full!r}")
+                    log.debug("cmd-resolve: %r -> %r", path, full)
                     return
 
         # If nothing found, leave the path as-is — the sandbox check will
         # handle it (either allow via prefix-system-path or warn).
-        print(f"[cmd-resolve] no match for {path!r} in prefix system dirs")
+        log.debug("cmd-resolve: no match for %r in prefix system dirs", path)
 
     def start_process(self):
         """Prepare the environment and launch the game process.
@@ -120,11 +177,14 @@ class FungusRun:
             os.environ["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
             os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
 
-        # Set environment variables from game properties
+        # Resolve the effective runner once — used for runtime check and env vars
+        proton_dir = self.game.runner or ""
+
+        # Set environment variables for UMU-Launcher
         os.environ["GAMEID"] = self.game.protonfix or self.game.gameid or ""
         os.environ["WINEPREFIX"] = self.game.prefix or ""
-        if self.game.runner:
-            os.environ["PROTONPATH"] = self.game.runner
+        if proton_dir:
+            os.environ["PROTONPATH"] = proton_dir
 
         self.start_time = time.time()
 
@@ -136,13 +196,16 @@ class FungusRun:
         ):
             os.environ["PROTONFIXES_DISABLE"] = "1"
 
-        # Validate that the UMU Steam Runtime is available
-        if not os.path.isdir(UMU_STEAMRT_DIR):
+        # Validate that the correct Steam Runtime is available for this Proton
+        steamrt_dir = os.path.expanduser(
+            f"~/.local/share/umu/{proton_to_steamrt_variant(proton_dir)}"
+        )
+        if not os.path.isdir(steamrt_dir):
             self.close_splash_window()
             self.show_error_dialog_steam_runtime()
 
         # Validate that the selected Proton directory exists
-        protonpath = os.environ.get("PROTONPATH")
+        protonpath = proton_dir
         if protonpath:
             protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
             if not protonpath_path.is_dir():
@@ -154,19 +217,19 @@ class FungusRun:
 
         self.env_from_file = self.load_env_from_file(envar_dir)
         if self.env_from_file:
-            print("\n=== GLOBAL ENVIRONMENT VARIABLES ===")
+            log.debug("=== GLOBAL ENVIRONMENT VARIABLES ===")
             for key in sorted(self.env_from_file):
-                print(f"{key}={self.env_from_file[key]}")
+                log.debug("%s=%s", key, self.env_from_file[key])
 
-        print("\n=== ENVIRONMENT VARIABLES ===")
+        log.debug("=== ENVIRONMENT VARIABLES ===")
         for key in sorted(self.SANDBOX_ENV_KEYS):
-            print(f"{key}={os.environ.get(key, '')}")
+            log.debug("%s=%s", key, os.environ.get(key, ''))
 
-        print("\n=== GAME INFORMATION ===")
-        print(f"Game: {self.game.title or self.game.gameid}")
-        print(f"Path: {self.game.path}")
-        print(f"Runner: {self.game.runner or 'default'}")
-        print(f"Prefix: {self.game.prefix}\n")
+        log.debug("=== GAME INFORMATION ===")
+        log.debug("Game: %s", self.game.title or self.game.gameid)
+        log.debug("Path: %s", self.game.path)
+        log.debug("Runner: %s", self.game.runner)
+        log.debug("Prefix: %s", self.game.prefix)
 
         # Start the cleanup watchdog thread (monitors for orphaned bwrap)
         self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
@@ -179,34 +242,16 @@ class FungusRun:
         game: Game,
         game_dirs: list[str],
         env_from_file: dict[str, str] | None = None,
-    ) -> tuple[list[str], dict[str, str]]:
-        """Construct the bwrap command and its environment variables.
+    ) -> tuple[list[str], dict[str, str], list[str]]:
+        """Construct the bwrap sandbox and inner command.
 
-        Returns a tuple of (bwrap_args_list, env_dict) where env_dict
-        contains only the variables that should be set inside the sandbox.
+        Returns a tuple of ``(bwrap_args, sandbox_env, inner_cmd)`` where
+        *bwrap_args* is the full bwrap invocation, *sandbox_env* contains
+        the environment variables to pass inside the sandbox, and
+        *inner_cmd* is the command to execute (as a list of arguments).
         """
-        home = Path.home()
         bwrap_args: list[str] = []
         sandbox_env: dict[str, str] = {}
-
-        # ── Construct inner command from game properties ────────────────
-        inner_cmd_parts: list[str] = []
-        if game.protonfix:
-            inner_cmd_parts.append(f"GAMEID={game.protonfix}")
-        else:
-            inner_cmd_parts.append(f"GAMEID={game.gameid}")
-        if game.runner:
-            inner_cmd_parts.append(f"WINEPREFIX={shlex.quote(game.prefix)}")
-            inner_cmd_parts.append(f"PROTONPATH='{game.runner}'")
-        else:
-            inner_cmd_parts.append(f"WINEPREFIX={shlex.quote(game.prefix)}")
-        if game.launch_arguments:
-            inner_cmd_parts.append(game.launch_arguments)
-        inner_cmd_parts.append(f"'{umu_run}'")
-        inner_cmd_parts.append(shlex.quote(game.path))
-        if game.game_arguments:
-            inner_cmd_parts.append(game.game_arguments)
-        inner_cmd = " ".join(inner_cmd_parts)
 
         # ── Sandbox namespaces ──────────────────────────────────────────
         # NOTE: We deliberately omit --as-pid-1. Without it, bwrap installs
@@ -232,18 +277,16 @@ class FungusRun:
         for key in self.SANDBOX_ENV_KEYS:
             sandbox_env[key] = os.environ.get(key, "")
 
+        # ── UMU-Launcher environment variables ──────────────────────────
+        sandbox_env["GAMEID"] = game.protonfix or game.gameid or ""
+        sandbox_env["WINEPREFIX"] = game.prefix or ""
+        sandbox_env["PROTONPATH"] = game.runner
+
         for key, val in sandbox_env.items():
             bwrap_args.extend(["--setenv", key, val])
 
         # ── Read-only system binds ──────────────────────────────────────
-        bwrap_args.extend([
-            "--ro-bind", "/usr", "/usr",
-            "--ro-bind", "/usr/lib", "/lib",
-            "--ro-bind", "/usr/lib64", "/lib64",
-            "--ro-bind", "/usr/bin", "/bin",
-            "--ro-bind", "/etc", "/etc",
-            "--ro-bind", "/sys", "/sys",
-        ])
+        bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_RO_BINDS))
 
         # ── GAME_DIRS bind mounts ───────────────────────────────────────
         for dir_path in game_dirs:
@@ -253,27 +296,21 @@ class FungusRun:
         xdg_runtime = os.environ.get("XDG_RUNTIME_DIR", "")
         if xdg_runtime:
             bwrap_args.extend(["--bind", xdg_runtime, xdg_runtime])
+            # Mask the SSH agent socket so the sandbox cannot reach it
+            bwrap_args.extend([
+                "--bind", "/dev/null",
+                os.path.join(xdg_runtime, "ssh-agent.socket"),
+            ])
 
-        bwrap_args.extend([
-            "--bind", "/tmp", "/tmp",
-            "--proc", "/proc",
-            "--dev-bind", "/dev", "/dev",
-        ])
+        # ── System writable / special mounts ────────────────────────────
+        bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_BINDS))
 
         wineprefix = os.environ.get("WINEPREFIX", "")
         if wineprefix:
             bwrap_args.extend(["--bind", wineprefix, wineprefix])
 
-        bwrap_args.extend([
-            "--bind", str(home / ".local" / "share" / "umu"),
-                       str(home / ".local" / "share" / "umu"),
-            "--bind", str(home / ".local" / "share" / "Steam"),
-                       str(home / ".local" / "share" / "Steam"),
-            "--bind", str(home / ".local" / "share" / "fungus-launcher"),
-                       str(home / ".local" / "share" / "fungus-launcher"),
-            "--ro-bind", str(home / ".Xauthority"),
-                         str(home / ".Xauthority"),
-        ])
+        # ── Home shared directories ─────────────────────────────────────
+        bwrap_args.extend(self._flatten_bwrap_args(self.HOME_SHARED_BINDS))
 
         # ── Config files (read-only) ────────────────────────────────────
         config_dir = Path(PathManager.user_config("fungus-launcher"))
@@ -282,10 +319,12 @@ class FungusRun:
             if cfg_path.exists():
                 bwrap_args.extend(["--ro-bind", str(cfg_path), str(cfg_path)])
 
-        # ── Final command ───────────────────────────────────────────────
-        bwrap_args.extend(["/bin/bash", "-c", inner_cmd])
+        # ── Inner command ───────────────────────────────────────────────
+        inner_cmd: list[str] = [umu_run, game.path]
+        if game.game_arguments:
+            inner_cmd.append(game.game_arguments)
 
-        return bwrap_args, sandbox_env
+        return bwrap_args, sandbox_env, inner_cmd
 
     def execute_final_command(self):
         """Build and execute the sandboxed bwrap command.
@@ -317,28 +356,34 @@ class FungusRun:
 
         # Check whether the game executable's directory is within the whitelist
         exec_path = self.game.path
-        print(f"[sandbox-check] exec_path: {exec_path!r}")
+        log.debug("sandbox-check: exec_path=%r", exec_path)
         if exec_path and valid_dirs and not is_executable_in_whitelist(exec_path, valid_dirs):
             GLib.idle_add(
                 self._show_sandbox_warning, exec_path, valid_dirs
             )
 
-        bwrap_cmd, sandbox_env = self.build_bwrap_command(self.game, valid_dirs, self.env_from_file)
+        bwrap_cmd, sandbox_env, inner_cmd = self.build_bwrap_command(
+            self.game, valid_dirs, self.env_from_file,
+        )
 
-        print("\n=== FINAL BWRAP COMMAND ===")
-        print(f"{bwrap_cmd}\n")
+        log.debug("=== FINAL BWRAP COMMAND ===")
+        log.debug("%s", ' '.join(bwrap_cmd))
+        log.debug("=== INNER COMMAND ===")
+        log.debug("%s", ' '.join(inner_cmd))
 
-        print("\n=== FINAL SANDBOX ENV ===")
+        log.debug("=== FINAL SANDBOX ENV ===")
         for key in sorted(sandbox_env):
-            print(f"{key}={os.environ.get(key, '')}")
+            log.debug("%s=%s", key, os.environ.get(key, ''))
 
         # Merge sandbox env into a copy of the current environment
         run_env = os.environ.copy()
         run_env.update(sandbox_env)
 
+        full_cmd = bwrap_cmd + inner_cmd
+
         try:
             self.process = subprocess.Popen(
-                bwrap_cmd,
+                full_cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 bufsize=8192,
@@ -348,7 +393,7 @@ class FungusRun:
         except (FileNotFoundError, OSError) as exc:
             error_msg = (
                 f"Failed to start game runner: {exc}\n"
-                f"Command: {' '.join(bwrap_cmd[:5])}..."
+                f"Command: {' '.join(full_cmd[:5])}..."
             )
             GLib.idle_add(self._show_spawn_error, error_msg)
             return
@@ -454,10 +499,10 @@ class FungusRun:
         if not self.splash_window:
             self.show_splash_window()
 
-        # Update label with exit code
-        self.label.set_text(
-            "Process exited with code %d" % exit_code
-        )
+        # Update window title with exit code
+        if self.splash_window:
+            current_title = self.splash_window.get_title() or ""
+            self.splash_window.set_title(f"{current_title} — exited with code {exit_code}")
 
         # Show accumulated stderr in the text view
         if self.error_output:
@@ -602,11 +647,10 @@ class FungusRun:
         return env_from_file
 
     def load_config(self):
-        """Load discrete-GPU, default-runner, and game-directories from config."""
+        """Load discrete-GPU and game-directories from config."""
         cfg = ConfigManager()
 
         self.discrete_gpu = cfg.get_bool("discrete-gpu", False)
-        self.default_runner = cfg.get("default-runner", "")
         self.game_directories = cfg.get("game-directories", "").strip()
 
     def _watchdog_loop(self):
@@ -630,7 +674,7 @@ class FungusRun:
                 try:
                     bwrap_proc = psutil.Process(self.process.pid)
                     if bwrap_proc.is_running() and bwrap_proc.status() != psutil.STATUS_ZOMBIE:
-                        print(f"[watchdog] Killing orphaned bwrap (PID {bwrap_proc.pid})")
+                        log.warning("Killing orphaned bwrap (PID %d)", bwrap_proc.pid)
                         bwrap_proc.kill()
                         bwrap_proc.wait(timeout=2)
                 except psutil.NoSuchProcess:
@@ -690,10 +734,11 @@ class FungusRun:
                 pass
 
     def show_splash_window(self):
-        """Create and display the splash window with logo, title, and output view."""
-        self.splash_window = Gtk.Window(title="Fungus Launcher")
-        self.splash_window.set_decorated(False)
-        self.splash_window.set_resizable(False)
+        """Create and display the splash window with window title and output view."""
+        title = self.game.title or self.game.gameid or ""
+        self.splash_window = Gtk.Window(title=title)
+        self.splash_window.set_decorated(True)
+        self.splash_window.set_resizable(True)
         self.splash_window.set_default_size(840, 400)
         self.splash_window.set_icon_from_file(fungus_png)
 
@@ -706,21 +751,6 @@ class FungusRun:
         grid.set_vexpand(True)
         grid.set_row_spacing(10)
         frame.add(grid)
-
-        # Logo
-        image_path = fungus_png
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
-        pixbuf = pixbuf.scale_simple(75, 75, GdkPixbuf.InterpType.BILINEAR)
-        image = Gtk.Image.new_from_pixbuf(pixbuf)
-        image.set_margin_top(20)
-        image.set_margin_bottom(5)
-        grid.attach(image, 0, 0, 1, 1)
-
-        # Game title
-        self.label = Gtk.Label(label=self.game.title or self.game.gameid or "")
-        self.label.set_halign(Gtk.Align.CENTER)
-        self.label.set_margin_bottom(5)
-        grid.attach(self.label, 0, 1, 1, 1)
 
         # Live output text view (hidden until output arrives)
         self.output_buffer = Gtk.TextBuffer()
@@ -742,14 +772,14 @@ class FungusRun:
         self.scrolled_output.set_vexpand(True)
         self.scrolled_output.set_visible(False)
         self.scrolled_output.add(self.text_view)
-        grid.attach(self.scrolled_output, 0, 2, 1, 1)
+        grid.attach(self.scrolled_output, 0, 1, 1, 1)
 
         # Close button (hidden until error)
         self.close_button = Gtk.Button(label="Close")
         self.close_button.set_sensitive(False)
         self.close_button.set_size_request(150, -1)
         self.close_button.connect("clicked", self._on_splash_close)
-        grid.attach(self.close_button, 0, 3, 1, 1)
+        grid.attach(self.close_button, 0, 2, 1, 1)
 
         self.splash_window.add(frame)
         self.splash_window.show_all()
@@ -802,7 +832,7 @@ class FungusRun:
 
             self.check_game_output(clean_line)
 
-            print(line, end="")
+            log.info("%s", line.rstrip())
 
         return True
 
@@ -904,18 +934,17 @@ def run_winetricks(game: Game) -> None:
     run_env = os.environ.copy()
     run_env["GAMEID"] = gameid
     run_env["WINEPREFIX"] = prefix
-    if runner:
-        run_env["PROTONPATH"] = runner
+    run_env["PROTONPATH"] = runner
 
     # ── Build command: umu-run winetricks  ────────────────────────────
     winetricks_cmd = [umu_run, "winetricks", "--gui"]
 
-    print(f"\n=== WINETRICKS (unsandboxed) ===")
-    print(f"GAMEID={gameid}")
-    print(f"WINEPREFIX={prefix}")
+    log.debug("=== WINETRICKS (unsandboxed) ===")
+    log.debug("GAMEID=%s", gameid)
+    log.debug("WINEPREFIX=%s", prefix)
     if runner:
-        print(f"PROTONPATH={runner}")
-    print(f"Command: {' '.join(winetricks_cmd)}\n")
+        log.debug("PROTONPATH=%s", runner)
+    log.debug("Command: %s", ' '.join(winetricks_cmd))
 
     # ── Launch and wait ──────────────────────────────────────────────
     start_time = time.time()
@@ -984,33 +1013,4 @@ def load_game_from_json(gameid):
     return None
 
 
-def main():
-    """CLI entry point — parse args, load game, and launch it."""
-    from fungus.dark_theme import apply_dark_theme
 
-    apply_dark_theme()
-
-    parser = argparse.ArgumentParser(description=None)
-    parser.add_argument("--game")
-    parser.add_argument("--cmd", help="Override the game executable path")
-    parser.add_argument("--igpu", action="store_true",
-                        help="Force integrated GPU (overrides global discrete-GPU setting)")
-
-    args = parser.parse_args()
-
-    if not args.game:
-        print(
-            "Error: no game provided. Use --game <gameid>.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    game = load_game_from_json(args.game)
-    if not game:
-        print(
-            f'Error: game "{args.game}" not found in games.json.',
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    handle_command(game, cmd_override=args.cmd, igpu=args.igpu)
