@@ -748,15 +748,6 @@ class FungusRun:
         grid.set_row_spacing(10)
         frame.add(grid)
 
-        # Logo
-        image_path = fungus_png
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(image_path)
-        pixbuf = pixbuf.scale_simple(75, 75, GdkPixbuf.InterpType.BILINEAR)
-        image = Gtk.Image.new_from_pixbuf(pixbuf)
-        image.set_margin_top(20)
-        image.set_margin_bottom(5)
-        grid.attach(image, 0, 0, 1, 1)
-
         # Game title
         self.label = Gtk.Label(label=self.game.title or self.game.gameid or "")
         self.label.set_halign(Gtk.Align.CENTER)
