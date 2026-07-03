@@ -18,6 +18,7 @@ py.install_sources(
   'dark_theme.py',
   'dialogs.py',
   'game_model.py',
+  'logger.py',
   'main_window.py',
   'path_manager.py',
   'run_manager.py',
