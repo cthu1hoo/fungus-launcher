@@ -22,14 +22,16 @@ from fungus.logger import get_logger
 
 log = get_logger(__name__)
 from fungus.constants import (
-    app_dir,
-    desktop_dir,
     fungus_png,
     fungus_run,
     icons_dir,
     prefixes_dir,
 )
 
+from fungus.shortcuts import (
+    set_default_icon,
+    find_largest_resolution,
+)
 from fungus.utils import (
     EntryTooltipMixin,
     format_title,
@@ -115,14 +117,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_runner.set_margin_start(10)
         self.grid_runner.set_margin_end(10)
         self.grid_runner.set_margin_top(10)
-
-        self.grid_shortcut = Gtk.Grid(orientation=Gtk.Orientation.VERTICAL)
-        self.grid_shortcut.set_row_spacing(10)
-        self.grid_shortcut.set_column_spacing(10)
-        self.grid_shortcut.set_margin_start(10)
-        self.grid_shortcut.set_margin_end(10)
-        self.grid_shortcut.set_margin_top(10)
-        self.grid_shortcut.set_margin_bottom(10)
 
         self.grid_shortcut_icon = Gtk.Grid(orientation=Gtk.Orientation.VERTICAL)
         self.grid_shortcut_icon.set_row_spacing(10)
@@ -266,19 +260,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_run.connect("clicked", self.on_button_run_clicked)
         self.button_run.set_tooltip_text("Run a file inside the prefix")
 
-        # Button for creating shortcut
-        self.label_shortcut = Gtk.Label(label="Shortcut")
-        self.label_shortcut.set_margin_start(10)
-        self.label_shortcut.set_margin_end(10)
-        self.label_shortcut.set_margin_top(10)
-        self.label_shortcut.set_halign(Gtk.Align.START)
-        self.checkbox_shortcut_desktop = Gtk.CheckButton(label="Desktop")
-        self.checkbox_shortcut_desktop.set_tooltip_text(
-            "Add or remove a shortcut from the Desktop.")
-        self.checkbox_shortcut_appmenu = Gtk.CheckButton(label="App Menu")
-        self.checkbox_shortcut_appmenu.set_tooltip_text(
-            "Add or remove a shortcut from the Application Menu.")
-
         # Button for selection shortcut icon
         self.button_shortcut_icon = Gtk.Button()
         self.button_shortcut_icon.set_size_request(120, -1)
@@ -358,23 +339,15 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_runner.attach(self.combobox_runner, 0, 1, 1, 1)
         self.combobox_runner.set_hexpand(True)
 
-        self.label_shortcut.set_hexpand(True)
-        self.grid_shortcut.add(self.checkbox_shortcut_desktop)
-        self.grid_shortcut.add(self.checkbox_shortcut_appmenu)
         self.grid_shortcut_icon.add(self.button_shortcut_icon)
         self.grid_shortcut_icon.set_valign(Gtk.Align.CENTER)
-
-        self.box_shortcut = Gtk.Box()
-        self.box_shortcut.pack_start(self.grid_shortcut, False, False, 0)
-        self.box_shortcut.pack_end(self.grid_shortcut_icon, False, False, 0)
 
         page1.add(self.grid_launcher)
         page1.add(self.grid_title)
         page1.add(self.grid_path)
         page1.add(self.grid_prefix)
         page1.add(self.grid_runner)
-        page1.add(self.label_shortcut)
-        page1.add(self.box_shortcut)
+        page1.add(self.grid_shortcut_icon)
 
         self.grid_protonfix.attach(self.label_protonfix, 0, 0, 1, 1)
         self.grid_protonfix.attach(self.entry_protonfix, 0, 1, 3, 1)
@@ -530,16 +503,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
     def set_image_shortcut_icon(self):
         """Set the default icon (fungus_png) as the shortcut icon preview."""
-        image_path = fungus_png
-        shutil.copyfile(image_path, self.icon_temp)
-
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-        scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-
-        image = Gtk.Image.new_from_file(self.icon_temp)
-        image.set_from_pixbuf(scaled_pixbuf)
-
-        return image
+        return set_default_icon(self.icon_temp)
 
     def on_button_shortcut_icon_clicked(self, widget):
         """Extract an icon from the game executable or let the user pick one."""
@@ -667,28 +631,8 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.set_sensitive(True)
 
     def find_largest_resolution(self, directory):
-        """Find the image file with the largest pixel area in *directory*."""
-        largest_image = None
-        largest_resolution = (0, 0)  # (width, height)
-
-        # Define a set of valid image extensions
-        valid_image_extensions = {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff'}
-
-        for file_name in os.listdir(directory):
-            file_path = os.path.join(directory, file_name)
-            if os.path.isfile(file_path):
-                # Check if the file has a valid image extension
-                if os.path.splitext(file_name)[1].lower() in valid_image_extensions:
-                    try:
-                        with Image.open(file_path) as img:
-                            width, height = img.size
-                            if width * height > largest_resolution[0] * largest_resolution[1]:
-                                largest_resolution = (width, height)
-                                largest_image = file_path
-                    except OSError:
-                        log.debug("Unable to open %s", file_path)
-
-        return largest_image
+        """Delegate to the shared largest-resolution finder."""
+        return find_largest_resolution(directory)
 
     def update_preview(self, dialog):
         """Show a scaled thumbnail preview in a file-chooser dialog."""
@@ -718,21 +662,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 dialog.set_preview_widget_active(False)
         else:
             dialog.set_preview_widget_active(False)
-
-    def check_existing_shortcut(self):
-        """Mark the desktop/appmenu checkboxes if a shortcut for the current title already exists."""
-        # Check if the shortcut already exists and mark or unmark the checkbox
-        title = self.entry_title.get_text().strip()
-        if not title:
-            return  # If there's no title, there's no shortcut to check
-
-        title_formatted = format_title(title)
-        desktop_file_path = f"{desktop_dir}/{title_formatted}.desktop"
-        applications_shortcut_path = f"{app_dir}/{title_formatted}.desktop"
-
-        # Mark the checkbox if the shortcut exists
-        self.checkbox_shortcut_desktop.set_active(os.path.exists(desktop_file_path))
-        self.checkbox_shortcut_appmenu.set_active(os.path.exists(applications_shortcut_path))
 
     def on_button_winecfg_clicked(self, widget):
         """Launch winecfg inside the Wine prefix via fungus_run."""

@@ -6,7 +6,6 @@ import os
 import shutil
 import subprocess
 import sys
-import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -14,21 +13,23 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from fungus.config_manager import ConfigManager
 from fungus.logger import get_logger
+from fungus.shortcuts import create_shortcut, remove_shortcut, set_image_shortcut_icon
 from fungus.constants import (
-    app_dir,
     backup_dir,
     fungus_backup,
     games_json,
-    desktop_dir,
     fungus_launcher_dir,
     fungus_png,
     fungus_run,
     icons_dir,
     umu_run,
     fungus_version,
+    desktop_dir,
+    app_dir,
 )
 from fungus.dialogs import (
     GameDirectoriesNotConfiguredDialog,
+    UmuLauncherNotInstalledDialog,
     show_warning_dialog,
 )
 from fungus.game_model import (
@@ -40,10 +41,7 @@ from fungus.game_model import (
 )
 from fungus.settings_dialog import SettingsDialog
 from fungus.utils import format_title, is_safe_prefix_path
-from fungus.umu_manager import (
-    check_and_install_if_needed,
-    is_umu_installed,
-)
+
 
 log = get_logger(__name__)
 
@@ -117,6 +115,8 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_delete.connect("activate", self.on_context_menu_delete)
         self.context_menu.append(self.menu_item_delete)
 
+        self.context_menu.append(Gtk.SeparatorMenuItem())
+
         self.menu_item_hide = Gtk.MenuItem(label="Hide")
         self.menu_item_hide.connect("activate", self.on_context_menu_hide)
         self.context_menu.append(self.menu_item_hide)
@@ -125,6 +125,8 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_favorite.connect("activate", self.on_context_menu_favorite)
         self.context_menu.append(self.menu_item_favorite)
 
+        self.context_menu.append(Gtk.SeparatorMenuItem())
+
         self.menu_item_game = Gtk.MenuItem(label="Open game location")
         self.menu_item_game.connect("activate", self.on_context_menu_game)
         self.context_menu.append(self.menu_item_game)
@@ -132,6 +134,16 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_prefix = Gtk.MenuItem(label="Open prefix location")
         self.menu_item_prefix.connect("activate", self.on_context_menu_prefix)
         self.context_menu.append(self.menu_item_prefix)
+
+        self.context_menu.append(Gtk.SeparatorMenuItem())
+
+        self.menu_item_desktop = Gtk.MenuItem(label="Add to Desktop")
+        self.menu_item_desktop.connect("activate", self.on_context_menu_desktop)
+        self.context_menu.append(self.menu_item_desktop)
+
+        self.menu_item_appmenu = Gtk.MenuItem(label="Add to App Menu")
+        self.menu_item_appmenu.connect("activate", self.on_context_menu_appmenu)
+        self.context_menu.append(self.menu_item_appmenu)
 
         self.context_menu.show_all()
 
@@ -351,6 +363,19 @@ class Main(Gtk.ApplicationWindow):
                 else:
                     self.menu_item_prefix.set_sensitive(False)
                     self.current_prefix = None
+
+                # Shortcut menu items — toggle label based on existence
+                desktop_path = f"{desktop_dir}/{game.gameid}.desktop"
+                appmenu_path = f"{app_dir}/{game.gameid}.desktop"
+                if os.path.exists(desktop_path):
+                    self.menu_item_desktop.get_child().set_text("Remove from Desktop")
+                else:
+                    self.menu_item_desktop.get_child().set_text("Add to Desktop")
+
+                if os.path.exists(appmenu_path):
+                    self.menu_item_appmenu.get_child().set_text("Remove from App Menu")
+                else:
+                    self.menu_item_appmenu.get_child().set_text("Add to App Menu")
 
                 self.context_menu.popup_at_pointer(event)
 
@@ -577,6 +602,44 @@ class Main(Gtk.ApplicationWindow):
             return
         subprocess.run(["xdg-open", self.current_prefix], check=True)
 
+    def on_context_menu_desktop(self, menu_item):
+        """Toggle the desktop shortcut for the selected game."""
+        selected = self.flowbox.get_selected_children()
+        if not selected:
+            return
+
+        game = selected[0].game
+        if not game:
+            return
+
+        desktop_path = f"{desktop_dir}/{game.gameid}.desktop"
+        if os.path.exists(desktop_path):
+            remove_shortcut(game, "desktop")
+        else:
+            icon_final = f'{icons_dir}/{game.gameid}.ico'
+            create_shortcut(game, True, "desktop", "", icon_final)
+
+        self.update_list()
+
+    def on_context_menu_appmenu(self, menu_item):
+        """Toggle the application menu shortcut for the selected game."""
+        selected = self.flowbox.get_selected_children()
+        if not selected:
+            return
+
+        game = selected[0].game
+        if not game:
+            return
+
+        appmenu_path = f"{app_dir}/{game.gameid}.desktop"
+        if os.path.exists(appmenu_path):
+            remove_shortcut(game, "appmenu")
+        else:
+            icon_final = f'{icons_dir}/{game.gameid}.ico'
+            create_shortcut(game, True, "appmenu", "", icon_final)
+
+        self.update_list()
+
     # ── Button Handlers (Add / Edit / Delete / Play / Kill / Settings) ───
 
     def on_button_settings_clicked(self, widget):
@@ -680,105 +743,6 @@ class Main(Gtk.ApplicationWindow):
 
                 self.select_first_child()
 
-    # ── UMU-Launcher Install ──────────────────────────────────────────────
-
-    def _show_umu_missing_dialog(self, game):
-        """Show a dialog asking the user to install UMU-Launcher."""
-        dialog = Gtk.MessageDialog(
-            parent=self,
-            flags=Gtk.DialogFlags.MODAL,
-            message_type=Gtk.MessageType.WARNING,
-            buttons=Gtk.ButtonsType.NONE,
-            text="UMU-Launcher is not installed",
-        )
-        dialog.format_secondary_text(
-            "UMU-Launcher is required to launch games. "
-              "Would you like to download it now?"
-        )
-        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
-        dialog.add_button("Download", Gtk.ResponseType.YES)
-        dialog.set_default_response(Gtk.ResponseType.YES)
-
-        response = dialog.run()
-        dialog.destroy()
-
-        if response == Gtk.ResponseType.YES:
-            self._download_and_install_umu(game)
-
-    def _download_and_install_umu(self, game):
-        """Download UMU-Launcher in a background thread with a progress dialog."""
-        progress_window = Gtk.Window()
-        progress_window.set_transient_for(self)
-        progress_window.set_decorated(False)
-        progress_window.set_modal(True)
-        progress_window.set_resizable(False)
-        progress_window.set_default_size(320, -1)
-
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        box.set_margin_start(20)
-        box.set_margin_end(20)
-        box.set_margin_top(20)
-        box.set_margin_bottom(20)
-
-        label = Gtk.Label(label="Downloading UMU-Launcher...")
-        label.set_halign(Gtk.Align.CENTER)
-
-        self._umu_progress = Gtk.ProgressBar()
-        self._umu_progress.set_fraction(0.0)
-        self._umu_progress.set_text("0%")
-        self._umu_progress.set_show_text(True)
-
-        cancel_button = Gtk.Button(label="Cancel")
-        cancel_button.set_halign(Gtk.Align.CENTER)
-
-        box.pack_start(label, False, False, 0)
-        box.pack_start(self._umu_progress, False, False, 0)
-        box.pack_start(cancel_button, False, False, 0)
-        progress_window.add(box)
-        progress_window.show_all()
-
-        cancelled = [False]
-
-        def on_cancel(_btn):
-            cancelled[0] = True
-            GLib.idle_add(progress_window.destroy)
-
-        cancel_button.connect("clicked", on_cancel)
-
-        def on_download_progress(percent):
-            if cancelled[0]:
-                return
-            GLib.idle_add(self._umu_progress.set_fraction, percent / 100.0)
-            GLib.idle_add(self._umu_progress.set_text, f"{percent}%")
-
-        def download_thread():
-            success, status = check_and_install_if_needed(progress_callback=on_download_progress)
-            GLib.idle_add(progress_window.destroy)
-            GLib.idle_add(self._on_umu_download_done, success, status, game)
-
-        thread = threading.Thread(target=download_thread, daemon=True)
-        thread.start()
-
-    def _on_umu_download_done(self, success, status, game):
-        """Callback when UMU download completes."""
-        if success:
-            # Continue with game launch
-            self._launch_game(game)
-        else:
-            error_dialog = Gtk.MessageDialog(
-                parent=self,
-                flags=Gtk.DialogFlags.MODAL,
-                message_type=Gtk.MessageType.ERROR,
-                buttons=Gtk.ButtonsType.OK,
-                text="Download failed",
-            )
-            error_dialog.format_secondary_text(
-                "Could not download UMU-Launcher. "
-                  "Please check your internet connection and try again."
-            )
-            error_dialog.run()
-            error_dialog.destroy()
-
     def _launch_game(self, game, igpu: bool = False):
         """Launch the given game via fungus_run.
 
@@ -825,8 +789,16 @@ class Main(Gtk.ApplicationWindow):
             return
 
         # Check for UMU-Launcher before launching
-        if not is_umu_installed():
-            self._show_umu_missing_dialog(game)
+        if not os.path.isfile(umu_run):
+            dialog = UmuLauncherNotInstalledDialog(self)
+            if dialog.result == Gtk.ResponseType.YES:
+                settings_dialog = SettingsDialog(self)
+                settings_dialog.connect(
+                    "response",
+                    self.on_settings_dialog_response,
+                    settings_dialog,
+                )
+                settings_dialog.show()
             return
 
         self._launch_game(game)
@@ -889,18 +861,16 @@ class Main(Gtk.ApplicationWindow):
                 playtime, hidden, favorite,
             )
 
-            desktop_shortcut_state = add_game_dialog.checkbox_shortcut_desktop.get_active()
-            appmenu_shortcut_state = add_game_dialog.checkbox_shortcut_appmenu.get_active()
-
             icon_temp = os.path.expanduser(add_game_dialog.icon_temp)
             icon_final = f'{add_game_dialog.icons_path}/{title_formatted}.ico'
+
+            # Copy icon to final location (shortcut creation is now a context-menu action)
+            if os.path.isfile(icon_temp):
+                shutil.copyfile(icon_temp, icon_final)
 
             self.backup_games()
             save_games_json(games_json, [*self.games, game])
             self.games.append(game)
-
-            self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
-            self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
 
             self.add_item_list(game)
             self.update_list()
@@ -936,11 +906,9 @@ class Main(Gtk.ApplicationWindow):
             icon_temp = os.path.expanduser(edit_game_dialog.icon_temp)
             icon_final = f'{edit_game_dialog.icons_path}/{title_formatted}.ico'
 
-            desktop_shortcut_state = edit_game_dialog.checkbox_shortcut_desktop.get_active()
-            appmenu_shortcut_state = edit_game_dialog.checkbox_shortcut_appmenu.get_active()
-
-            self.add_shortcut(game, desktop_shortcut_state, "desktop", icon_temp, icon_final)
-            self.add_shortcut(game, appmenu_shortcut_state, "appmenu", icon_temp, icon_final)
+            # Copy icon to final location (shortcut creation is now a context-menu action)
+            if os.path.isfile(icon_temp):
+                shutil.copyfile(icon_temp, icon_final)
 
             save_games_json(games_json, self.games)
             self.update_list()
@@ -1030,87 +998,13 @@ class Main(Gtk.ApplicationWindow):
     # ── Shortcut & Icon Helpers ──────────────────────────────────────────
 
     def set_image_shortcut_icon(self, title, icons_path, icon_temp):
-        """Copy the icon for *title* into *icon_temp* for use in the add/edit dialog."""
-        title_formatted = format_title(title)
-
-        icon_path = os.path.join(icons_path, f"{title_formatted}.ico")
-
-        if os.path.exists(icon_path):
-            shutil.copyfile(icon_path, icon_temp)
-        if not os.path.exists(icon_path):
-            icon_temp = fungus_png
-
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(icon_temp)
-        scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-
-        image = Gtk.Image.new_from_file(icon_temp)
-        image.set_from_pixbuf(scaled_pixbuf)
-
-        return image
+        """Delegate to the shared shortcut icon helper."""
+        return set_image_shortcut_icon(title, icons_path, icon_temp)
 
     def add_shortcut(self, game, shortcut_state, shortcut, icon_temp, icon_final):
-        """Create a .desktop shortcut for *game* (desktop or appmenu) if *shortcut_state* is True."""
-        applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
-        desktop_shortcut_path = f"{desktop_dir}/{game.gameid}.desktop"
-
-        if shortcut == "desktop" and not shortcut_state:
-            self.remove_shortcut(game, shortcut)
-            if os.path.isfile(os.path.expanduser(icon_temp)):
-                os.rename(os.path.expanduser(icon_temp), icon_final)
-            return
-        if shortcut == "appmenu" and not shortcut_state:
-            self.remove_shortcut(game, shortcut)
-            if os.path.isfile(os.path.expanduser(icon_temp)):
-                os.rename(os.path.expanduser(icon_temp), icon_final)
-            return
-
-        if os.path.isfile(os.path.expanduser(icon_temp)):
-            os.rename(os.path.expanduser(icon_temp), icon_final)
-
-        new_icon_path = f"{icons_dir}/{game.gameid}.ico"
-        if not os.path.exists(new_icon_path):
-            new_icon_path = fungus_png
-
-        game_directory = os.path.dirname(game.path)
-
-        desktop_file_content = (
-            f'[Desktop Entry]\n'
-            f'Name={game.title}\n'
-            f'Exec={fungus_run} --game {game.gameid}\n'
-            f'Icon={new_icon_path}\n'
-                f'Type=Application\n'
-                f'Categories=Game;\n'
-                f'Path={game_directory}\n'
-        )
-
-        if not os.path.exists(app_dir):
-            os.makedirs(app_dir)
-
-        if not os.path.exists(desktop_dir):
-            os.makedirs(desktop_dir)
-
-        if shortcut == "appmenu":
-            with open(applications_shortcut_path, 'w') as appmenu_file:
-                appmenu_file.write(desktop_file_content)
-            os.chmod(applications_shortcut_path, 0o755)
-
-        if shortcut == "desktop":
-            with open(desktop_shortcut_path, 'w') as desktop_file:
-                desktop_file.write(desktop_file_content)
-            os.chmod(desktop_shortcut_path, 0o755)
+        """Delegate to the shared shortcut creation helper."""
+        create_shortcut(game, shortcut_state, shortcut, icon_temp, icon_final)
 
     def remove_shortcut(self, game, shortcut):
-        """Delete the .desktop shortcut for *game* (desktop, appmenu, or both)."""
-        applications_shortcut_path = f"{app_dir}/{game.gameid}.desktop"
-        desktop_shortcut_path = f"{desktop_dir}/{game.gameid}.desktop"
-        if shortcut == "appmenu":
-            if os.path.exists(applications_shortcut_path):
-                os.remove(applications_shortcut_path)
-        if shortcut == "desktop":
-            if os.path.exists(desktop_shortcut_path):
-                os.remove(desktop_shortcut_path)
-        if shortcut == "both":
-            if os.path.exists(applications_shortcut_path):
-                os.remove(applications_shortcut_path)
-            if os.path.exists(desktop_shortcut_path):
-                os.remove(desktop_shortcut_path)
+        """Delegate to the shared shortcut removal helper."""
+        remove_shortcut(game, shortcut)

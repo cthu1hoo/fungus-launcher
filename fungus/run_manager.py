@@ -14,6 +14,7 @@ from threading import Thread, Event
 from typing import ClassVar
 
 from fungus.logger import get_logger
+from fungus.splash_window import SplashWindow
 
 log = get_logger(__name__)
 
@@ -24,7 +25,6 @@ from gi.repository import Gtk, GLib  # type: ignore
 from fungus.config_manager import ConfigManager
 from fungus.constants import (
     envar_dir,
-    fungus_png,
     games_json,
     share_dir,
     umu_run,
@@ -32,7 +32,7 @@ from fungus.constants import (
 from fungus.game_model import Game, load_games_json, save_games_json
 from fungus.path_manager import PathManager
 from fungus.utils import has_proton_installed, is_executable_in_whitelist
-from fungus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
+from fungus.dialogs import SandboxWarningDialog
 from fungus.umu_manager import proton_to_steamrt_variant
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
@@ -118,8 +118,8 @@ class FungusRun:
         self.game = game
         self.igpu = igpu
         self.process = None
-        self.splash_window = None
-        self.error_output = []
+        self.splash_window: SplashWindow | None = None
+        self.error_output: list[str] = []
         self._cleanup_event = Event()  # signals cleanup thread to stop
 
         self.load_config()
@@ -421,9 +421,17 @@ class FungusRun:
 
     def show_error_dialog_steam_runtime(self):
         """Show error when UMU Steam Runtime is not available."""
-        SteamRuntimeWarningDialog()
-        Gtk.main_quit()
-        sys.exit()
+        from fungus.dialogs import create_error_dialog
+
+        create_error_dialog(
+            title="Fungus Launcher",
+            primary="The UMU Steam Runtime directory was not found.",
+            secondary=(
+                "Games using UMU-Launcher will not be able to run. "
+                "Please open Settings → UMU-Launcher and update the runtime."
+            ),
+            quit_app=True,
+        )
 
     def _show_spawn_error(self, error_msg: str) -> None:
         """Show an error dialog when the process could not be spawned."""
@@ -431,194 +439,54 @@ class FungusRun:
             self.splash_window.destroy()
             self.splash_window = None
 
-        dialog = Gtk.Dialog(title="Fungus Launcher")
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(fungus_png)
+        from fungus.dialogs import create_error_dialog
 
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        label = Gtk.Label(
-            label="The game runner could not be started.",
+        create_error_dialog(
+            title="Fungus Launcher",
+            primary="The game runner could not be started.",
+            secondary="Check the terminal output for details.",
+            error_text=error_msg,
+            quit_app=True,
         )
-        label.set_halign(Gtk.Align.CENTER)
-        label.set_line_wrap(True)
-        label.set_max_width_chars(60)
-
-        label2 = Gtk.Label(
-            label="Check the terminal output for details.",
-        )
-        label2.set_halign(Gtk.Align.CENTER)
-
-        box_top.pack_start(label, True, True, 0)
-        box_top.pack_start(label2, True, True, 0)
-
-        if error_msg:
-            scrolled = Gtk.ScrolledWindow()
-            scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-            scrolled.set_min_content_height(120)
-            text_view = Gtk.TextView()
-            text_view.set_editable(False)
-            text_view.set_cursor_visible(False)
-            buffer = text_view.get_buffer()
-            buffer.set_text(error_msg)
-            scrolled.add(text_view)
-            box_top.pack_start(scrolled, True, True, 0)
-
-        button_ok = Gtk.Button(label="Ok")
-        button_ok.set_size_request(150, -1)
-        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_ok, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
-        Gtk.main_quit()
-        sys.exit()
 
     def _show_process_error(self, exit_code: int) -> bool:
         """Show process error in the splash window with accumulated output."""
         if not self.splash_window:
             self.show_splash_window()
 
-        # Update window title with exit code
         if self.splash_window:
-            current_title = self.splash_window.get_title() or ""
-            self.splash_window.set_title(f"{current_title} — exited with code {exit_code}")
-
-        # Show accumulated stderr in the text view
-        if self.error_output:
-            error_text = "\n".join(self.error_output)
-            self._append_output(f"\n--- stderr ({len(self.error_output)} lines) ---")
-            self._append_output(error_text)
-
-        # Reveal output view and close button
-        self.scrolled_output.set_visible(True)
-        self.close_button.set_visible(True)
-        self.close_button.set_sensitive(True)
+            self.splash_window.show_error(exit_code, self.error_output)
 
         return False
 
     def show_error_dialog_no_proton(self):
         """Show error when no proton versions are installed at all."""
-        dialog = Gtk.Dialog(title="Fungus Launcher")
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(fungus_png)
+        from fungus.dialogs import create_error_dialog
 
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
-
-        label = Gtk.Label(label="No Proton version is installed.")
-        label.set_halign(Gtk.Align.CENTER)
-
-        label2 = Gtk.Label(
-            label="Please install one via Settings → Proton Manager.",
+        create_error_dialog(
+            title="Fungus Launcher",
+            primary="No Proton version is installed.",
+            secondary="Please install one via Settings → Proton Manager.",
+            quit_app=True,
         )
-        label2.set_halign(Gtk.Align.CENTER)
-
-        box_top.pack_start(label, True, True, 0)
-        box_top.pack_start(label2, True, True, 0)
-
-        button_ok = Gtk.Button(label="Ok")
-        button_ok.set_size_request(150, -1)
-        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_ok, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
-        Gtk.main_quit()
-        sys.exit()
 
     def show_error_dialog(self, protonpath=None, network_error=False):
         """Show a generic error dialog for missing Proton or network errors."""
-        dialog = Gtk.Dialog(title="Fungus Launcher")
-        dialog.set_resizable(False)
-        dialog.set_icon_from_file(fungus_png)
-
-        content_area = dialog.get_content_area()
-        content_area.set_border_width(0)
-        content_area.set_halign(Gtk.Align.CENTER)
-        content_area.set_valign(Gtk.Align.CENTER)
-        content_area.set_vexpand(True)
-        content_area.set_hexpand(True)
-
-        box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box_top.set_margin_start(20)
-        box_top.set_margin_end(20)
-        box_top.set_margin_top(20)
-        box_top.set_margin_bottom(20)
+        from fungus.dialogs import create_error_dialog
 
         if network_error:
-            label = Gtk.Label(label="Internet connection error.")
-            label.set_halign(Gtk.Align.CENTER)
-            box_top.pack_start(label, True, True, 0)
+            primary = "Internet connection error."
+            secondary = None
         else:
-            label = Gtk.Label(label="%s was not found." % protonpath)
-            label.set_halign(Gtk.Align.CENTER)
+            primary = f"{protonpath} was not found."
+            secondary = "Please install it or use another Proton version."
 
-            label2 = Gtk.Label(
-                label="Please install it or use another Proton version.",
-            )
-            label2.set_halign(Gtk.Align.CENTER)
-
-            box_top.pack_start(label, True, True, 0)
-            box_top.pack_start(label2, True, True, 0)
-
-        button_ok = Gtk.Button(label="Ok")
-        button_ok.set_size_request(150, -1)
-        button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
-
-        box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
-        box_bottom.pack_start(button_ok, True, True, 0)
-
-        content_area.add(box_top)
-        content_area.add(box_bottom)
-
-        dialog.show_all()
-        dialog.run()
-        dialog.destroy()
-        Gtk.main_quit()
-        sys.exit()
+        create_error_dialog(
+            title="Fungus Launcher",
+            primary=primary,
+            secondary=secondary,
+            quit_app=True,
+        )
 
     def load_env_from_file(self, filename=envar_dir):
         """Read key=value pairs from *filename* and merge them into os.environ.
@@ -733,72 +601,27 @@ class FungusRun:
             except psutil.NoSuchProcess:
                 pass
 
-    def show_splash_window(self):
+    def show_splash_window(self) -> None:
         """Create and display the splash window with window title and output view."""
         title = self.game.title or self.game.gameid or ""
-        self.splash_window = Gtk.Window(title=title)
-        self.splash_window.set_decorated(True)
-        self.splash_window.set_resizable(True)
-        self.splash_window.set_default_size(840, 400)
-        self.splash_window.set_icon_from_file(fungus_png)
 
-        frame = Gtk.Frame()
-        frame.set_label_align(0.5, 0.5)
-        frame.set_shadow_type(Gtk.ShadowType.ETCHED_IN)
+        def on_close() -> None:
+            Gtk.main_quit()
+            sys.exit(0)
 
-        grid = Gtk.Grid()
-        grid.set_hexpand(True)
-        grid.set_vexpand(True)
-        grid.set_row_spacing(10)
-        frame.add(grid)
-
-        # Live output text view (hidden until output arrives)
-        self.output_buffer = Gtk.TextBuffer()
-        self.text_view = Gtk.TextView(buffer=self.output_buffer)
-        self.text_view.set_editable(False)
-        self.text_view.set_cursor_visible(False)
-        self.text_view.set_monospace(True)
-        self.text_view.set_margin_top(5)
-        self.text_view.set_margin_bottom(5)
-        self.text_view.set_margin_start(10)
-        self.text_view.set_margin_end(10)
-        self.text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
-        self.text_view.get_style_context().add_class("output-view")
-
-        self.scrolled_output = Gtk.ScrolledWindow()
-        self.scrolled_output.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-        self.scrolled_output.set_min_content_height(120)
-        self.scrolled_output.set_hexpand(True)
-        self.scrolled_output.set_vexpand(True)
-        self.scrolled_output.set_visible(False)
-        self.scrolled_output.add(self.text_view)
-        grid.attach(self.scrolled_output, 0, 1, 1, 1)
-
-        # Close button (hidden until error)
-        self.close_button = Gtk.Button(label="Close")
-        self.close_button.set_sensitive(False)
-        self.close_button.set_size_request(150, -1)
-        self.close_button.connect("clicked", self._on_splash_close)
-        grid.attach(self.close_button, 0, 2, 1, 1)
-
-        self.splash_window.add(frame)
-        self.splash_window.show_all()
+        self.splash_window = SplashWindow(title, on_close)
+        self.splash_window.show()
 
     def _on_splash_close(self, _widget):
         """Close the splash window and quit the application."""
         if self.splash_window:
-            self.splash_window.destroy()
+            self.splash_window.close()
             self.splash_window = None
-        Gtk.main_quit()
-        sys.exit(0)
 
     def _append_output(self, line: str) -> None:
-        """Append a line to the output text buffer."""
-        buf = self.output_buffer
-        end = buf.get_end_iter()
-        buf.insert(end, line + "\n")
-        # Scroll to bottom
-        self.text_view.scroll_to_iter(end, 0.0, True, 0.0, 1.0)
+        """Delegate to the splash window."""
+        if self.splash_window:
+            self.splash_window.append_output(line)
 
     def on_output(self, source, condition):
         """GLib I/O watch callback — reads lines from stdout/stderr.
@@ -837,10 +660,9 @@ class FungusRun:
         return True
 
     def _show_output_in_splash(self, line: str) -> None:
-        """Append a line to the splash output text view."""
-        if self.splash_window and self.scrolled_output:
-            self.scrolled_output.set_visible(True)
-            self._append_output(line)
+        """Delegate to the splash window."""
+        if self.splash_window:
+            self.splash_window.append_output(line)
 
     def check_game_output(self, clean_line):
         """Detect when the game has started and close the splash window.
@@ -858,10 +680,9 @@ class FungusRun:
             GLib.timeout_add_seconds(0, self.close_splash_window)
 
     def close_splash_window(self):
-        """Destroy the splash window and reset the reference."""
+        """Hide the splash window."""
         if self.splash_window:
-            self.splash_window.destroy()
-            self.splash_window = None
+            self.splash_window.hide()
 
     def on_sigusr1(self, signum, frame):
         """Handle SIGUSR1: kill children, then terminate ourselves via SIGTERM."""
