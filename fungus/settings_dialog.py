@@ -144,32 +144,32 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.progress_umu.set_hexpand(True)
 
         # ── Steam Runtime section ─────────────────────────────────────────
-        self.label_umu_runtime = Gtk.Label(label="Steam Runtime")
-        self.label_umu_runtime.set_halign(Gtk.Align.START)
+        self.label_steam_runtime = Gtk.Label(label="Steam Runtime")
+        self.label_steam_runtime.set_halign(Gtk.Align.START)
 
-        self.label_umu_runtime_status = Gtk.Label(label="Not checked")
-        self.label_umu_runtime_status.set_halign(Gtk.Align.START)
-        self.label_umu_runtime_status.set_margin_start(10)
-        self.label_umu_runtime_status.set_max_width_chars(20)
-        self.label_umu_runtime_status.set_ellipsize(Pango.EllipsizeMode.END)
+        self.label_steam_runtime_status = Gtk.Label(label="Not checked")
+        self.label_steam_runtime_status.set_halign(Gtk.Align.START)
+        self.label_steam_runtime_status.set_margin_start(10)
+        self.label_steam_runtime_status.set_max_width_chars(20)
+        self.label_steam_runtime_status.set_ellipsize(Pango.EllipsizeMode.END)
 
-        self.label_umu_runtime_variant = Gtk.Label(label="Expected: steamrt3")
-        self.label_umu_runtime_variant.set_halign(Gtk.Align.START)
-        self.label_umu_runtime_variant.set_margin_start(10)
-        self.label_umu_runtime_variant.set_max_width_chars(20)
-        self.label_umu_runtime_variant.set_ellipsize(Pango.EllipsizeMode.END)
-        self.label_umu_runtime_variant.set_sensitive(False)  # greyed out until runner selected
+        self.label_steam_runtime_variant = Gtk.Label(label="Expected: steamrt3")
+        self.label_steam_runtime_variant.set_halign(Gtk.Align.START)
+        self.label_steam_runtime_variant.set_margin_start(10)
+        self.label_steam_runtime_variant.set_max_width_chars(20)
+        self.label_steam_runtime_variant.set_ellipsize(Pango.EllipsizeMode.END)
+        self.label_steam_runtime_variant.set_sensitive(False)  # greyed out until runner selected
 
-        self.button_umu_runtime = Gtk.Button(label="Update Runtime")
-        self.button_umu_runtime.set_image(
+        self.button_steam_runtime = Gtk.Button(label="Update Runtime")
+        self.button_steam_runtime.set_image(
             Gtk.Image.new_from_icon_name("system-run-symbolic", Gtk.IconSize.BUTTON))
-        self.button_umu_runtime.set_image_position(Gtk.PositionType.LEFT)
-        self.button_umu_runtime.connect("clicked", self.on_button_umu_runtime_clicked)
-        self.button_umu_runtime.set_size_request(140, -1)
+        self.button_steam_runtime.set_image_position(Gtk.PositionType.LEFT)
+        self.button_steam_runtime.connect("clicked", self.on_button_steam_runtime_clicked)
+        self.button_steam_runtime.set_size_request(140, -1)
 
-        self.progress_umu_runtime = Gtk.ProgressBar()
-        self.progress_umu_runtime.set_visible(False)
-        self.progress_umu_runtime.set_hexpand(True)
+        self.progress_steam_runtime = Gtk.ProgressBar()
+        self.progress_steam_runtime.set_visible(False)
+        self.progress_steam_runtime.set_hexpand(True)
 
         self.label_miscellaneous = Gtk.Label(label="Miscellaneous")
         self.label_miscellaneous.set_halign(Gtk.Align.START)
@@ -312,18 +312,18 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_umu.attach(self.progress_umu, 0, 4, 2, 1)
 
         # Steam Runtime section
-        self.label_umu_runtime_last = Gtk.Label(label="Last checked: -")
-        self.label_umu_runtime_last.set_halign(Gtk.Align.START)
-        self.label_umu_runtime_last.set_margin_start(10)
-        self.label_umu_runtime_last.set_max_width_chars(30)
-        self.label_umu_runtime_last.set_ellipsize(Pango.EllipsizeMode.END)
+        self.label_steam_runtime_last = Gtk.Label(label="Last checked: -")
+        self.label_steam_runtime_last.set_halign(Gtk.Align.START)
+        self.label_steam_runtime_last.set_margin_start(10)
+        self.label_steam_runtime_last.set_max_width_chars(30)
+        self.label_steam_runtime_last.set_ellipsize(Pango.EllipsizeMode.END)
 
-        grid_umu.attach(self.label_umu_runtime, 0, 5, 1, 1)
-        grid_umu.attach(self.label_umu_runtime_variant, 0, 6, 1, 1)
-        grid_umu.attach(self.label_umu_runtime_status, 0, 7, 1, 1)
-        grid_umu.attach(self.label_umu_runtime_last, 0, 8, 1, 1)
-        grid_umu.attach(self.button_umu_runtime, 0, 9, 1, 1)
-        grid_umu.attach(self.progress_umu_runtime, 0, 10, 2, 1)
+        grid_umu.attach(self.label_steam_runtime, 0, 5, 1, 1)
+        grid_umu.attach(self.label_steam_runtime_variant, 0, 6, 1, 1)
+        grid_umu.attach(self.label_steam_runtime_status, 0, 7, 1, 1)
+        grid_umu.attach(self.label_steam_runtime_last, 0, 8, 1, 1)
+        grid_umu.attach(self.button_steam_runtime, 0, 9, 1, 1)
+        grid_umu.attach(self.progress_steam_runtime, 0, 10, 2, 1)
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
@@ -392,6 +392,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.show_all()
         self.progress_umu.set_visible(False)
+        self.progress_steam_runtime.set_visible(False)
 
         self.track_modifications(self.box)
 
@@ -501,11 +502,11 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         runner = self.combobox_runner.get_active_text()
         if runner:
             variant = proton_to_steamrt_variant(runner)
-            self.label_umu_runtime_variant.set_text(f"Expected: {variant}")
-            self.label_umu_runtime_variant.set_sensitive(True)
+            self.label_steam_runtime_variant.set_text(f"Expected: {variant}")
+            self.label_steam_runtime_variant.set_sensitive(True)
         else:
-            self.label_umu_runtime_variant.set_text("Expected: steamrt3")
-            self.label_umu_runtime_variant.set_sensitive(False)
+            self.label_steam_runtime_variant.set_text("Expected: steamrt3")
+            self.label_steam_runtime_variant.set_sensitive(False)
 
     def on_entry_changed(self, widget, entry):
         """Remove the 'required' CSS class once the entry has text."""
@@ -696,13 +697,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             error_dialog.run()
             error_dialog.destroy()
 
-    def on_button_umu_runtime_clicked(self, widget):
+    def on_button_steam_runtime_clicked(self, widget):
         """Trigger Steam Runtime download/update in a background thread."""
         widget.set_sensitive(False)
-        self.progress_umu_runtime.set_visible(True)
-        self.progress_umu_runtime.set_fraction(0.0)
-        self.progress_umu_runtime.set_text("0%")
-        self.label_umu_runtime_status.set_text("Updating…")
+        self.progress_steam_runtime.set_visible(True)
+        self.progress_steam_runtime.set_fraction(0.0)
+        self.progress_steam_runtime.set_text("0%")
+        self.label_steam_runtime_status.set_text("Updating…")
 
         def runtime_thread():
             runner = self.get_default_runner()
@@ -711,10 +712,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                 return
 
             def update_progress(line):
-                GLib.idle_add(self.progress_umu_runtime.set_text, line.strip())
+                GLib.idle_add(self.progress_steam_runtime.set_text, line.strip())
 
             def progress_cb(percent):
-                GLib.idle_add(self.progress_umu_runtime.set_fraction, percent / 100.0)
+                GLib.idle_add(self.progress_steam_runtime.set_fraction, percent / 100.0)
                 GLib.idle_add(update_progress, "Updating…")
 
             def on_success():
@@ -729,12 +730,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def _on_runtime_done(self, success: bool, message: str) -> bool:
         """Callback after Steam Runtime update completes."""
-        self.button_umu_runtime.set_sensitive(True)
-        self.progress_umu_runtime.set_visible(False)
-        self.label_umu_runtime_status.set_text(message)
+        self.button_steam_runtime.set_sensitive(True)
+        self.progress_steam_runtime.set_visible(False)
+        self.label_steam_runtime_status.set_text(message)
 
         if success:
-            self.progress_umu_runtime.set_fraction(1.0)
+            self.progress_steam_runtime.set_fraction(1.0)
         else:
             error_dialog = Gtk.MessageDialog(
                 parent=self.parent,
@@ -827,9 +828,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         # Load Steam Runtime last-check time
         last_check = get_steamrt_last_check()
         if last_check:
-            self.label_umu_runtime_last.set_text(f"Last checked: {last_check}")
+            self.label_steam_runtime_last.set_text(f"Last checked: {last_check}")
         else:
-            self.label_umu_runtime_last.set_text("Last checked: -")
+            self.label_steam_runtime_last.set_text("Last checked: -")
 
     def load_liststore_from_file(self, filename=envar_dir):
         """Read environment variable lines from *filename* and populate the liststore."""
