@@ -30,9 +30,7 @@ from fungus.game_model import Game, load_games_json, save_games_json
 from fungus.path_manager import PathManager
 from fungus.utils import has_proton_installed, is_executable_in_whitelist
 from fungus.dialogs import SandboxWarningDialog, SteamRuntimeWarningDialog
-
-# Path to the UMU Steam Runtime (used by umu-run)
-UMU_STEAMRT_DIR = os.path.expanduser("~/.local/share/umu/steamrt3")
+from fungus.umu_manager import proton_to_steamrt_variant
 
 compatibility_dir = os.path.expanduser("~/.local/share/Steam/compatibilitytools.d")
 os.makedirs(compatibility_dir, exist_ok=True)
@@ -120,11 +118,14 @@ class FungusRun:
             os.environ["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
             os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
 
-        # Set environment variables from game properties
+        # Resolve the effective runner once — used for runtime check and env vars
+        proton_dir = self.game.runner or ""
+
+        # Set environment variables for UMU-Launcher
         os.environ["GAMEID"] = self.game.protonfix or self.game.gameid or ""
         os.environ["WINEPREFIX"] = self.game.prefix or ""
-        if self.game.runner:
-            os.environ["PROTONPATH"] = self.game.runner
+        if proton_dir:
+            os.environ["PROTONPATH"] = proton_dir
 
         self.start_time = time.time()
 
@@ -136,13 +137,16 @@ class FungusRun:
         ):
             os.environ["PROTONFIXES_DISABLE"] = "1"
 
-        # Validate that the UMU Steam Runtime is available
-        if not os.path.isdir(UMU_STEAMRT_DIR):
+        # Validate that the correct Steam Runtime is available for this Proton
+        steamrt_dir = os.path.expanduser(
+            f"~/.local/share/umu/{proton_to_steamrt_variant(proton_dir)}"
+        )
+        if not os.path.isdir(steamrt_dir):
             self.close_splash_window()
             self.show_error_dialog_steam_runtime()
 
         # Validate that the selected Proton directory exists
-        protonpath = os.environ.get("PROTONPATH")
+        protonpath = proton_dir
         if protonpath:
             protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
             if not protonpath_path.is_dir():
@@ -602,11 +606,10 @@ class FungusRun:
         return env_from_file
 
     def load_config(self):
-        """Load discrete-GPU, default-runner, and game-directories from config."""
+        """Load discrete-GPU and game-directories from config."""
         cfg = ConfigManager()
 
         self.discrete_gpu = cfg.get_bool("discrete-gpu", False)
-        self.default_runner = cfg.get("default-runner", "")
         self.game_directories = cfg.get("game-directories", "").strip()
 
     def _watchdog_loop(self):

@@ -24,6 +24,7 @@ from fungus.umu_manager import (
     get_installed_umu_version,
     get_latest_umu_version,
     get_steamrt_last_check,
+    proton_to_steamrt_variant,
     save_steamrt_last_check,
     update_steam_runtime,
 )
@@ -151,6 +152,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.label_umu_runtime_status.set_margin_start(10)
         self.label_umu_runtime_status.set_max_width_chars(20)
         self.label_umu_runtime_status.set_ellipsize(Pango.EllipsizeMode.END)
+
+        self.label_umu_runtime_variant = Gtk.Label(label="Expected: steamrt3")
+        self.label_umu_runtime_variant.set_halign(Gtk.Align.START)
+        self.label_umu_runtime_variant.set_margin_start(10)
+        self.label_umu_runtime_variant.set_max_width_chars(20)
+        self.label_umu_runtime_variant.set_ellipsize(Pango.EllipsizeMode.END)
+        self.label_umu_runtime_variant.set_sensitive(False)  # greyed out until runner selected
 
         self.button_umu_runtime = Gtk.Button(label="Update Runtime")
         self.button_umu_runtime.set_image(
@@ -311,10 +319,11 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.label_umu_runtime_last.set_ellipsize(Pango.EllipsizeMode.END)
 
         grid_umu.attach(self.label_umu_runtime, 0, 5, 1, 1)
-        grid_umu.attach(self.label_umu_runtime_status, 0, 6, 1, 1)
-        grid_umu.attach(self.label_umu_runtime_last, 0, 7, 1, 1)
-        grid_umu.attach(self.button_umu_runtime, 0, 8, 1, 1)
-        grid_umu.attach(self.progress_umu_runtime, 0, 9, 2, 1)
+        grid_umu.attach(self.label_umu_runtime_variant, 0, 6, 1, 1)
+        grid_umu.attach(self.label_umu_runtime_status, 0, 7, 1, 1)
+        grid_umu.attach(self.label_umu_runtime_last, 0, 8, 1, 1)
+        grid_umu.attach(self.button_umu_runtime, 0, 9, 1, 1)
+        grid_umu.attach(self.progress_umu_runtime, 0, 10, 2, 1)
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
@@ -377,7 +386,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.box.add(box_bottom)
 
         self.populate_combobox_with_runners()
+        self.combobox_runner.connect("changed", self._on_runner_changed)
         self.load_config()
+        # Update runtime display to reflect the loaded config selection
+        self._update_runtime_variant()
 
         self.show_all()
         self.progress_umu.set_visible(False)
@@ -493,6 +505,23 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         """Fill the Proton runner combobox with available runners."""
         from fungus.utils import populate_combobox_with_runners as _pop
         _pop(self.combobox_runner)
+
+    def _on_runner_changed(self, combobox):
+        """Handle runner selection change: update runtime variant display."""
+        self._update_runtime_variant()
+
+    def _update_runtime_variant(self):
+        """Update the runtime variant label based on the selected Proton runner."""
+        runner = self.combobox_runner.get_active_text()
+        if runner:
+            variant = proton_to_steamrt_variant(runner)
+            self.label_umu_runtime_variant.set_text(f"Expected: {variant}")
+            self.label_umu_runtime_variant.set_sensitive(True)
+            # Invalidate last-checked since the runtime may differ
+            self.label_umu_runtime_last.set_text("Last checked: -")
+        else:
+            self.label_umu_runtime_variant.set_text("Expected: steamrt3")
+            self.label_umu_runtime_variant.set_sensitive(False)
 
     def on_entry_changed(self, widget, entry):
         """Remove the 'required' CSS class once the entry has text."""

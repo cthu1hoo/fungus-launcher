@@ -6,6 +6,7 @@ locally installed version, and download/install the binary.
 """
 
 import os
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -27,6 +28,51 @@ STEAMRT_CHECK_FILE = os.path.join(UMU_INSTALL_DIR, "steamrt.txt")
 
 # Path to the umu-run binary (may differ from UMU_BIN_PATH depending on deployment)
 def get_umu_run_path() -> str:
+    """Return the path to the umu-run binary."""
+    from fungus.constants import umu_run
+    return str(umu_run)
+
+
+def extract_proton_version(proton_dir: str | None) -> str | None:
+    """Extract the major Proton version number from a directory name.
+
+    Handles common naming conventions:
+        "Proton-11.0-1"     → "11"
+        "Proton-10.0-1"     → "10"
+        "GE-Proton11-1"     → "11"
+        "GE-Proton10-1"     → "10"
+        "GE-Proton9-11"     → "9"
+        "EM-1.0"            → "1"
+
+    Returns ``None`` if the version cannot be parsed.
+    """
+    name = proton_dir
+    if not name:
+        return None
+
+    # Strip known prefixes
+    for prefix in ("GE-Proton", "Proton-", "EM-"):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+            break
+
+    # Extract leading digits
+    match = re.match(r"(\d+)", name)
+    return match.group(1) if match else None
+
+
+def proton_to_steamrt_variant(proton_dir: str | None) -> str:
+    """Return the expected Steam Runtime variant for a Proton directory name.
+
+    Proton major version >= 11 uses steamrt4; everything else uses steamrt3.
+    Falls back to ``"steamrt3"`` when the version cannot be parsed.
+    """
+    version = extract_proton_version(proton_dir)
+    if version is None:
+        return "steamrt3"
+    if int(version) >= 11:
+        return "steamrt4"
+    return "steamrt3"
     """Return the path to the umu-run binary."""
     from fungus.constants import umu_run
     return str(umu_run)
@@ -251,8 +297,8 @@ def update_steam_runtime(
     """Trigger the UMU Steam Runtime download/update for a given Proton path.
 
     Runs ``umu-run wineprefixcreate /usr/bin/true`` with the appropriate
-    ``PROTONPATH`` environment variable, which causes umu-run to download
-    and install the Steam Runtime (steamrt3) if missing.
+    ``PROTONPATH`` and ``PROTONVERSION`` environment variables, which causes
+    umu-run to download and install the correct Steam Runtime variant if missing.
 
     Args:
         protonpath:         The Proton directory name (e.g. ``"Proton-9.0"``).
@@ -272,6 +318,9 @@ def update_steam_runtime(
     env = os.environ.copy()
     env["GAMEID"] = "umu-update-handshake"
     env["PROTONPATH"] = str(proton_path)
+    proton_version = extract_proton_version(protonpath)
+    if proton_version:
+        env["PROTONVERSION"] = proton_version
 
     try:
         proc = subprocess.Popen(
