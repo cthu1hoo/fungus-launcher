@@ -80,7 +80,7 @@ def fungus_run(tmp_path, game, mock_gtk):
     mock_cfg.get_bool.return_value = False
     mock_cfg.get.return_value = ""
 
-    with patch("fungus.run_manager.ConfigManager", return_value=mock_cfg):
+    with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
         run = FungusRun(game, igpu=False)
 
     # Replace the game object with one that has an absolute path so
@@ -185,7 +185,7 @@ class TestResolveCommandPath:
         mock_cfg.get_bool.return_value = False
         mock_cfg.get.return_value = ""
 
-        with patch("fungus.run_manager.ConfigManager", return_value=mock_cfg):
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
             run = FungusRun(game)
 
         run._resolve_command_path()
@@ -214,7 +214,7 @@ class TestResolveCommandPath:
         mock_cfg.get_bool.return_value = False
         mock_cfg.get.return_value = ""
 
-        with patch("fungus.run_manager.ConfigManager", return_value=mock_cfg):
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
             run = FungusRun(game)
 
         run._resolve_command_path()
@@ -405,7 +405,7 @@ class TestLoadConfig:
         mock_cfg.get_bool.return_value = True
         mock_cfg.get.return_value = ""
 
-        with patch("fungus.run_manager.ConfigManager", return_value=mock_cfg):
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
             run = FungusRun(game)
 
         assert run.discrete_gpu is True
@@ -418,7 +418,7 @@ class TestLoadConfig:
         mock_cfg.get_bool.return_value = False
         mock_cfg.get.return_value = "/home/user/Games"
 
-        with patch("fungus.run_manager.ConfigManager", return_value=mock_cfg):
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
             run = FungusRun(game)
 
         assert run.game_directories == "/home/user/Games"

@@ -33,12 +33,12 @@ def main() -> None:
     win.connect("destroy", Gtk.main_quit)
     Gtk.main()
 from fungus.proton_manager import (
+    DEFAULT_UPSTREAM_URLS,
     RATE_LIMITED_MSG,
-    _cache_key,
-    _fetch_with_cache,
+    clear_cache,
     download_and_extract,
+    fetch_all_releases,
     get_arch_asset,
-    get_cache_dir,
     get_installed_path,
     remove_path,
 )
@@ -168,17 +168,7 @@ class ProtonDownloader(Gtk.Dialog):
 
     def _clear_cache(self):
         """Remove cached release data for both upstreams."""
-        urls = [
-            "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
-            "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
-        ]
-        for url in urls:
-            cache_path = get_cache_dir() / _cache_key(url)
-            try:
-                cache_path.unlink(missing_ok=True)
-                log.debug("Cache removed: %s", url)
-            except OSError as exc:
-                log.warning("Cache removal failed: %s", exc)
+        clear_cache()
 
     def _on_refresh_clicked(self, widget):
         """Clear cache and re-fetch releases."""
@@ -216,15 +206,12 @@ class ProtonDownloader(Gtk.Dialog):
     # ── Background fetch ──────────────────────────────────────────────
 
     def _fetch_releases_async(self):
-        """Fetch releases from GitHub in a background thread, then update UI."""
+        """Fetch releases from all upstreams in a background thread, then update UI."""
         log.debug("Starting async fetch...")
         try:
-            ge_releases = _fetch_with_cache(
-                "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
-            )
-            em_releases = _fetch_with_cache(
-                "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
-            )
+            all_releases = fetch_all_releases()
+            ge_releases = all_releases.get(DEFAULT_UPSTREAM_URLS[0], [])
+            em_releases = all_releases.get(DEFAULT_UPSTREAM_URLS[1], [])
             log.info("GE-Proton: %d, Proton-EM: %d", len(ge_releases), len(em_releases))
 
             result = GLib.idle_add(self._render_releases, ge_releases, em_releases)

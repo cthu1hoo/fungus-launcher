@@ -27,6 +27,7 @@ from fungus.constants import (
     icons_dir,
     prefixes_dir,
 )
+from fungus.dispatcher import GtkDispatcher
 
 from fungus.shortcuts import (
     set_default_icon,
@@ -43,7 +44,7 @@ from fungus.utils import (
 
 
 class AddGame(EntryTooltipMixin, Gtk.Dialog):
-    def __init__(self, parent, file_path, is_editing=False):
+    def __init__(self, parent, file_path, is_editing=False, dispatcher=None):
         """Build the AddGame dialog UI with two notebook pages and wire up all handlers."""
         self._is_editing = is_editing
         # Initialize the AddGame dialog
@@ -51,6 +52,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.set_resizable(False)
         self.set_modal(True)
         self.parent_window = parent
+        self.dispatcher = dispatcher or GtkDispatcher(lambda _: None)
         self.set_icon_from_file(fungus_png)
         self.icon_directory = f"{icons_dir}/icon_temp/"
 
@@ -480,9 +482,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                     [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", file_run],
                 )
                 process.wait()
-                GLib.idle_add(self.set_sensitive, True)
-                GLib.idle_add(self.parent_window.set_sensitive, True)
-                GLib.idle_add(self.blocking_window.destroy)
+                self.dispatcher.submit(self.set_sensitive, True)
+                self.dispatcher.submit(self.parent_window.set_sensitive, True)
+                self.dispatcher.submit(self.blocking_window.destroy)
 
             self.blocking_window = Gtk.Window()
             self.blocking_window.set_transient_for(self.parent_window)
@@ -682,9 +684,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", "winecfg"],
             )
             process.wait()
-            GLib.idle_add(self.set_sensitive, True)
-            GLib.idle_add(self.parent_window.set_sensitive, True)
-            GLib.idle_add(self.blocking_window.destroy)
+            self.dispatcher.submit(self.set_sensitive, True)
+            self.dispatcher.submit(self.parent_window.set_sensitive, True)
+            self.dispatcher.submit(self.blocking_window.destroy)
 
         self.blocking_window = Gtk.Window()
         self.blocking_window.set_transient_for(self.parent_window)
@@ -713,9 +715,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", "winetricks"],
             )
             process.wait()
-            GLib.idle_add(self.set_sensitive, True)
-            GLib.idle_add(self.parent_window.set_sensitive, True)
-            GLib.idle_add(self.blocking_window.destroy)
+            self.dispatcher.submit(self.set_sensitive, True)
+            self.dispatcher.submit(self.parent_window.set_sensitive, True)
+            self.dispatcher.submit(self.blocking_window.destroy)
 
         self.blocking_window = Gtk.Window()
         self.blocking_window.set_transient_for(self.parent_window)
