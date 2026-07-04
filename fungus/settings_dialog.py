@@ -7,7 +7,7 @@ import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GLib, Pango # type: ignore
+from gi.repository import Gtk, Gdk, Pango # type: ignore
 
 from fungus.constants import (
     fungus_version,
@@ -18,6 +18,7 @@ from fungus.constants import (
 )
 from fungus.config_manager import ConfigManager
 from fungus.dialogs import show_warning_dialog
+from fungus.dispatcher import GtkDispatcher
 from fungus.utils import EntryTooltipMixin, pick_folder
 from fungus.umu_manager import (
     check_and_install_if_needed,
@@ -31,13 +32,14 @@ from fungus.umu_manager import (
 
 
 class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
-    def __init__(self, parent):
+    def __init__(self, parent, dispatcher: GtkDispatcher | None = None):
         """Build the settings UI, load config, and wire up all handlers."""
         # Initialize the Settings dialog
         super().__init__(title="Settings", transient_for=parent, modal=True)  # type: ignore[misc]
         self.set_resizable(False)
         self.set_icon_from_file(fungus_png)
         self.parent = parent
+        self.dispatcher = dispatcher or GtkDispatcher(lambda _: None)
         self.modified = False
 
         css_provider = Gtk.CssProvider()
@@ -552,12 +554,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             process = subprocess.Popen([sys.executable, proton_manager])
             process.wait()
 
-            GLib.idle_add(self.set_sensitive, True)
-            GLib.idle_add(self.parent.set_sensitive, True)
-            GLib.idle_add(self.blocking_window.destroy)
+            self.dispatcher.submit(self.set_sensitive, True)
+            self.dispatcher.submit(self.parent.set_sensitive, True)
+            self.dispatcher.submit(self.blocking_window.destroy)
 
-            GLib.idle_add(self.combobox_runner.remove_all)
-            GLib.idle_add(self.populate_combobox_with_runners)
+            self.dispatcher.submit(self.combobox_runner.remove_all)
+            self.dispatcher.submit(self.populate_combobox_with_runners)
 
             def restore_selection():
                 if current_runner:
@@ -566,7 +568,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
                             self.combobox_runner.set_active(i)
                             break
 
-            GLib.idle_add(restore_selection)
+            self.dispatcher.submit(restore_selection)
 
         self.blocking_window = Gtk.Window()
         self.blocking_window.set_transient_for(self.parent)
@@ -588,7 +590,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         def check_thread():
             latest = get_latest_umu_version()
-            GLib.idle_add(self._on_umu_version_checked, latest, widget)
+            self.dispatcher.submit(self._on_umu_version_checked, latest, widget)
 
         threading.Thread(target=check_thread, daemon=True).start()
 
@@ -625,12 +627,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         def download_thread():
             def progress_cb(percent):
-                GLib.idle_add(self.progress_umu.set_fraction, percent / 100.0)
-                GLib.idle_add(self.progress_umu.set_text, f"{percent}%")
+                self.dispatcher.submit(self.progress_umu.set_fraction, percent / 100.0)
+                self.dispatcher.submit(self.progress_umu.set_text, f"{percent}%")
 
             success, status = check_and_install_if_needed(progress_callback=progress_cb)
-            GLib.idle_add(self.progress_umu.set_visible, False)
-            GLib.idle_add(self._on_umu_download_done, success, status)
+            self.dispatcher.submit(self.progress_umu.set_visible, False)
+            self.dispatcher.submit(self._on_umu_download_done, success, status)
 
         threading.Thread(target=download_thread, daemon=True).start()
 
@@ -708,15 +710,15 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         def runtime_thread():
             runner = self.get_default_runner()
             if not runner:
-                GLib.idle_add(self._on_runtime_done, False, "No Proton selected")
+                self.dispatcher.submit(self._on_runtime_done, False, "No Proton selected")
                 return
 
             def update_progress(line):
-                GLib.idle_add(self.progress_steam_runtime.set_text, line.strip())
+                self.dispatcher.submit(self.progress_steam_runtime.set_text, line.strip())
 
             def progress_cb(percent):
-                GLib.idle_add(self.progress_steam_runtime.set_fraction, percent / 100.0)
-                GLib.idle_add(update_progress, "Updating…")
+                self.dispatcher.submit(self.progress_steam_runtime.set_fraction, percent / 100.0)
+                self.dispatcher.submit(update_progress, "Updating…")
 
             def on_success():
                 save_steamrt_last_check()
@@ -724,7 +726,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             success, message = update_steam_runtime(
                 runner, progress_callback=progress_cb, on_success=on_success
             )
-            GLib.idle_add(self._on_runtime_done, success, message)
+            self.dispatcher.submit(self._on_runtime_done, success, message)
 
         threading.Thread(target=runtime_thread, daemon=True).start()
 

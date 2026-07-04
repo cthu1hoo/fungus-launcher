@@ -36,6 +36,7 @@ from fungus.game_model import (
     Game,
     GameLibrary,
 )
+from fungus.dispatcher import GtkDispatcher
 from fungus.settings_dialog import SettingsDialog
 from fungus.utils import format_title, is_safe_prefix_path
 
@@ -55,6 +56,7 @@ class Main(Gtk.ApplicationWindow):
         self.current_prefix = None
         self.games = []
         self.flowbox_child = None
+        self.dispatcher = GtkDispatcher(lambda d: GLib.timeout_add(50, d.pump))
 
         self.last_click_time = 0
         self.last_clicked_item = None
@@ -155,6 +157,7 @@ class Main(Gtk.ApplicationWindow):
 
     def on_destroy(self, *args):
         """Handle the destroy signal by quitting the application."""
+        self.dispatcher.stop()
         self.get_application().quit()
 
     def load_config(self):
@@ -672,7 +675,7 @@ class Main(Gtk.ApplicationWindow):
 
     def on_button_settings_clicked(self, widget):
         """Open the Settings dialog."""
-        settings_dialog = SettingsDialog(self)
+        settings_dialog = SettingsDialog(self, self.dispatcher)
         settings_dialog.connect("response", self.on_settings_dialog_response, settings_dialog)
         settings_dialog.show()
 
@@ -680,7 +683,7 @@ class Main(Gtk.ApplicationWindow):
         """Open the Add Game dialog."""
         file_path = ""
         from fungus.add_game_dialog import AddGame
-        add_game_dialog = AddGame(self, file_path)
+        add_game_dialog = AddGame(self, file_path, dispatcher=self.dispatcher)
         add_game_dialog.connect("response", self.on_dialog_response, add_game_dialog)
         add_game_dialog.show()
 
@@ -694,7 +697,7 @@ class Main(Gtk.ApplicationWindow):
         game = selected_child.game
 
         if game:
-            edit_game_dialog = AddGame(self, file_path, is_editing=True)
+            edit_game_dialog = AddGame(self, file_path, is_editing=True, dispatcher=self.dispatcher)
             edit_game_dialog.connect("response", self.on_edit_dialog_response, edit_game_dialog, game)
 
             model_runner = edit_game_dialog.combobox_runner.get_model()
