@@ -66,14 +66,13 @@ class TestSaveSteamrtLastCheck:
         assert content[10] == " "
         assert content[13] == ":"
 
-    def test_returns_false_on_write_failure(self, patched_steamrt_file):
-        from fungus import umu_manager as um
+    def test_returns_false_on_write_failure(self, monkeypatch):
         from fungus.umu_manager import save_steamrt_last_check as _save
 
-        # Point to a non-writable location
-        um.STEAMRT_CHECK_FILE = "/root/steamrt.txt"
+        # Mock open to raise OSError, ensuring the test works even as root
+        def mock_open_raises(*args, **kwargs):
+            raise OSError("Permission denied")
+
+        monkeypatch.setattr("builtins.open", mock_open_raises)
         result = _save()
         assert result is False
-
-        # Restore
-        um.STEAMRT_CHECK_FILE = str(patched_steamrt_file)
