@@ -130,6 +130,8 @@ def handle_command(
             GLib.idle_add(s.show_error, exit_code, error_output)
         else:
             log.warning("Splash unavailable for error display (exit_code=%d)", exit_code)
+            # Splash was already destroyed — quit GTK so the app doesn't hang.
+            GLib.idle_add(Gtk.main_quit)
 
     def on_sandbox_warning(exec_path: str, valid_dirs: list[str]) -> None:
         GLib.idle_add(SandboxWarningDialog, exec_path, valid_dirs)
