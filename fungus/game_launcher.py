@@ -94,7 +94,7 @@ class GameLauncher:
         game: Game,
         igpu: bool = False,
         *,
-        on_output_line: Callable[[str], None] | None = None,
+        on_output_line: Callable[[str, bool], None] | None = None,
         on_error: Callable[[str], None] | None = None,
         on_process_exit: Callable[[], None] | None = None,
         on_sandbox_warning: Callable[[str, list[str]], None] | None = None,
@@ -585,7 +585,7 @@ class GameLauncher:
 
         # Dispatch to callback
         if self._on_output_line:
-            self._on_output_line(clean_line)
+            self._on_output_line(clean_line, is_stderr)
 
         # Check for game-running signals — signal the adapter to close.
         if self._detect_game_running(clean_line):

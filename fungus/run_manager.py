@@ -107,10 +107,11 @@ def handle_command(
     # ── Build callbacks (forward refs resolved below) ─────────────
     splash_container: list[SplashWindow | None] = [None]  # mutable container for forward reference
 
-    def on_output_line(line: str) -> None:
+    def on_output_line(line: str, is_stderr: bool) -> None:
+        prefix = "[err] " if is_stderr else "[out] "
         s = splash_container[0]
         if s is not None:
-            GLib.idle_add(s.append_output, line)
+            GLib.idle_add(s.append_output, f"{prefix}{line}")
 
     def on_error(msg: str) -> None:
         log.error("GameLauncher error: %s", msg)
