@@ -3,6 +3,7 @@
 
 __all__ = [
     "CACHE_TTL",
+    "DEFAULT_UPSTREAM_URLS",
     "MACHINE_ARCH",
     "RATE_LIMITED_MSG",
     "STEAM_COMPATIBILITY_PATH",
@@ -10,7 +11,9 @@ __all__ = [
     "RateLimited",
     "_cache_key",
     "_fetch_with_cache",
+    "clear_cache",
     "download_and_extract",
+    "fetch_all_releases",
     "fetch_releases",
     "get_arch_asset",
     "get_cache_dir",
@@ -41,6 +44,11 @@ log = get_logger(__name__)
 
 STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data("Steam/compatibilitytools.d"))
 MACHINE_ARCH = platform.machine().lower()  # e.g. "x86_64", "aarch64"
+
+DEFAULT_UPSTREAM_URLS = [
+    "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases",
+    "https://api.github.com/repos/Etaash-mathamsetty/Proton/releases",
+]
 
 RATE_LIMITED_MSG = (
     "GitHub API rate limit reached. Please try again later or use the refresh button."
@@ -201,6 +209,48 @@ def fetch_releases(url):
 
     log.info("Filtered down to %d releases", len(filtered))
     return filtered
+
+
+# ---------------------------------------------------------------------------
+# Cache management
+# ---------------------------------------------------------------------------
+
+def clear_cache(urls=None):
+    """Remove cached release data for given upstream URLs.
+
+    Parameters
+    ----------
+    urls : list[str], optional
+        URLs to clear cache for. Defaults to all known upstreams.
+    """
+    if urls is None:
+        urls = DEFAULT_UPSTREAM_URLS
+    for url in urls:
+        cache_path = get_cache_dir() / _cache_key(url)
+        try:
+            cache_path.unlink(missing_ok=True)
+            log.debug("Cache removed: %s", url)
+        except OSError as exc:
+            log.warning("Cache removal failed: %s", exc)
+
+
+# ---------------------------------------------------------------------------
+# Fetch all upstreams
+# ---------------------------------------------------------------------------
+
+
+def fetch_all_releases():
+    """Fetch releases from all known upstreams.
+
+    Returns
+    -------
+    dict[str, list[dict]]
+        Mapping from upstream URL to its list of release dicts.
+    """
+    results = {}
+    for url in DEFAULT_UPSTREAM_URLS:
+        results[url] = _fetch_with_cache(url)
+    return results
 
 
 # ---------------------------------------------------------------------------
