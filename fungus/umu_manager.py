@@ -77,9 +77,6 @@ def proton_to_steamrt_variant(proton_dir: str | None) -> str:
     if int(version) >= 11:
         return "steamrt4"
     return "steamrt3"
-    """Return the path to the umu-run binary."""
-    from fungus.constants import umu_run
-    return str(umu_run)
 
 
 def get_latest_umu_version() -> str | None:
