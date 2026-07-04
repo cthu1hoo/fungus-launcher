@@ -27,12 +27,12 @@ def main() -> None:
     if args.verbose:
         set_level(logging.DEBUG)
 
-    from fungus.run_manager import handle_command, load_game_from_json
+    from fungus.run_manager import handle_command, load_game
 
     if not args.game:
         parser.error("no game provided. Use --game <gameid>.")
 
-    game = load_game_from_json(args.game)
+    game = load_game(args.game)
     if not game:
         parser.error(f'game "{args.game}" not found in games.json.')
 
