@@ -12,7 +12,7 @@ from collections.abc import Callable
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk  # type: ignore
+from gi.repository import Gtk, GLib  # type: ignore
 
 from fungus.constants import fungus_png
 
@@ -184,5 +184,11 @@ class SplashWindow:
     # ── Internal ──────────────────────────────────────────────────────────
 
     def _on_close_clicked(self, _widget: Gtk.Widget) -> None:
-        """Handle the Close button click."""
+        """Handle the Close button click.
+
+        When the Close button is visible (error mode), quit GTK — the
+        game process is already dead and there is nothing left to do.
+        """
+        if self._close_button is not None and self._close_button.get_visible():
+            GLib.idle_add(Gtk.main_quit)
         self.close()
