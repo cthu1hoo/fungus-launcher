@@ -555,6 +555,8 @@ class GameLauncher:
         if not clean_line:
             return
 
+        log.debug("_on_io_line: [%s] %s", "err" if is_stderr else "out", clean_line)
+
         # Accumulate stderr for error reporting
         if is_stderr:
             self.error_output.append(clean_line)
@@ -563,7 +565,7 @@ class GameLauncher:
         if self._on_output_line:
             self._on_output_line(clean_line)
 
-        # Check for game-running signals — signal the adapter to close
+        # Check for game-running signals — signal the adapter to close.
         if self._detect_game_running(clean_line):
             if self._on_splash_close:
                 log.debug("invoking splash-close callback")

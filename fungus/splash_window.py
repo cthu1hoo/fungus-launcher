@@ -142,10 +142,17 @@ class SplashWindow:
             self._close_button.set_sensitive(True)
 
     def close(self) -> None:
-        """Destroy the splash window and invoke the close callback."""
+        """Destroy the splash window and invoke the close callback.
+
+        The callback is cleared after the first invocation to prevent
+        an infinite loop: ``close()`` → ``_on_close()`` → ``idle_add(close)``
+        → ``close()`` → …
+        """
         if self._window is not None:
             self._window.destroy()  # type: ignore[union-attr]
+        # Clear the callback so repeated close() calls are no-ops.
         self._on_close()
+        self._on_close = lambda: None
 
     def show(self) -> None:
         """Show the splash window (no-op if already visible)."""
