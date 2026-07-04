@@ -89,6 +89,9 @@ class SplashWindow:
         grid.attach(self._close_button, 0, 2, 1, 1)
 
         self._window.add(frame)
+
+        # Handle window manager close (X button)
+        self._window.connect("delete_event", self._on_delete_event)
         self._window.show_all()
 
     # ── Public API ────────────────────────────────────────────────────────
@@ -183,12 +186,22 @@ class SplashWindow:
 
     # ── Internal ──────────────────────────────────────────────────────────
 
+    def _on_delete_event(self, _widget: Gtk.Widget, _event: object) -> bool:
+        """Handle window manager close (X button).
+
+        Returns ``True`` to prevent further destruction (we handle it
+        ourselves).  Quits GTK in error mode, hides the splash
+        otherwise.
+        """
+        if self._close_button is not None and self._close_button.get_visible():
+            GLib.idle_add(Gtk.main_quit)
+        self.close()
+        return True  # prevent default destruction
+
     def _on_close_clicked(self, _widget: Gtk.Widget) -> None:
         """Handle the Close button click.
 
         When the Close button is visible (error mode), quit GTK — the
         game process is already dead and there is nothing left to do.
         """
-        if self._close_button is not None and self._close_button.get_visible():
-            GLib.idle_add(Gtk.main_quit)
-        self.close()
+        self._on_delete_event(None, None)
