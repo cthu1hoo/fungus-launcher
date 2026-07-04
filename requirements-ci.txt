@@ -1,3 +1,0 @@
-types-requests
-types-psutil
-types-Pillow
