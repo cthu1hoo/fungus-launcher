@@ -823,7 +823,7 @@ def handle_command(game: Game, cmd_override: str | None = None, igpu: bool = Fal
     sys.exit(0)
 
 
-def load_game_from_json(gameid):
+def load_game(gameid):
     """Load a ``Game`` object from the library by its gameid."""
     library = GameLibrary()
     if library.exists(gameid):
