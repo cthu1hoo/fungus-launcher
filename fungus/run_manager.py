@@ -107,19 +107,34 @@ def handle_command(
     # ── Build callbacks (forward refs resolved below) ─────────────
     splash_container: list[SplashWindow | None] = [None]  # mutable container for forward reference
 
-    def on_output_line(line: str) -> None:
+    def on_output_line(line: str, is_stderr: bool) -> None:
+        color = "#e06c75" if is_stderr else None  # soft red for stderr
         s = splash_container[0]
         if s is not None:
-            GLib.idle_add(s.append_output, line)
+            GLib.idle_add(
+                lambda: s.append_output(f"{line}", color=color)
+            )
 
     def on_error(msg: str) -> None:
         log.error("GameLauncher error: %s", msg)
 
     def on_process_exit() -> None:
+        log.debug("on_process_exit: destroying splash and quitting GTK")
         s = splash_container[0]
         if s is not None:
-            GLib.idle_add(s.close)
+            GLib.idle_add(s._destroy)
         GLib.idle_add(Gtk.main_quit)
+
+    def on_process_fail(exit_code: int) -> None:
+        """Handle a non-zero process exit — show error in the splash."""
+        log.debug("on_process_fail: exit_code=%d", exit_code)
+        s = splash_container[0]
+        if s is not None:
+            GLib.idle_add(s.show_error, exit_code)
+        else:
+            log.warning("Splash unavailable for error display (exit_code=%d)", exit_code)
+            # Splash was already destroyed — quit GTK so the app doesn't hang.
+            GLib.idle_add(Gtk.main_quit)
 
     def on_sandbox_warning(exec_path: str, valid_dirs: list[str]) -> None:
         GLib.idle_add(SandboxWarningDialog, exec_path, valid_dirs)
@@ -137,6 +152,12 @@ def handle_command(
         GLib.idle_add(_show_spawn_error, error_msg)
 
     def _on_splash_close() -> None:
+        """Schedule splash window close on the GTK main thread.
+
+        Called from the I/O watch thread when a game-running signal
+        (e.g. "fsync") is detected in the output.
+        """
+        log.debug("_on_splash_close: scheduling splash close")
         s = splash_container[0]
         if s is not None and hasattr(s, 'close'):
             GLib.idle_add(s.close)
@@ -156,6 +177,7 @@ def handle_command(
         on_output_line=on_output_line,
         on_error=on_error,
         on_process_exit=on_process_exit,
+        on_process_fail=on_process_fail,
         on_sandbox_warning=on_sandbox_warning,
         on_steam_runtime_missing=on_steam_runtime_missing,
         on_proton_missing=on_proton_missing,
@@ -193,6 +215,27 @@ def handle_command(
             make_io_handler(True),
         )
 
+        def _on_child_exit(pid: int, condition: int) -> bool:
+            """GLib child watch callback — fires when the bwrap process exits.
+
+            Extracts the exit code from *condition* and dispatches
+            cleanup appropriately: success (0) → ``on_process_exit``,
+            failure (non-zero) → ``on_process_fail``.
+            """
+            if os.WIFEXITED(condition):
+                exit_code = os.WEXITSTATUS(condition)
+            elif os.WIFSIGNALED(condition):
+                exit_code = -os.WTERMSIG(condition)
+            else:
+                exit_code = condition
+
+            log.debug(
+                "_on_child_exit: pid=%d condition=%d → exit_code=%d",
+                pid, condition, exit_code,
+            )
+            launcher.cleanup(exit_code)
+            return False
+
         GLib.child_watch_add(
             GLib.PRIORITY_DEFAULT,
             handle.pid,
@@ -200,10 +243,12 @@ def handle_command(
         )
 
     # ── Start process in a thread and enter the event loop ─────────
+    # The child watch handles process lifecycle entirely.  The thread
+    # is kept as a no-op placeholder; it must NOT call wait() because
+    # that would reap the child and prevent GLib's child watch from
+    # firing (glib docs: waitid ECHILD when child already reaped).
     def run_process():
-        # Wait for the process to exit (the watchdog handles orphans)
-        if handle.process:
-            handle.process.wait()
+        pass
 
     process_thread = Thread(target=run_process, daemon=True)
     process_thread.start()
@@ -212,19 +257,6 @@ def handle_command(
 
     process_thread.join()
     sys.exit(0)
-
-
-def _on_child_exit(pid: int, condition: int) -> bool:
-    """GLib child watch callback — fires when the bwrap process exits."""
-    if os.WIFEXITED(condition):
-        exit_code = os.WEXITSTATUS(condition)
-        if exit_code != 0:
-            # The error is handled by the splash window's show_error
-            # which is triggered via the on_process_exit callback
-            pass
-
-    # Cleanup is handled by on_process_exit callback
-    return False
 
 
 # ---------------------------------------------------------------------------

@@ -12,7 +12,7 @@ from collections.abc import Callable
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk  # type: ignore
+from gi.repository import Gtk, GLib  # type: ignore
 
 from fungus.constants import fungus_png
 
@@ -89,50 +89,68 @@ class SplashWindow:
         grid.attach(self._close_button, 0, 2, 1, 1)
 
         self._window.add(frame)
+
+        # Handle window manager close (X button)
+        self._window.connect("delete_event", self._on_delete_event)
         self._window.show_all()
 
     # ── Public API ────────────────────────────────────────────────────────
 
-    def append_output(self, line: str) -> None:
+    def append_output(
+        self, line: str, *, color: str | None = None, bold: bool = False,
+    ) -> None:
         """Append a line of output to the text view.
 
         Parameters
         ----------
         line : str
             Text line to append.
+        color : str, optional
+            Pango color name (e.g. ``"red"``, ``"#888888"``).
+        bold : bool, default False
+            Whether to render the line in bold.
         """
         if self._buffer is None or self._text_view is None:
             return
 
+        # Wrap in Pango markup if styling is requested.
+        if color or bold:
+            attrs: list[str] = []
+            if color:
+                attrs.append(f"foreground=\"{color}\"")
+            if bold:
+                attrs.append("weight=bold")
+            markup = f"<span {' '.join(attrs)}>{line}</span>"
+        else:
+            markup = line
+
         end = self._buffer.get_end_iter()
-        self._buffer.insert(end, line + "\n")
+        self._buffer.insert_markup(end, markup + "\n", -1)
         self._text_view.scroll_to_iter(end, 0.0, True, 0.0, 1.0)
 
         # Reveal output view on first output
         if self._scrolled is not None:
             self._scrolled.set_visible(True)
 
-    def show_error(self, exit_code: int, stderr_lines: list[str]) -> None:
-        """Show error information in the splash window.
+    def show_error(self, exit_code: int) -> None:
+        """Re-show the splash after a failed process exit.
+
+        The live stream already displayed stderr, so we just update the
+        title and reveal the Close button.
 
         Parameters
         ----------
         exit_code : int
             Non-zero process exit code.
-        stderr_lines : list[str]
-            Accumulated stderr output.
         """
         assert self._window is not None
+
+        # Reveal the window if it was hidden when the game started
+        self._window.show_all()
 
         # Update window title with exit code
         current_title = self._window.get_title() or ""
         self._window.set_title(f"{current_title} — exited with code {exit_code}")
-
-        # Show accumulated stderr in the text view
-        if stderr_lines and self._buffer is not None:
-            error_text = "\n".join(stderr_lines)
-            self.append_output(f"\n--- stderr ({len(stderr_lines)} lines) ---")
-            self.append_output(error_text)
 
         # Reveal output view and close button
         if self._scrolled is not None:
@@ -142,10 +160,26 @@ class SplashWindow:
             self._close_button.set_sensitive(True)
 
     def close(self) -> None:
-        """Destroy the splash window and invoke the close callback."""
+        """Hide the splash window.
+
+        Called when the game has started — the window is kept alive so
+        output can continue to be written and it can be shown again if
+        the game exits with an error.
+        """
+        if self._window is not None:
+            self._window.hide()
+
+    def _destroy(self) -> None:
+        """Destroy the splash window and invoke the close callback.
+
+        Called during final cleanup (process exit).  The callback is
+        cleared after the first invocation to prevent an infinite loop.
+        """
         if self._window is not None:
             self._window.destroy()  # type: ignore[union-attr]
+        # Clear the callback so repeated _destroy() calls are no-ops.
         self._on_close()
+        self._on_close = lambda: None
 
     def show(self) -> None:
         """Show the splash window (no-op if already visible)."""
@@ -164,6 +198,22 @@ class SplashWindow:
 
     # ── Internal ──────────────────────────────────────────────────────────
 
-    def _on_close_clicked(self, _widget: Gtk.Widget) -> None:
-        """Handle the Close button click."""
+    def _on_delete_event(self, _widget: Gtk.Widget, _event: object) -> bool:
+        """Handle window manager close (X button).
+
+        Returns ``True`` to prevent further destruction (we handle it
+        ourselves).  Quits GTK in error mode, hides the splash
+        otherwise.
+        """
+        if self._close_button is not None and self._close_button.get_visible():
+            GLib.idle_add(Gtk.main_quit)
         self.close()
+        return True  # prevent default destruction
+
+    def _on_close_clicked(self, _widget: Gtk.Widget) -> None:
+        """Handle the Close button click.
+
+        When the Close button is visible (error mode), quit GTK — the
+        game process is already dead and there is nothing left to do.
+        """
+        self._on_delete_event(None, None)

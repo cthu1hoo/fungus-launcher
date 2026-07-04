@@ -94,7 +94,7 @@ class GameLauncher:
         game: Game,
         igpu: bool = False,
         *,
-        on_output_line: Callable[[str], None] | None = None,
+        on_output_line: Callable[[str, bool], None] | None = None,
         on_error: Callable[[str], None] | None = None,
         on_process_exit: Callable[[], None] | None = None,
         on_sandbox_warning: Callable[[str, list[str]], None] | None = None,
@@ -102,13 +102,13 @@ class GameLauncher:
         on_proton_missing: Callable[[], None] | None = None,
         on_proton_path_missing: Callable[[str], None] | None = None,
         on_spawn_error: Callable[[str], None] | None = None,
+        on_process_fail: Callable[[int], None] | None = None,
         on_splash_close: Callable[[], None] | None = None,
         on_process_started: Callable[[], None] | None = None,
     ):
         self.game = game
         self.igpu = igpu
         self.process: subprocess.Popen | None = None
-        self.error_output: list[str] = []
         self._cleanup_event = Event()
         self._on_output_line = on_output_line
         self._on_error = on_error
@@ -118,6 +118,7 @@ class GameLauncher:
         self._on_proton_missing = on_proton_missing
         self._on_proton_path_missing = on_proton_path_missing
         self._on_spawn_error = on_spawn_error
+        self._on_process_fail = on_process_fail
         self._on_splash_close = on_splash_close
         self._on_process_started = on_process_started
         self.load_config()
@@ -289,6 +290,7 @@ class GameLauncher:
 
         # ── Inner command ───────────────────────────────────────────
         inner_cmd: list[str] = [umu_run, game.path]
+        # inner_cmd: list[str] = ["/bin/bash", "-c", f"{umu_run} \"{game.path}\" 2>&1 ; exit 100"]
         if game.game_arguments:
             inner_cmd.append(game.game_arguments)
 
@@ -437,8 +439,16 @@ class GameLauncher:
         if self.process and self.process.poll() is None:
             self._kill_children()
 
-    def cleanup(self) -> None:
-        """Kill children, save playtime, call on_process_exit."""
+    def cleanup(self, exit_code: int = 0) -> None:
+        """Kill children, save playtime, and dispatch the appropriate callback.
+
+        Parameters
+        ----------
+        exit_code : int
+            The process exit status.  Zero means success; non-zero
+            triggers the failure callback instead of
+            ``on_process_exit``.
+        """
         # Stop the watchdog thread
         self._cleanup_event.set()
 
@@ -461,13 +471,22 @@ class GameLauncher:
             except Exception:
                 pass
 
-        if self._on_process_exit:
-            self._on_process_exit()
+        if exit_code == 0:
+            if self._on_process_exit:
+                self._on_process_exit()
+        else:
+            log.warning("Process exited with code %d", exit_code)
+            if self._on_process_fail:
+                self._on_process_fail(exit_code)
 
     # ── Watchdog ──────────────────────────────────────────────────────
 
     def _watchdog_loop(self) -> None:
-        """Background thread: kill orphaned bwrap processes."""
+        """Background thread: kill orphaned bwrap processes.
+
+        Respects ``_is_cleanup`` to avoid interfering with the
+        child-watch cleanup path.
+        """
         while not self._cleanup_event.is_set():
             self._cleanup_event.wait(timeout=5.0)
             if self._cleanup_event.is_set():
@@ -490,7 +509,9 @@ class GameLauncher:
 
     def _kill_children(self) -> None:
         """Kill the bwrap process and all its descendants (SIGTERM → SIGKILL)."""
-        if self.process and self.process.poll() is None:
+        if not self.process:
+            return
+        if self.process.poll() is None:
             try:
                 parent = psutil.Process(self.process.pid)
                 children = parent.children(recursive=True)
@@ -555,19 +576,19 @@ class GameLauncher:
         if not clean_line:
             return
 
-        # Accumulate stderr for error reporting
-        if is_stderr:
-            self.error_output.append(clean_line)
+        log.debug("_on_io_line: [%s] %s", "err" if is_stderr else "out", clean_line)
+
+
 
         # Dispatch to callback
         if self._on_output_line:
-            self._on_output_line(clean_line)
+            self._on_output_line(clean_line, is_stderr)
 
-        # Check for game-running signals
+        # Check for game-running signals — signal the adapter to close.
         if self._detect_game_running(clean_line):
             if self._on_splash_close:
-                # The adapter handles scheduling via GLib.timeout_add_seconds
-                pass
+                log.debug("invoking splash-close callback")
+                self._on_splash_close()
 
         log.info("%s", line.rstrip())
 
@@ -591,7 +612,14 @@ class GameLauncher:
             "Executable a unix path", "status: 0",
             "PosixPath", "SingleInstance", "mtree is OK",
         ]
-        return any(signal in clean_line for signal in game_running_signals)
+        for pattern in game_running_signals:
+            if pattern in clean_line:
+                log.debug(
+                    "game-running signal detected: %r in %r",
+                    pattern, clean_line,
+                )
+                return True
+        return False
 
     # ── Signal handlers ───────────────────────────────────────────────
 
