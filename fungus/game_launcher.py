@@ -102,6 +102,7 @@ class GameLauncher:
         on_proton_missing: Callable[[], None] | None = None,
         on_proton_path_missing: Callable[[str], None] | None = None,
         on_spawn_error: Callable[[str], None] | None = None,
+        on_process_fail: Callable[[int, list[str]], None] | None = None,
         on_splash_close: Callable[[], None] | None = None,
         on_process_started: Callable[[], None] | None = None,
     ):
@@ -118,6 +119,7 @@ class GameLauncher:
         self._on_proton_missing = on_proton_missing
         self._on_proton_path_missing = on_proton_path_missing
         self._on_spawn_error = on_spawn_error
+        self._on_process_fail = on_process_fail
         self._on_splash_close = on_splash_close
         self._on_process_started = on_process_started
         self.load_config()
@@ -289,6 +291,7 @@ class GameLauncher:
 
         # ── Inner command ───────────────────────────────────────────
         inner_cmd: list[str] = [umu_run, game.path]
+        # inner_cmd: list[str] = ["/bin/bash", "-c", f"{umu_run} \"{game.path}\" ; exit 100"]
         if game.game_arguments:
             inner_cmd.append(game.game_arguments)
 
@@ -437,8 +440,16 @@ class GameLauncher:
         if self.process and self.process.poll() is None:
             self._kill_children()
 
-    def cleanup(self) -> None:
-        """Kill children, save playtime, call on_process_exit."""
+    def cleanup(self, exit_code: int = 0) -> None:
+        """Kill children, save playtime, and dispatch the appropriate callback.
+
+        Parameters
+        ----------
+        exit_code : int
+            The process exit status.  Zero means success; non-zero
+            triggers the failure callback instead of
+            ``on_process_exit``.
+        """
         # Stop the watchdog thread
         self._cleanup_event.set()
 
@@ -461,13 +472,22 @@ class GameLauncher:
             except Exception:
                 pass
 
-        if self._on_process_exit:
-            self._on_process_exit()
+        if exit_code == 0:
+            if self._on_process_exit:
+                self._on_process_exit()
+        else:
+            log.warning("Process exited with code %d", exit_code)
+            if self._on_process_fail:
+                self._on_process_fail(exit_code, self.error_output)
 
     # ── Watchdog ──────────────────────────────────────────────────────
 
     def _watchdog_loop(self) -> None:
-        """Background thread: kill orphaned bwrap processes."""
+        """Background thread: kill orphaned bwrap processes.
+
+        Respects ``_is_cleanup`` to avoid interfering with the
+        child-watch cleanup path.
+        """
         while not self._cleanup_event.is_set():
             self._cleanup_event.wait(timeout=5.0)
             if self._cleanup_event.is_set():
@@ -490,7 +510,9 @@ class GameLauncher:
 
     def _kill_children(self) -> None:
         """Kill the bwrap process and all its descendants (SIGTERM → SIGKILL)."""
-        if self.process and self.process.poll() is None:
+        if not self.process:
+            return
+        if self.process.poll() is None:
             try:
                 parent = psutil.Process(self.process.pid)
                 children = parent.children(recursive=True)

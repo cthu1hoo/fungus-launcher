@@ -7,6 +7,7 @@ All Gtk/Glib/D-Bus coupling lives here.  For pure business logic, see
 
 from __future__ import annotations
 
+import os
 import sys
 from threading import Thread
 
@@ -121,6 +122,28 @@ def handle_command(
             GLib.idle_add(s._destroy)
         GLib.idle_add(Gtk.main_quit)
 
+    def on_process_fail(exit_code: int, error_output: list[str]) -> None:
+        """Handle a non-zero process exit."""
+        log.debug("on_process_fail: exit_code=%d", exit_code)
+        s = splash_container[0]
+        if s is not None:
+            GLib.idle_add(s._destroy)
+        if error_output:
+            summary = "\n".join(error_output[-20:])
+        else:
+            summary = "No error output captured."
+
+        # Use a lambda because GLib.idle_add doesn't support kwargs.
+        GLib.idle_add(
+            lambda: create_error_dialog(
+                title="Fungus Launcher",
+                primary=f"The game exited with code {exit_code}.",
+                secondary="Check the terminal output for details.",
+                error_text=summary,
+                quit_app=True,
+            )
+        )
+
     def on_sandbox_warning(exec_path: str, valid_dirs: list[str]) -> None:
         GLib.idle_add(SandboxWarningDialog, exec_path, valid_dirs)
 
@@ -162,6 +185,7 @@ def handle_command(
         on_output_line=on_output_line,
         on_error=on_error,
         on_process_exit=on_process_exit,
+        on_process_fail=on_process_fail,
         on_sandbox_warning=on_sandbox_warning,
         on_steam_runtime_missing=on_steam_runtime_missing,
         on_proton_missing=on_proton_missing,
@@ -202,14 +226,22 @@ def handle_command(
         def _on_child_exit(pid: int, condition: int) -> bool:
             """GLib child watch callback — fires when the bwrap process exits.
 
-            Calls launcher.cleanup() to stop the watchdog, save playtime,
-            close the splash window, and quit GTK.
+            Extracts the exit code from *condition* and dispatches
+            cleanup appropriately: success (0) → ``on_process_exit``,
+            failure (non-zero) → ``on_process_fail``.
             """
+            if os.WIFEXITED(condition):
+                exit_code = os.WEXITSTATUS(condition)
+            elif os.WIFSIGNALED(condition):
+                exit_code = -os.WTERMSIG(condition)
+            else:
+                exit_code = condition
+
             log.debug(
-                "_on_child_exit: pid=%d condition=%d — calling launcher.cleanup()",
-                pid, condition,
+                "_on_child_exit: pid=%d condition=%d → exit_code=%d",
+                pid, condition, exit_code,
             )
-            launcher.cleanup()
+            launcher.cleanup(exit_code)
             return False
 
         GLib.child_watch_add(
