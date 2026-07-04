@@ -115,10 +115,10 @@ def handle_command(
         log.error("GameLauncher error: %s", msg)
 
     def on_process_exit() -> None:
-        log.debug("on_process_exit: closing splash and quitting GTK")
+        log.debug("on_process_exit: destroying splash and quitting GTK")
         s = splash_container[0]
         if s is not None:
-            GLib.idle_add(s.close)
+            GLib.idle_add(s._destroy)
         GLib.idle_add(Gtk.main_quit)
 
     def on_sandbox_warning(exec_path: str, valid_dirs: list[str]) -> None:
