@@ -27,6 +27,11 @@ signals:
   script:
     - python scripts/check_handlers.py
 
+meson-modules:
+  extends: .ruff
+  script:
+    - python scripts/check_meson_py_files.py
+
 pyright:
   extends: .pyright
 
