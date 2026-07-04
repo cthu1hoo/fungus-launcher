@@ -108,10 +108,12 @@ def handle_command(
     splash_container: list[SplashWindow | None] = [None]  # mutable container for forward reference
 
     def on_output_line(line: str, is_stderr: bool) -> None:
-        prefix = "[err] " if is_stderr else "[out] "
+        color = "#e06c75" if is_stderr else None  # soft red for stderr
         s = splash_container[0]
         if s is not None:
-            GLib.idle_add(s.append_output, f"{prefix}{line}")
+            GLib.idle_add(
+                lambda: s.append_output(f"{line}", color=color)
+            )
 
     def on_error(msg: str) -> None:
         log.error("GameLauncher error: %s", msg)
@@ -123,12 +125,12 @@ def handle_command(
             GLib.idle_add(s._destroy)
         GLib.idle_add(Gtk.main_quit)
 
-    def on_process_fail(exit_code: int, error_output: list[str]) -> None:
+    def on_process_fail(exit_code: int) -> None:
         """Handle a non-zero process exit — show error in the splash."""
         log.debug("on_process_fail: exit_code=%d", exit_code)
         s = splash_container[0]
         if s is not None:
-            GLib.idle_add(s.show_error, exit_code, error_output)
+            GLib.idle_add(s.show_error, exit_code)
         else:
             log.warning("Splash unavailable for error display (exit_code=%d)", exit_code)
             # Splash was already destroyed — quit GTK so the app doesn't hang.

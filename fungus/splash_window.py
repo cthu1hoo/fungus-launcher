@@ -96,34 +96,52 @@ class SplashWindow:
 
     # ── Public API ────────────────────────────────────────────────────────
 
-    def append_output(self, line: str) -> None:
+    def append_output(
+        self, line: str, *, color: str | None = None, bold: bool = False,
+    ) -> None:
         """Append a line of output to the text view.
 
         Parameters
         ----------
         line : str
             Text line to append.
+        color : str, optional
+            Pango color name (e.g. ``"red"``, ``"#888888"``).
+        bold : bool, default False
+            Whether to render the line in bold.
         """
         if self._buffer is None or self._text_view is None:
             return
 
+        # Wrap in Pango markup if styling is requested.
+        if color or bold:
+            attrs: list[str] = []
+            if color:
+                attrs.append(f"foreground=\"{color}\"")
+            if bold:
+                attrs.append("weight=bold")
+            markup = f"<span {' '.join(attrs)}>{line}</span>"
+        else:
+            markup = line
+
         end = self._buffer.get_end_iter()
-        self._buffer.insert(end, line + "\n")
+        self._buffer.insert_markup(end, markup + "\n", -1)
         self._text_view.scroll_to_iter(end, 0.0, True, 0.0, 1.0)
 
         # Reveal output view on first output
         if self._scrolled is not None:
             self._scrolled.set_visible(True)
 
-    def show_error(self, exit_code: int, stderr_lines: list[str]) -> None:
-        """Show error information in the splash window.
+    def show_error(self, exit_code: int) -> None:
+        """Re-show the splash after a failed process exit.
+
+        The live stream already displayed stderr, so we just update the
+        title and reveal the Close button.
 
         Parameters
         ----------
         exit_code : int
             Non-zero process exit code.
-        stderr_lines : list[str]
-            Accumulated stderr output.
         """
         assert self._window is not None
 
@@ -133,12 +151,6 @@ class SplashWindow:
         # Update window title with exit code
         current_title = self._window.get_title() or ""
         self._window.set_title(f"{current_title} — exited with code {exit_code}")
-
-        # Show accumulated stderr in the text view
-        if stderr_lines and self._buffer is not None:
-            error_text = "\n".join(stderr_lines)
-            self.append_output(f"\n--- stderr ({len(stderr_lines)} lines) ---")
-            self.append_output(error_text)
 
         # Reveal output view and close button
         if self._scrolled is not None:

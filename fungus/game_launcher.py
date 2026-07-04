@@ -102,14 +102,13 @@ class GameLauncher:
         on_proton_missing: Callable[[], None] | None = None,
         on_proton_path_missing: Callable[[str], None] | None = None,
         on_spawn_error: Callable[[str], None] | None = None,
-        on_process_fail: Callable[[int, list[str]], None] | None = None,
+        on_process_fail: Callable[[int], None] | None = None,
         on_splash_close: Callable[[], None] | None = None,
         on_process_started: Callable[[], None] | None = None,
     ):
         self.game = game
         self.igpu = igpu
         self.process: subprocess.Popen | None = None
-        self.error_output: list[str] = []
         self._cleanup_event = Event()
         self._on_output_line = on_output_line
         self._on_error = on_error
@@ -291,7 +290,7 @@ class GameLauncher:
 
         # ── Inner command ───────────────────────────────────────────
         inner_cmd: list[str] = [umu_run, game.path]
-        # inner_cmd: list[str] = ["/bin/bash", "-c", f"{umu_run} \"{game.path}\" ; exit 100"]
+        # inner_cmd: list[str] = ["/bin/bash", "-c", f"{umu_run} \"{game.path}\" 2>&1 ; exit 100"]
         if game.game_arguments:
             inner_cmd.append(game.game_arguments)
 
@@ -478,7 +477,7 @@ class GameLauncher:
         else:
             log.warning("Process exited with code %d", exit_code)
             if self._on_process_fail:
-                self._on_process_fail(exit_code, self.error_output)
+                self._on_process_fail(exit_code)
 
     # ── Watchdog ──────────────────────────────────────────────────────
 
@@ -579,9 +578,7 @@ class GameLauncher:
 
         log.debug("_on_io_line: [%s] %s", "err" if is_stderr else "out", clean_line)
 
-        # Accumulate stderr for error reporting
-        if is_stderr:
-            self.error_output.append(clean_line)
+
 
         # Dispatch to callback
         if self._on_output_line:
