@@ -1,4 +1,9 @@
 requests
+gi
+PyGObject
+icoextract
+pillow
+psutil
 types-requests
 types-psutil
 types-Pillow
