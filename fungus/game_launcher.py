@@ -566,6 +566,7 @@ class GameLauncher:
         # Check for game-running signals — signal the adapter to close
         if self._detect_game_running(clean_line):
             if self._on_splash_close:
+                log.debug("invoking splash-close callback")
                 self._on_splash_close()
 
         log.info("%s", line.rstrip())
@@ -590,7 +591,14 @@ class GameLauncher:
             "Executable a unix path", "status: 0",
             "PosixPath", "SingleInstance", "mtree is OK",
         ]
-        return any(signal in clean_line for signal in game_running_signals)
+        for pattern in game_running_signals:
+            if pattern in clean_line:
+                log.debug(
+                    "game-running signal detected: %r in %r",
+                    pattern, clean_line,
+                )
+                return True
+        return False
 
     # ── Signal handlers ───────────────────────────────────────────────
 

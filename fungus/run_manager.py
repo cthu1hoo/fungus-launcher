@@ -115,6 +115,7 @@ def handle_command(
         log.error("GameLauncher error: %s", msg)
 
     def on_process_exit() -> None:
+        log.debug("on_process_exit: closing splash and quitting GTK")
         s = splash_container[0]
         if s is not None:
             GLib.idle_add(s.close)
@@ -141,6 +142,7 @@ def handle_command(
         Called from the I/O watch thread when a game-running signal
         (e.g. "fsync") is detected in the output.
         """
+        log.debug("_on_splash_close: scheduling splash close")
         s = splash_container[0]
         if s is not None and hasattr(s, 'close'):
             GLib.idle_add(s.close)
@@ -203,6 +205,10 @@ def handle_command(
             Calls launcher.cleanup() to stop the watchdog, save playtime,
             close the splash window, and quit GTK.
             """
+            log.debug(
+                "_on_child_exit: pid=%d condition=%d — calling launcher.cleanup()",
+                pid, condition,
+            )
             launcher.cleanup()
             return False
 
