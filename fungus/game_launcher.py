@@ -563,11 +563,10 @@ class GameLauncher:
         if self._on_output_line:
             self._on_output_line(clean_line)
 
-        # Check for game-running signals
+        # Check for game-running signals — signal the adapter to close
         if self._detect_game_running(clean_line):
             if self._on_splash_close:
-                # The adapter handles scheduling via GLib.timeout_add_seconds
-                pass
+                self._on_splash_close()
 
         log.info("%s", line.rstrip())
 

@@ -137,6 +137,11 @@ def handle_command(
         GLib.idle_add(_show_spawn_error, error_msg)
 
     def _on_splash_close() -> None:
+        """Schedule splash window close on the GTK main thread.
+
+        Called from the I/O watch thread when a game-running signal
+        (e.g. "fsync") is detected in the output.
+        """
         s = splash_container[0]
         if s is not None and hasattr(s, 'close'):
             GLib.idle_add(s.close)
