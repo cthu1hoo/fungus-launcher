@@ -411,9 +411,6 @@ class GameLauncher:
         # Check whitelist
         exec_path = self.game.path
 
-        # We need this to set work directory for popen later
-        exec_dir = os.path.dirname(exec_path)
-
         log.debug("sandbox-check: exec_path=%r", exec_path)
         if exec_path and valid_dirs and not self._check_whitelist(exec_path, valid_dirs):
             if self._on_sandbox_warning:
@@ -433,6 +430,8 @@ class GameLauncher:
         full_cmd = bwrap_cmd + inner_cmd
 
         try:
+            # we invoke popen() setting work directory as a dirname() of our executable
+            # this seems to be a common practice for launchers
             self.process = subprocess.Popen(
                 full_cmd,
                 stdout=subprocess.PIPE,
@@ -440,7 +439,7 @@ class GameLauncher:
                 bufsize=8192,
                 text=True,
                 env=run_env,
-                cwd=exec_dir
+                cwd=os.path.dirname(exec_path)
             )
         except (FileNotFoundError, OSError) as exc:
             error_msg = (
