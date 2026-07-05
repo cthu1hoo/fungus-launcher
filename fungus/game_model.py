@@ -5,8 +5,6 @@ import json
 import os
 import tempfile
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
-
 # ── Game data model ─────────────────────────────────────────────────────
 
 
@@ -192,17 +190,12 @@ class GameLibrary:
         Returns a list of ``Game`` objects.  If the same ``gameid`` appears
         in multiple files, the first occurrence wins and a warning is logged.
         """
-        if TYPE_CHECKING:
+        try:
             from fungus.logger import get_logger
 
             log = get_logger(__name__)
-        else:
-            try:
-                from fungus.logger import get_logger
-
-                log = get_logger(__name__)
-            except ImportError:
-                log = None  # type: ignore[assignment]
+        except ImportError:
+            log = None  # type: ignore[assignment]
 
         games: list[Game] = []
         seen: dict[str, str] = {}  # gameid -> filename
