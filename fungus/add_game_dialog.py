@@ -284,6 +284,29 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 
+        # ── Environment tab widgets ───────────────────────────────────
+        self.liststore_environment = Gtk.ListStore(str)
+        self.liststore_environment.append([""])
+
+        self.treeview_environment = Gtk.TreeView(model=self.liststore_environment)
+        self.treeview_environment.set_has_tooltip(True)
+        self.treeview_environment.connect("query-tooltip", self._on_env_query_tooltip)
+        self.treeview_environment.connect("key-press-event", self.on_env_key_press)
+        renderer_env = Gtk.CellRendererText()
+        renderer_env.set_property("editable", True)
+        renderer_env.set_property("ellipsize", 3)
+        renderer_env.connect("edited", self.on_env_cell_edited)
+        column_env = Gtk.TreeViewColumn("", renderer_env, text=0)
+        self.treeview_environment.set_headers_visible(False)
+        self.treeview_environment.append_column(column_env)
+
+        scrolled_env = Gtk.ScrolledWindow()
+        scrolled_env.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled_env.set_min_content_height(130)
+        scrolled_env.add(self.treeview_environment)
+
+        self._environment_vars: list[str] = []
+
         self.load_config()
 
         self.default_prefix = prefixes_dir
@@ -309,6 +332,25 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         page1.set_hexpand(True)
 
         self.notebook.append_page(self.grid_page1, self.tab_box1)
+
+        # ── Page 3: Environment ───────────────────────────────────────
+        page3 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page3.set_hexpand(True)
+        self.tab_box3 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        tab_label3 = Gtk.Label(label="Environment")
+        tab_label3.set_width_chars(12)
+        tab_label3.set_xalign(0.5)
+        self.tab_box3.pack_start(tab_label3, True, True, 0)
+        self.tab_box3.set_hexpand(True)
+
+        env_frame = Gtk.Frame()
+        env_frame.set_shadow_type(Gtk.ShadowType.IN)
+        env_frame.set_border_width(5)
+        env_frame.add(scrolled_env)
+
+        page3.pack_start(env_frame, True, True, 0)
+
+        self.notebook.append_page(page3, self.tab_box3)
 
         page2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.tab_box2 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -402,6 +444,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
 
         self.tab_box1.show_all()
         self.tab_box2.show_all()
+        self.tab_box3.show_all()
         self.show_all()
 
     def populate_combobox_with_runners(self):
@@ -889,3 +932,48 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 return False
 
         return True
+
+    # ── Environment tab handlers ─────────────────────────────────────
+
+    def populate_environment_from_game(self, game):
+        """Pre-populate the environment liststore from a Game object."""
+        self.liststore_environment.clear()
+        for env_var in game.environment:
+            self.liststore_environment.append([env_var])
+        self.liststore_environment.append([""])
+
+    def _collect_environment_vars(self) -> list[str]:
+        """Collect non-empty rows from the environment liststore."""
+        return [row[0] for row in self.liststore_environment if row[0].strip()]
+
+    def on_env_cell_edited(self, widget, path, text):
+        """Update the liststore cell on edit and normalize empty rows."""
+        self.liststore_environment[path][0] = text
+        self._adjust_env_rows()
+
+    def _adjust_env_rows(self):
+        """Remove empty rows and ensure a trailing empty row."""
+        filled_rows = [row[0] for row in self.liststore_environment if row[0].strip() != ""]
+        self.liststore_environment.clear()
+        for value in filled_rows:
+            self.liststore_environment.append([value])
+        self.liststore_environment.append([""])
+
+    def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        """Tooltip handler for the environment variable treeview."""
+        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore_environment)
+
+    def on_env_key_press(self, widget, event):
+        """Allow deleting environment variable rows via the Delete key (but not the last empty row)."""
+        if event.keyval == Gdk.KEY_Delete:
+            selection = widget.get_selection()
+            model, treeiter = selection.get_selected()
+            if not treeiter:
+                return False
+            path = model.get_path(treeiter)
+            index = path.get_indices()[0]
+            if index == len(model) - 1:
+                return True
+            model.remove(treeiter)
+            return True
+        return False

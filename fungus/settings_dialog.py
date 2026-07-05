@@ -11,7 +11,6 @@ from gi.repository import Gtk, Gdk, Pango # type: ignore
 
 from fungus.constants import (
     fungus_version,
-    envar_dir,
 
     fungus_png,
     fungus_proton_manager,
@@ -61,7 +60,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.treeview_game_dirs = Gtk.TreeView(model=self.liststore_game_dirs)
         self.treeview_game_dirs.set_has_tooltip(True)
-        self.treeview_game_dirs.connect("query-tooltip", self.on_query_tooltip)
+        self.treeview_game_dirs.connect("query-tooltip", self._on_gamedirs_query_tooltip)
         self.treeview_game_dirs.connect("button-press-event", self.on_gamedirs_button_press)
 
         renderer_game_dirs = Gtk.CellRendererText()
@@ -209,7 +208,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         treeview = Gtk.TreeView(model=self.liststore)
         treeview.set_has_tooltip(True)
-        treeview.connect("query-tooltip", self.on_query_tooltip)
+        treeview.connect("query-tooltip", self._on_env_query_tooltip)
         treeview.connect("key-press-event", self.on_envar_key_press)
 
         renderer = Gtk.CellRendererText()
@@ -449,25 +448,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             total /= 1024.0
         return f"{total:.1f} TB"
 
-    def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        """Show a tooltip with the cell value when hovering over a treeview row."""
-        result = widget.get_path_at_pos(x, y)
-        if result is not None:
-            path, *_ = result
-            liststore = self.liststore
-            try:
-                tree_iter = liststore.get_iter(path)
-            except ValueError:
-                liststore = self.liststore_game_dirs
-                try:
-                    tree_iter = liststore.get_iter(path)
-                except ValueError:
-                    return False
-            value = liststore.get_value(tree_iter, 0)
-            if value.strip():
-                tooltip.set_text(value)
-                return True
-        return False
+    def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        """Tooltip handler for the environment variable treeview."""
+        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore)
+
+    def _on_gamedirs_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        """Tooltip handler for the game directories treeview."""
+        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore_game_dirs)
 
     def on_cell_edited(self, widget, path, text, column_index):
         """Update the liststore cell and normalize empty rows."""
@@ -538,12 +525,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         return self.combobox_runner.get_active_text()
 
     def update_envar_file(self):
-        """Write all non-empty environment variable rows to the envar file."""
+        """Write all non-empty environment variable rows to config.ini."""
         if hasattr(self, "liststore"):
             values = [row[0] for row in self.liststore if row[0].strip() != ""]
-            with open(envar_dir, "w", encoding="utf-8") as f:
-                for val in values:
-                    f.write(val + "\n")
+            cfg = ConfigManager()
+            cfg.set_envars(values)
+            cfg.save()
 
     def on_button_proton_manager_clicked(self, widget):
         """Launch the Proton Manager dialog as a blocking child window."""
@@ -818,7 +805,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             for path in paths:
                 self.liststore_game_dirs.append([path])
 
-        self.load_liststore_from_file(envar_dir)
+        self._load_liststore_from_config()
 
         # Load UMU-Launcher version info
         installed = get_installed_umu_version()
@@ -834,15 +821,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         else:
             self.label_steam_runtime_last.set_text("Last checked: -")
 
-    def load_liststore_from_file(self, filename=envar_dir):
-        """Read environment variable lines from *filename* and populate the liststore."""
+    def _load_liststore_from_config(self):
+        """Read global environment variable lines from config.ini and populate the liststore."""
         self.liststore.clear()
 
-        try:
-            with open(filename, encoding="utf-8") as f:
-                lines = [line.strip() for line in f.readlines() if line.strip()]
-        except FileNotFoundError:
-            lines = []
+        cfg = ConfigManager()
+        lines = cfg.get_envars()
 
         for line in lines:
             self.liststore.append([line])

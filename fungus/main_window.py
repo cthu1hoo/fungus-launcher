@@ -720,6 +720,7 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.set_title("Edit %s" % game.title)
             edit_game_dialog.entry_protonfix.set_text(game.protonfix)
             edit_game_dialog.grid_launcher.set_visible(False)
+            edit_game_dialog.populate_environment_from_game(game)
 
             image = self.set_image_shortcut_icon(game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp)
             edit_game_dialog.button_shortcut_icon.set_image(image)
@@ -890,6 +891,7 @@ class Main(Gtk.ApplicationWindow):
                 title_formatted, title, path, prefix, launch_arguments,
                 game_arguments, protonfix, runner,
                 playtime, hidden, favorite,
+                add_game_dialog._collect_environment_vars(),
             )
 
             icon_temp = os.path.expanduser(add_game_dialog.icon_temp)
@@ -928,6 +930,7 @@ class Main(Gtk.ApplicationWindow):
             game.game_arguments = edit_game_dialog.entry_game_arguments.get_text()
             game.protonfix = edit_game_dialog.entry_protonfix.get_text()
             game.runner = edit_game_dialog.combobox_runner.get_active_text()
+            game.environment = edit_game_dialog._collect_environment_vars()
 
             title_formatted = format_title(game.title)
 

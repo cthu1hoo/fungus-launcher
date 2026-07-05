@@ -21,6 +21,7 @@ class Game:
     playtime: int | str = 0
     hidden: bool = False
     favorite: bool = False
+    environment: list[str] = field(default_factory=list)  # e.g. ["WINEDLLOVERRIDES=foo", "CUSTOM=val"]
 
     def to_dict(self):
         """Convert to a dict suitable for JSON storage."""
@@ -36,6 +37,7 @@ class Game:
             "playtime": self.playtime,
             "hidden": self.hidden,
             "favorite": self.favorite,
+            "environment": self.environment,
         }
 
     @classmethod
@@ -53,6 +55,7 @@ class Game:
             playtime=data.get("playtime", 0),
             hidden=data.get("hidden", False),
             favorite=data.get("favorite", False),
+            environment=data.get("environment", []),
         )
 
 
@@ -170,6 +173,14 @@ class GameLibrary:
             return None
 
         data: dict[str, str] = dict(section)
+
+        # Parse per-game environment variables
+        env_raw = data.get("environment", "").strip()
+        if env_raw:
+            env_list = [line for line in env_raw.splitlines() if line.strip()]
+        else:
+            env_list = []
+
         return Game(
             gameid=data.get("gameid", ""),
             title=data.get("title", ""),
@@ -182,6 +193,7 @@ class GameLibrary:
             playtime=int(data.get("playtime", 0)),
             hidden=_ini_to_bool(data.get("hidden", "false")),
             favorite=_ini_to_bool(data.get("favorite", "false")),
+            environment=env_list,
         )
 
     def load_all(self) -> list[Game]:
@@ -242,6 +254,8 @@ class GameLibrary:
             "hidden": _bool_to_ini(game.hidden),
             "favorite": _bool_to_ini(game.favorite),
         }
+        if game.environment:
+            data["environment"] = "\n".join(game.environment)
         self._write_ini(game.gameid, data)
 
     def delete(self, gameid: str) -> bool:

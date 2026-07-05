@@ -122,10 +122,14 @@ def pick_folder(title: str, transient_for, current_folder: str | None = None) ->
 
 
 class EntryTooltipMixin:
-    """Mixin providing a standard ``query-tooltip`` handler for GTK Entry widgets.
+    """Mixin providing standard ``query-tooltip`` handlers for GTK widgets.
 
-    Displays the entry's current text when non-empty, otherwise falls back
-    to the entry's ``tooltip-text`` property.
+    ``on_entry_query_tooltip`` — displays the entry's current text when
+    non-empty, otherwise falls back to the entry's ``tooltip-text`` property.
+
+    ``on_list_query_tooltip`` — shows a tooltip with the cell value when
+    hovering over a TreeView row.  Accepts a single *liststore* to resolve
+    the cell from.
     """
 
     def on_entry_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
@@ -135,3 +139,32 @@ class EntryTooltipMixin:
         else:
             tooltip.set_text(widget.get_tooltip_text())
         return True
+
+    def on_list_query_tooltip(self, widget, x, y, keyboard_mode, tooltip, liststore):
+        """Show a tooltip with the cell value when hovering over a treeview row.
+
+        Parameters
+        ----------
+        widget : Gtk.TreeView
+            The treeview that emitted the signal.
+        x, y : int
+            The cursor position inside *widget*.
+        keyboard_mode : bool
+            Whether the tooltip was triggered by the keyboard.
+        tooltip : Gtk.Tooltip
+            The tooltip widget to populate.
+        liststore : Gtk.ListStore
+            The liststore to resolve the cell from.
+        """
+        result = widget.get_path_at_pos(x, y)
+        if result is not None:
+            path, *_ = result
+            try:
+                tree_iter = liststore.get_iter(path)
+            except ValueError:
+                return False
+            value = liststore.get_value(tree_iter, 0)
+            if value.strip():
+                tooltip.set_text(value)
+                return True
+        return False

@@ -43,6 +43,26 @@ class ConfigManager:
         """Store *value* for *key* (converted to string)."""
         self._config.set(_CONFIG_SECTION, key, str(value))
 
+    # ── Global environment variables ──────────────────────────────────
+
+    def get_envars(self) -> list[str]:
+        """Return global environment variables as a list of KEY=VALUE strings."""
+        raw = self._config.get(_CONFIG_SECTION, "environment", fallback="").strip()
+        if not raw:
+            return []
+        return [line for line in raw.splitlines() if line.strip()]
+
+    def set_envars(self, envvars: list[str]) -> None:
+        """Store global environment variables as a multiline string."""
+        if envvars:
+            self._config.set(_CONFIG_SECTION, "environment", "\n".join(envvars))
+        else:
+            # Remove the key if empty to keep INI clean
+            try:
+                self._config.remove_option(_CONFIG_SECTION, "environment")
+            except KeyError:
+                pass
+
     def save(self) -> None:
         """Persist the current state to disk."""
         _config_path.parent.mkdir(parents=True, exist_ok=True)
