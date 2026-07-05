@@ -189,9 +189,9 @@ def handle_command(
 
     handle: LaunchHandle = launcher.start()
 
-    # If start() returned a dummy handle, validation failed — the
-    # appropriate error dialog is already shown via callbacks.
-    if handle.process and handle.process.stdout is not None:
+    # If start() returned a handle with process=None, validation failed —
+    # the appropriate error dialog is already shown via callbacks.
+    if handle.process is not None:
         # ── Attach GLib I/O watches ───────────────────────────────
         def make_io_handler(is_stderr: bool):
             """Create an I/O line handler for the given stream."""
