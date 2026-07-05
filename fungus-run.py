@@ -31,6 +31,8 @@ def main() -> None:
 
     if args.verbose:
         set_level(logging.DEBUG)
+    else:
+        set_level(logging.INFO)
 
     from fungus.run_manager import handle_command, load_game
 

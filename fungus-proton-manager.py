@@ -39,6 +39,8 @@ def main() -> None:
 
     if args.verbose:
         set_level(logging.DEBUG)
+    else:
+        set_level(logging.INFO)
 
     apply_dark_theme()
     win = ProtonDownloader()
