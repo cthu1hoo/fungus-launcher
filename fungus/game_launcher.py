@@ -221,7 +221,7 @@ class GameLauncher:
         self,
         game: Game | None = None,
         game_dirs: list[str] | None = None,
-        env_from_file: dict[str, str] | None = None,
+        global_env: dict[str, str] | None = None,
         per_game_env: dict[str, str] | None = None,
     ) -> tuple[list[str], dict[str, str], list[str]]:
         """Construct the bwrap sandbox and inner command.
@@ -232,8 +232,8 @@ class GameLauncher:
             game = self.game
         if game_dirs is None:
             game_dirs = []
-        if env_from_file is None:
-            env_from_file = {}
+        if global_env is None:
+            global_env = {}
         if per_game_env is None:
             per_game_env = {}
 
@@ -253,8 +253,8 @@ class GameLauncher:
         ])
 
         # ── Environment variables from env file (base layer) ────────
-        if env_from_file:
-            sandbox_env.update(env_from_file)
+        if global_env:
+            sandbox_env.update(global_env)
 
         # ── Per-game environment (override layer) ──────────────────
         sandbox_env.update(per_game_env)
@@ -404,7 +404,7 @@ class GameLauncher:
             return LaunchHandle(None, 0)
 
         # ── Load global env ─────────────────────────────────────────
-        self.env_from_file = self.load_global_env()
+        self.global_env = self.load_global_env()
 
         # ── Build per-game environment ──────────────────────────────
         per_game_env = self._build_per_game_env()
@@ -427,7 +427,7 @@ class GameLauncher:
                 self._on_sandbox_warning(exec_path, valid_dirs)
 
         bwrap_cmd, sandbox_env, inner_cmd = self.build_bwrap_command(
-            self.game, valid_dirs, self.env_from_file, per_game_env,
+            self.game, valid_dirs, self.global_env, per_game_env,
         )
 
         log.info(f"final bwrap command: {bwrap_cmd}")

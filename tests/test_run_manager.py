@@ -381,7 +381,7 @@ class TestBuildBwrapCommand:
         assert bwrap_args[bind_idx + 1] == game_dir
         assert bwrap_args[bind_idx + 2] == game_dir
 
-    def test_env_from_file_merged(self, fungus_run):
+    def test_global_env_merged(self, fungus_run):
         """Environment variables from file should be in sandbox_env."""
         env_data = {"FOO": "bar", "BAZ": "qux"}
         _, sandbox_env, _ = fungus_run.build_bwrap_command(

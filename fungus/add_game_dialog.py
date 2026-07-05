@@ -960,19 +960,8 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.liststore_environment.append([""])
 
     def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        """Show a tooltip with the cell value when hovering over a treeview row."""
-        result = widget.get_path_at_pos(x, y)
-        if result is not None:
-            path, *_ = result
-            try:
-                tree_iter = self.liststore_environment.get_iter(path)
-            except ValueError:
-                return False
-            value = self.liststore_environment.get_value(tree_iter, 0)
-            if value.strip():
-                tooltip.set_text(value)
-                return True
-        return False
+        """Tooltip handler for the environment variable treeview."""
+        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore_environment)
 
     def on_env_key_press(self, widget, event):
         """Allow deleting environment variable rows via the Delete key (but not the last empty row)."""

@@ -60,7 +60,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.treeview_game_dirs = Gtk.TreeView(model=self.liststore_game_dirs)
         self.treeview_game_dirs.set_has_tooltip(True)
-        self.treeview_game_dirs.connect("query-tooltip", self.on_query_tooltip)
+        self.treeview_game_dirs.connect("query-tooltip", self._on_gamedirs_query_tooltip)
         self.treeview_game_dirs.connect("button-press-event", self.on_gamedirs_button_press)
 
         renderer_game_dirs = Gtk.CellRendererText()
@@ -208,7 +208,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         treeview = Gtk.TreeView(model=self.liststore)
         treeview.set_has_tooltip(True)
-        treeview.connect("query-tooltip", self.on_query_tooltip)
+        treeview.connect("query-tooltip", self._on_env_query_tooltip)
         treeview.connect("key-press-event", self.on_envar_key_press)
 
         renderer = Gtk.CellRendererText()
@@ -448,25 +448,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             total /= 1024.0
         return f"{total:.1f} TB"
 
-    def on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        """Show a tooltip with the cell value when hovering over a treeview row."""
-        result = widget.get_path_at_pos(x, y)
-        if result is not None:
-            path, *_ = result
-            liststore = self.liststore
-            try:
-                tree_iter = liststore.get_iter(path)
-            except ValueError:
-                liststore = self.liststore_game_dirs
-                try:
-                    tree_iter = liststore.get_iter(path)
-                except ValueError:
-                    return False
-            value = liststore.get_value(tree_iter, 0)
-            if value.strip():
-                tooltip.set_text(value)
-                return True
-        return False
+    def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        """Tooltip handler for the environment variable treeview."""
+        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore)
+
+    def _on_gamedirs_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
+        """Tooltip handler for the game directories treeview."""
+        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore_game_dirs)
 
     def on_cell_edited(self, widget, path, text, column_index):
         """Update the liststore cell and normalize empty rows."""
