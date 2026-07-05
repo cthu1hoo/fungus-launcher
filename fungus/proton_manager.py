@@ -419,7 +419,7 @@ def download_and_extract(
         button_update_callback("Extracting...")
 
     while pending_callback and pending_callback():
-        pass
+        time.sleep(0.01)
 
     mode = "r:xz" if tar_file_path.endswith(".tar.xz") else "r:gz"
 
