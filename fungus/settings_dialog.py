@@ -11,7 +11,6 @@ from gi.repository import Gtk, Gdk, Pango # type: ignore
 
 from fungus.constants import (
     fungus_version,
-    envar_dir,
 
     fungus_png,
     fungus_proton_manager,
@@ -538,12 +537,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         return self.combobox_runner.get_active_text()
 
     def update_envar_file(self):
-        """Write all non-empty environment variable rows to the envar file."""
+        """Write all non-empty environment variable rows to config.ini."""
         if hasattr(self, "liststore"):
             values = [row[0] for row in self.liststore if row[0].strip() != ""]
-            with open(envar_dir, "w", encoding="utf-8") as f:
-                for val in values:
-                    f.write(val + "\n")
+            cfg = ConfigManager()
+            cfg.set_envars(values)
+            cfg.save()
 
     def on_button_proton_manager_clicked(self, widget):
         """Launch the Proton Manager dialog as a blocking child window."""
@@ -818,7 +817,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             for path in paths:
                 self.liststore_game_dirs.append([path])
 
-        self.load_liststore_from_file(envar_dir)
+        self._load_liststore_from_config()
 
         # Load UMU-Launcher version info
         installed = get_installed_umu_version()
@@ -834,15 +833,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         else:
             self.label_steam_runtime_last.set_text("Last checked: -")
 
-    def load_liststore_from_file(self, filename=envar_dir):
-        """Read environment variable lines from *filename* and populate the liststore."""
+    def _load_liststore_from_config(self):
+        """Read global environment variable lines from config.ini and populate the liststore."""
         self.liststore.clear()
 
-        try:
-            with open(filename, encoding="utf-8") as f:
-                lines = [line.strip() for line in f.readlines() if line.strip()]
-        except FileNotFoundError:
-            lines = []
+        cfg = ConfigManager()
+        lines = cfg.get_envars()
 
         for line in lines:
             self.liststore.append([line])

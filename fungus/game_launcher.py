@@ -21,7 +21,7 @@ from typing import ClassVar
 
 import psutil  # type: ignore
 
-from fungus.constants import envar_dir, share_dir, umu_run
+from fungus.constants import share_dir, umu_run
 from fungus.game_model import Game, GameLibrary
 from fungus.path_manager import PathManager
 from fungus.config_manager import ConfigManager
@@ -147,31 +147,20 @@ class GameLauncher:
 
     # ── Environment / config ──────────────────────────────────────────
 
-    def load_env_from_file(self, filename: str = envar_dir) -> dict[str, str]:
-        """Read key=value pairs from *filename* and merge them into os.environ.
+    def load_global_env(self) -> dict[str, str]:
+        """Read global environment variables from config.ini.
 
-        Returns a dict of the loaded variables.  Silently returns an
-        empty dict when the file does not exist.
+        Returns a dict suitable for merging into sandbox_env.
         """
-        env_from_file: dict[str, str] = {}
-
-        try:
-            with open(filename, encoding="utf-8") as f:
-                for raw_line in f:
-                    line = raw_line.strip()
-                    if not line or "=" not in line:
-                        continue
-
-                    key, value = line.split("=", 1)
-                    key, value = key.strip(), value.strip()
-
-                    os.environ[key] = value
-                    env_from_file[key] = value
-
-        except FileNotFoundError:
-            pass
-
-        return env_from_file
+        env: dict[str, str] = {}
+        cfg = ConfigManager()
+        for raw_line in cfg.get_envars():
+            line = raw_line.strip()
+            if not line or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            env[key.strip()] = value.strip()
+        return env
 
     def load_config(self) -> None:
         """Load discrete-GPU and game-directories from config."""
@@ -214,11 +203,26 @@ class GameLauncher:
 
     # ── Sandbox command builder ───────────────────────────────────────
 
+    def _build_per_game_env(self) -> dict[str, str]:
+        """Parse the game's environment list into a dict.
+
+        Returns an empty dict when the game has no per-game env vars.
+        """
+        env: dict[str, str] = {}
+        for raw_line in self.game.environment or []:
+            line = raw_line.strip()
+            if not line or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            env[key.strip()] = value.strip()
+        return env
+
     def build_bwrap_command(
         self,
         game: Game | None = None,
         game_dirs: list[str] | None = None,
         env_from_file: dict[str, str] | None = None,
+        per_game_env: dict[str, str] | None = None,
     ) -> tuple[list[str], dict[str, str], list[str]]:
         """Construct the bwrap sandbox and inner command.
 
@@ -230,6 +234,8 @@ class GameLauncher:
             game_dirs = []
         if env_from_file is None:
             env_from_file = {}
+        if per_game_env is None:
+            per_game_env = {}
 
         bwrap_args: list[str] = []
         sandbox_env: dict[str, str] = {}
@@ -250,9 +256,13 @@ class GameLauncher:
         if env_from_file:
             sandbox_env.update(env_from_file)
 
-        # ── Environment variables to pass through (override layer) ──
+        # ── Per-game environment (override layer) ──────────────────
+        sandbox_env.update(per_game_env)
+
+        # ── Environment variables to pass through (highest layer) ──
         for key in self.SANDBOX_ENV_KEYS:
-            sandbox_env[key] = os.environ.get(key, "")
+            if key not in sandbox_env:
+                sandbox_env[key] = os.environ.get(key, "")
 
         # ── UMU-Launcher environment variables ──────────────────────
         sandbox_env["GAMEID"] = game.protonfix or game.gameid or ""
@@ -361,9 +371,6 @@ class GameLauncher:
         self.start_time = time.time()
         os.environ["UMU_RUNTIME_UPDATE"] = "0"
 
-        # TODO make this customizable per-game
-        os.environ["WINEDLLOVERRIDES"] = "winmm=n,b;xgameruntime=n,b"
-
         if logging.root.level <= logging.DEBUG:
             os.environ["UMU_LOG"] = "debug"
             os.environ["PROTON_LOG"] = "1"
@@ -396,8 +403,11 @@ class GameLauncher:
                 self._on_proton_path_missing(proton_dir)
             return LaunchHandle(None, 0)
 
-        # ── Load env file ───────────────────────────────────────────
-        self.env_from_file = self.load_env_from_file(envar_dir)
+        # ── Load global env ─────────────────────────────────────────
+        self.env_from_file = self.load_global_env()
+
+        # ── Build per-game environment ──────────────────────────────
+        per_game_env = self._build_per_game_env()
 
         # ── Build sandbox ───────────────────────────────────────────
         valid_dirs: list[str] = []
@@ -417,7 +427,7 @@ class GameLauncher:
                 self._on_sandbox_warning(exec_path, valid_dirs)
 
         bwrap_cmd, sandbox_env, inner_cmd = self.build_bwrap_command(
-            self.game, valid_dirs, self.env_from_file,
+            self.game, valid_dirs, self.env_from_file, per_game_env,
         )
 
         log.info(f"final bwrap command: {bwrap_cmd}")
