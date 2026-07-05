@@ -242,26 +242,6 @@ def create_error_dialog(
         sys.exit()
 
 
-class SteamRuntimeWarningDialog(Gtk.MessageDialog):
-    """Warn the user that the UMU Steam Runtime is not available."""
 
-    def __init__(self):
-        super().__init__(
-            parent=None,
-            flags=Gtk.DialogFlags.MODAL,
-            message_type=Gtk.MessageType.WARNING,
-            buttons=Gtk.ButtonsType.OK,
-            text="Steam Runtime not available",
-        )
-        self.format_secondary_text(
-            "The UMU Steam Runtime directory was not found. "
-            "Games using UMU-Launcher will not be able to run.\n\n"
-            "Please open Settings → UMU-Launcher and update the runtime."
-        )
-        self.set_resizable(False)
-        self.set_icon_from_file(fungus_png)
-        subprocess.Popen(["canberra-gtk-play", "-i", "dialog-warning"])
-        self.run()
-        self.destroy()
 
 
