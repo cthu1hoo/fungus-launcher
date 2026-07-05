@@ -22,7 +22,7 @@ def get_desktop_dir():
 # ── User config / data paths ────────────────────────────────────────────
 fungus_launcher_dir = PathManager.user_config('fungus-launcher')
 icons_dir = PathManager.user_config('fungus-launcher/icons')
-config_file_dir = PathManager.user_config('fungus-launcher/config.ini')
+config_file_path = PathManager.user_config('fungus-launcher/config.ini')
 envar_dir = PathManager.user_config('fungus-launcher/envar.txt')
 share_dir = PathManager.user_data()
 

@@ -404,10 +404,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.tab_box2.show_all()
         self.show_all()
 
-    def on_image_clicked(self, widget, event):
-        """Show the icon context menu on right-click."""
-        self.menu.popup_at_pointer(event)
-
     def populate_combobox_with_runners(self):
         """Fill the Proton runner combobox with available runners."""
         from fungus.utils import populate_combobox_with_runners as _pop
