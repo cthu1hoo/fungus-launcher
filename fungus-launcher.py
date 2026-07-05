@@ -29,6 +29,8 @@ def main() -> None:
 
     if args.verbose:
         set_level(logging.DEBUG)
+    else:
+        set_level(logging.INFO)
 
     from fungus.app import FungusApp
 
