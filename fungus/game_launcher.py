@@ -361,6 +361,9 @@ class GameLauncher:
         self.start_time = time.time()
         os.environ["UMU_RUNTIME_UPDATE"] = "0"
 
+        # TODO make this customizable per-game
+        os.environ["WINEDLLOVERRIDES"] = "winmm=n,b;xgameruntime=n,b"
+
         if logging.root.level <= logging.DEBUG:
             os.environ["UMU_LOG"] = "debug"
             os.environ["PROTON_LOG"] = "1"
@@ -407,6 +410,10 @@ class GameLauncher:
 
         # Check whitelist
         exec_path = self.game.path
+
+        # We need this to set work directory for popen later
+        exec_dir = os.path.dirname(exec_path)
+
         log.debug("sandbox-check: exec_path=%r", exec_path)
         if exec_path and valid_dirs and not self._check_whitelist(exec_path, valid_dirs):
             if self._on_sandbox_warning:
@@ -433,6 +440,7 @@ class GameLauncher:
                 bufsize=8192,
                 text=True,
                 env=run_env,
+                cwd=exec_dir
             )
         except (FileNotFoundError, OSError) as exc:
             error_msg = (
