@@ -137,7 +137,7 @@ class GameLauncher:
 
     # ── Sleep inhibition ────────────────────────────────────────────
 
-    def _build_inhibit_prefix(self) -> list[str]:
+    def _build_inhibit_prefix(self, gameid: str) -> list[str]:
         """Return [systemd-inhibit, …] if available, else []."""
         systemd_inhibit = PathManager.find_binary("systemd-inhibit")
         if not systemd_inhibit:
@@ -145,8 +145,8 @@ class GameLauncher:
             return []
         return [
             systemd_inhibit,
-            "--what=sleep,idle",
-            "--why=Game is running",
+            "--what=sleep:idle",
+            f"--why={gameid} is running",
             "--mode=block",
         ]
 
@@ -452,7 +452,7 @@ class GameLauncher:
         run_env = os.environ.copy()
         run_env.update(sandbox_env)
 
-        full_cmd = self._build_inhibit_prefix() + bwrap_cmd + inner_cmd
+        full_cmd = self._build_inhibit_prefix(self.game.gameid) + bwrap_cmd + inner_cmd
 
         try:
             # we invoke popen() setting work directory as a dirname() of our executable
