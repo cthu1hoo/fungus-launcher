@@ -400,3 +400,33 @@ class TestWatchdog:
                 pass
 
         orphan.kill.assert_called_once()
+
+
+class TestSignalHandlerOwnership:
+    """Signal handlers are process-wide, so the constructor must not set them (4.2)."""
+
+    def test_constructor_does_not_touch_signal_handlers(self, game):
+        with patch("fungus.game_launcher.signal.signal") as sig:
+            make_launcher(game)
+        assert sig.call_args_list == [], (
+            "GameLauncher.__init__ must not register SIGUSR1/SIGTERM for the whole "
+            "process; the entry point that owns the game decides that"
+        )
+
+    def test_start_does_not_touch_signal_handlers(self, game):
+        with patch("fungus.game_launcher.signal.signal") as sig:
+            launch(game)
+        assert sig.call_args_list == []
+
+    def test_install_signal_handlers_registers_both(self, game):
+        from fungus.game_launcher import install_signal_handlers
+
+        launcher = make_launcher(game)
+        with patch("fungus.game_launcher.signal.signal") as sig:
+            install_signal_handlers(launcher)
+
+        registered = [call.args[0] for call in sig.call_args_list]
+        assert registered == [signal.SIGUSR1, signal.SIGTERM]
+        handlers = {call.args[0]: call.args[1] for call in sig.call_args_list}
+        assert handlers[signal.SIGUSR1] == launcher.on_sigusr1
+        assert handlers[signal.SIGTERM] == launcher.on_sigterm

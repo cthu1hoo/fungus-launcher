@@ -156,8 +156,6 @@ class GameLauncher:
         self._on_splash_close = on_splash_close
         self.load_config()
         self._resolve_command_path()
-        signal.signal(signal.SIGUSR1, self.on_sigusr1)
-        signal.signal(signal.SIGTERM, self.on_sigterm)
         self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
         self._watchdog_thread.start()
 
@@ -722,6 +720,20 @@ class GameLauncher:
     def on_sigterm(self, signum: int, frame) -> None:
         """Handle SIGTERM: perform full cleanup and exit."""
         self.cleanup()
+
+
+def install_signal_handlers(launcher: GameLauncher) -> None:
+    """Install ``SIGUSR1`` / ``SIGTERM`` handlers for *launcher*.
+
+    Signal handlers are process-wide, so constructing a ``GameLauncher`` must not
+    install them: a test, or the GUI importing this module, would silently
+    replace whatever the host process already had installed (CLEANUP.md 4.2).
+
+    Only the process that owns the game process should call this — in practice
+    ``fungus-run``, via :func:`fungus.run_manager.handle_command`.
+    """
+    signal.signal(signal.SIGUSR1, launcher.on_sigusr1)
+    signal.signal(signal.SIGTERM, launcher.on_sigterm)
 
 
 # ---------------------------------------------------------------------------

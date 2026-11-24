@@ -19,6 +19,7 @@ from gi.repository import Gtk, GLib  # type: ignore
 from fungus.game_launcher import (
     GameLauncher,
     LaunchHandle,
+    install_signal_handlers,
     run_winetricks as _run_winetricks,
 )
 from fungus.splash_window import SplashWindow
@@ -177,6 +178,10 @@ def handle_command(
         on_spawn_error=on_spawn_error,
         on_splash_close=_on_splash_close,
     )
+
+    # This process (fungus-run) owns the game process, so it is the right place
+    # to take over SIGUSR1 / SIGTERM (CLEANUP.md 4.2).
+    install_signal_handlers(launcher)
 
     handle: LaunchHandle = launcher.start()
 
