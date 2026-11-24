@@ -153,3 +153,95 @@ class TestConfigPathIsolation:
         assert written.is_file()
         assert "Isolated-Runner" in written.read_text(encoding="utf-8")
         assert ConfigManager().get("default-runner") == "Isolated-Runner"
+
+
+class TestLegacyConfigReader:
+    """5.4: the pre-INI ``key=value`` format, and the "known keys only" rule.
+
+    ``_read_legacy`` only runs when ``configparser`` rejects the file, so the
+    first test pins that trigger; the rest exercise the reader itself.
+    """
+
+    def test_a_file_without_a_section_header_triggers_the_legacy_reader(
+        self, config_file
+    ):
+        config_file.write_text("default-runner = Legacy-Proton\n")
+
+        assert ConfigManager().get("default-runner") == "Legacy-Proton"
+
+    def test_a_valid_ini_file_is_not_read_as_legacy(self, config_file):
+        config_file.write_text("[settings]\ndefault-runner = Modern-Proton\n")
+
+        assert ConfigManager().get("default-runner") == "Modern-Proton"
+
+    def test_double_quoted_values_are_unquoted(self, config_file):
+        config_file.write_text('game-directories = "/home/user/Games"\n')
+
+        assert ConfigManager().get("game-directories") == "/home/user/Games"
+
+    def test_single_quoted_values_are_unquoted(self, config_file):
+        config_file.write_text("game-directories = '/home/user/Games'\n")
+
+        assert ConfigManager().get("game-directories") == "/home/user/Games"
+
+    def test_hash_comments_and_blank_lines_are_skipped(self, config_file):
+        config_file.write_text(
+            "# a comment\n\ndefault-runner = Runner\n\n; another comment\n"
+        )
+
+        assert ConfigManager().get("default-runner") == "Runner"
+
+    def test_value_containing_equals_keeps_everything_after_the_first(self, config_file):
+        config_file.write_text("game-directories = /a=1:/b=2\n")
+
+        assert ConfigManager().get("game-directories") == "/a=1:/b=2"
+
+    def test_whitespace_around_key_and_value_is_stripped(self, config_file):
+        config_file.write_text("   default-runner   =    GE-Proton   \n")
+
+        assert ConfigManager().get("default-runner") == "GE-Proton"
+
+    def test_deprecated_keys_are_dropped(self, config_file):
+        """start-maximized was removed by CLEANUP.md 2.14."""
+        config_file.write_text("start-maximized = true\ndefault-runner = Runner\n")
+
+        manager = ConfigManager()
+        assert manager.get("start-maximized") == ""
+        assert manager.get("default-runner") == "Runner"
+
+    def test_a_legacy_file_with_no_known_keys_yields_the_defaults(self, config_file):
+        config_file.write_text("nonsense = 1\nother = 2\n")
+
+        assert ConfigManager().get("default-runner") == "GE-Proton"
+
+    def test_legacy_values_survive_a_save_as_valid_ini(self, config_file):
+        """Reading the old format and writing produces the new one."""
+        config_file.write_text("default-runner = Legacy-Proton\n")
+
+        manager = ConfigManager()
+        manager.save()
+
+        rewritten = config_file.read_text(encoding="utf-8")
+        assert "[settings]" in rewritten
+        assert ConfigManager().get("default-runner") == "Legacy-Proton"
+
+    def test_a_non_utf8_config_falls_back_to_the_defaults(self, config_file):
+        """A stray non-UTF-8 byte used to raise and stop the launcher starting."""
+        config_file.write_bytes(b"[settings]\ndefault-runner = GE-\xff\xfeProton\n")
+
+        assert ConfigManager().get("default-runner") == "GE-Proton"
+
+    def test_read_legacy_swallows_an_unreadable_path(self, config_file, tmp_path):
+        manager = ConfigManager()
+        manager._read_legacy(tmp_path / "does-not-exist.ini")
+        assert manager.get("default-runner") == "GE-Proton"
+
+    def test_an_unreadable_file_is_ignored(self, config_file):
+        if os.geteuid() == 0:
+            pytest.skip("root ignores file permissions")
+        config_file.write_text("default-runner = Hidden\n")
+        config_file.chmod(0o000)
+        try:
+            assert ConfigManager().get("default-runner") == "GE-Proton"
+        finally:
+            config_file.chmod(0o600)

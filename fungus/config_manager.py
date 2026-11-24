@@ -3,7 +3,10 @@
 import configparser
 from pathlib import Path
 
+from fungus.logger import get_logger
 from fungus.path_manager import PathManager
+
+log = get_logger(__name__)
 
 __all__ = ["ConfigManager", "config_dir", "config_path"]
 
@@ -94,6 +97,8 @@ class ConfigManager:
         """Read an INI file, handling legacy key=value format gracefully."""
         try:
             self._config.read(path, encoding="utf-8")
+        except UnicodeDecodeError:
+            log.error("%s is not valid UTF-8; keeping the default settings", path)
         except configparser.Error:
             # File exists but isn't valid INI — fall back to legacy parser
             self._read_legacy(path)
@@ -114,5 +119,8 @@ class ConfigManager:
                         if key in _DEFAULTS:
                             value = value.strip().strip('"').strip("'")
                             self._config.set(_CONFIG_SECTION, key, value)
-        except OSError:
-            pass
+        except (OSError, UnicodeDecodeError):
+            # Unreadable or non-UTF-8: keep the defaults rather than raising.
+            # An unhandled UnicodeDecodeError here used to stop the launcher
+            # from starting at all - CLEANUP.md 5.4.
+            log.error("Could not read %s; keeping the default settings", path)
