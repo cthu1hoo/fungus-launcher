@@ -433,3 +433,50 @@ class TestSignalHandlerOwnership:
         handlers = {call.args[0]: call.args[1] for call in sig.call_args_list}
         assert handlers[signal.SIGUSR1] == launcher.on_sigusr1
         assert handlers[signal.SIGTERM] == launcher.on_sigterm
+
+
+class TestWatchdogOwnership:
+    """The child watch owns the exit path; the watchdog is a post-spawn sweep (4.5)."""
+
+    def _start(self, launcher):
+        with (
+            patch.object(launcher, "_check_steam_runtime", return_value=True),
+            patch.object(launcher, "_check_proton_path", return_value=True),
+            patch("fungus.game_launcher.subprocess.Popen", side_effect=FakePopen),
+        ):
+            return launcher.start()
+
+    def test_constructor_does_not_start_the_watchdog(self, game):
+        launcher = make_launcher(game)
+        assert launcher._watchdog_thread is None, (
+            "a thread that watches a process which does not exist yet is overhead"
+        )
+
+    def test_watchdog_starts_after_a_successful_spawn(self, game):
+        launcher = make_launcher(game)
+        handle = self._start(launcher)
+        try:
+            assert handle.process is not None
+            thread = launcher._watchdog_thread
+            assert thread is not None and thread.is_alive()
+        finally:
+            launcher._cleanup_event.set()
+
+    def test_watchdog_never_starts_when_the_spawn_fails(self, game):
+        launcher = make_launcher(game)
+        with (
+            patch.object(launcher, "_check_steam_runtime", return_value=True),
+            patch.object(launcher, "_check_proton_path", return_value=True),
+            patch("fungus.game_launcher.subprocess.Popen", side_effect=OSError("no bwrap")),
+        ):
+            handle = launcher.start()
+        assert handle.process is None
+        assert launcher._watchdog_thread is None
+
+    def test_start_watchdog_is_idempotent(self, game):
+        launcher = make_launcher(game)
+        launcher._start_watchdog()
+        first = launcher._watchdog_thread
+        launcher._start_watchdog()
+        assert launcher._watchdog_thread is first
+        launcher._cleanup_event.set()

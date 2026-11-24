@@ -164,8 +164,8 @@ class GameLauncher:
         self._cb = callbacks or LauncherCallbacks()
         self.load_config()
         self._resolve_command_path()
-        self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
-        self._watchdog_thread.start()
+        # Started by start(), once a process actually exists (CLEANUP.md 4.5).
+        self._watchdog_thread: Thread | None = None
 
     # ── Sleep inhibition ────────────────────────────────────────────
 
@@ -533,7 +533,21 @@ class GameLauncher:
                 self._cb.on_spawn_error(error_msg)
             return LaunchHandle(None, 0)
 
+        self._start_watchdog()
         return LaunchHandle(self.process, self.process.pid)
+
+    def _start_watchdog(self) -> None:
+        """Start the orphan sweep — only ever after a successful spawn.
+
+        The GLib child watch installed by ``fungus.run_manager._LaunchSession``
+        owns the normal exit path.  This thread exists only for the leftover
+        case, so running it from the constructor (with no process to watch) was
+        pure overhead (CLEANUP.md 4.5).
+        """
+        if self._watchdog_thread is not None:
+            return
+        self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
+        self._watchdog_thread.start()
 
     def cleanup(self, exit_code: int = 0) -> None:
         """Kill children, save playtime, and dispatch the appropriate callback.
@@ -581,13 +595,13 @@ class GameLauncher:
     # ── Watchdog ──────────────────────────────────────────────────────
 
     def _watchdog_loop(self) -> None:
-        """Background thread: kill orphaned bwrap processes.
+        """Sweep a sandboxed process that exited without being reaped.
 
-        Respects ``_is_cleanup`` to avoid interfering with the
-        child-watch cleanup path.
+        One-shot: it stops after the first sweep, because the child watch (or
+        :meth:`cleanup`) handles everything after that.  Respects
+        ``_cleanup_event`` so it never interferes with the normal exit path.
         """
-        while not self._cleanup_event.is_set():
-            self._cleanup_event.wait(timeout=5.0)
+        while not self._cleanup_event.wait(timeout=5.0):
             if self._cleanup_event.is_set():
                 break
 
@@ -603,6 +617,7 @@ class GameLauncher:
                         bwrap_proc.wait(timeout=2)
                 except Exception:
                     pass  # already gone or other error
+            return
 
     # ── Process tree killing ──────────────────────────────────────────
 
