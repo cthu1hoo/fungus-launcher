@@ -103,7 +103,7 @@ class TestValidateFields:
         assert stub.validate_fields(entry="path+prefix") is False
         assert "invalid" in stub.entry_prefix.get_style_context().classes
         assert "required" not in stub.entry_prefix.get_style_context().classes
-        assert "Prefix must be inside" in stub.entry_prefix.tooltip
+        assert "Prefix must be inside" in (stub.entry_prefix.tooltip or "")
         assert stub.notebook.page == 1
 
     def test_stale_classes_are_cleared_on_every_call(self, prefix_valid):
