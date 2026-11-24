@@ -66,6 +66,29 @@ def show_warning_dialog(
     return None
 
 
+def show_message(
+    parent: Gtk.Window,
+    text: str,
+    secondary: str | None = None,
+    message_type: Gtk.MessageType = Gtk.MessageType.INFO,
+) -> None:
+    """Show a modal, single-button message dialog and destroy it again.
+
+    The plain "this happened" dialog: no choices, no return value.
+    """
+    dialog = Gtk.MessageDialog(
+        parent=parent,
+        flags=Gtk.DialogFlags.MODAL,
+        message_type=message_type,
+        buttons=Gtk.ButtonsType.OK,
+        text=text,
+    )
+    if secondary:
+        dialog.format_secondary_text(secondary)
+    dialog.run()
+    dialog.destroy()
+
+
 class SandboxWarningDialog(Gtk.MessageDialog):
     """Warn the user that the game executable's directory is not in the sandbox whitelist."""
 
@@ -94,49 +117,51 @@ class SandboxWarningDialog(Gtk.MessageDialog):
         self.destroy()
 
 
-class GameDirectoriesNotConfiguredDialog(Gtk.MessageDialog):
-    """Warn the user that game-directories is empty and offer to open Settings."""
-
-    def __init__(self, parent: Gtk.Window):
-        secondary = (
+# Text shown for each blocker returned by ``Main._pre_launch_blocker()``.
+PRE_LAUNCH_WARNINGS: dict[str, tuple[str, str]] = {
+    "game-directories": (
+        "Game Directories Not Configured",
+        (
             "The game-directories setting is currently empty. "
             "Without at least one directory configured, the sandboxed "
             "game environment will have no access to your game files.\n\n"
             "Please add at least one game directory in Settings before launching."
-        )
+        ),
+    ),
+    "umu-run": (
+        "UMU-Launcher Not Installed",
+        (
+            "UMU-Launcher is required to launch games but is not currently "
+            "installed. Please install it via Settings → UMU-Launcher before "
+            "launching."
+        ),
+    ),
+}
+
+
+class PreLaunchWarningDialog(Gtk.MessageDialog):
+    """Warn that a launch prerequisite is missing and offer to open Settings.
+
+    Parameters
+    ----------
+    parent : Gtk.Window
+        Transient parent.
+    blocker : str
+        A key of :data:`PRE_LAUNCH_WARNINGS` — the value returned by
+        ``Main._pre_launch_blocker()``.
+
+    ``result`` is ``Gtk.ResponseType.YES`` when the user asked for Settings and
+    ``Gtk.ResponseType.CANCEL`` otherwise.
+    """
+
+    def __init__(self, parent: Gtk.Window, blocker: str):
+        text, secondary = PRE_LAUNCH_WARNINGS[blocker]
         super().__init__(
             parent=parent,
             flags=Gtk.DialogFlags.MODAL,
             message_type=Gtk.MessageType.WARNING,
             buttons=Gtk.ButtonsType.NONE,
-            text="Game Directories Not Configured",
-        )
-        self.format_secondary_text(secondary)
-        self.set_resizable(False)
-        self.set_icon_from_file(fungus_png)
-
-        self.add_button("Open Settings", Gtk.ResponseType.YES)
-        self.add_button("Cancel", Gtk.ResponseType.CANCEL)
-        self.set_default_response(Gtk.ResponseType.YES)
-
-        self.result = self.run()
-        self.destroy()
-
-
-class UmuLauncherNotInstalledDialog(Gtk.MessageDialog):
-    """Warn the user that UMU-Launcher is not installed and offer to open Settings."""
-
-    def __init__(self, parent: Gtk.Window):
-        secondary = (
-            "UMU-Launcher is required to launch games but is not currently installed. "
-            "Please install it via Settings → UMU-Launcher before launching."
-        )
-        super().__init__(
-            parent=parent,
-            flags=Gtk.DialogFlags.MODAL,
-            message_type=Gtk.MessageType.WARNING,
-            buttons=Gtk.ButtonsType.NONE,
-            text="UMU-Launcher Not Installed",
+            text=text,
         )
         self.format_secondary_text(secondary)
         self.set_resizable(False)
@@ -156,6 +181,8 @@ def create_error_dialog(
     secondary: str | None = None,
     error_text: str | None = None,
     *,
+    parent: Gtk.Window | None = None,
+    modal: bool = False,
     quit_app: bool = False,
 ) -> None:
     """Build and display a modal error dialog.
@@ -171,6 +198,12 @@ def create_error_dialog(
     error_text : str, optional
         Raw error output shown in a scrollable text view below the labels.
         Ignored when ``None`` or empty.
+    parent : Gtk.Window, optional
+        Transient parent, so the dialog stays above the window that raised it.
+    modal : bool, default False
+        Block interaction with the rest of the application while the dialog is
+        open.  ``run()`` already nests the main loop; this additionally locks
+        the other windows.
     quit_app : bool, default False
         If ``True``, call ``Gtk.main_quit()`` and ``sys.exit()`` after
         the dialog is dismissed.
@@ -180,7 +213,9 @@ def create_error_dialog(
 
     from fungus.constants import fungus_png
 
-    dialog = Gtk.Dialog(title=title)
+    dialog = Gtk.Dialog(title=title, modal=modal)
+    if parent is not None:
+        dialog.set_transient_for(parent)
     dialog.set_resizable(False)
     dialog.set_icon_from_file(fungus_png)
 

@@ -9,9 +9,16 @@ from __future__ import annotations
 
 import os
 import shutil
-from typing import TYPE_CHECKING
+import subprocess
+from typing import TYPE_CHECKING, NamedTuple
+
+import gi  # type: ignore
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
 
 from gi.repository import GdkPixbuf, Gtk  # type: ignore
+from PIL import Image
 
 from fungus.constants import (
     app_dir,
@@ -20,10 +27,13 @@ from fungus.constants import (
     fungus_run,
     icons_dir,
 )
+from fungus.logger import get_logger
 from fungus.utils_pure import format_title
 
 if TYPE_CHECKING:
     from fungus.game_model import Game
+
+log = get_logger(__name__)
 
 
 # ── .desktop shortcut management ──────────────────────────────────────────
@@ -183,6 +193,53 @@ def find_largest_resolution(directory: str) -> str | None:
 
 
 # ── GTK-dependent icon helpers ────────────────────────────────────────────
+
+
+class IconExtraction(NamedTuple):
+    """Outcome of :func:`extract_icon_from_exe`.
+
+    ``png_path`` is the converted icon, or ``None`` when nothing was produced.
+    ``no_icons`` distinguishes an executable that simply has no icons from a
+    real failure — the caller resets its preview only in the first case.
+    """
+
+    png_path: str | None
+    no_icons: bool
+
+
+def extract_icon_from_exe(
+    exe_path: str, ico_dest: str, png_dest: str
+) -> IconExtraction:
+    """Run ``icoextract`` on *exe_path* and convert the result to PNG.
+
+    Parameters
+    ----------
+    exe_path : str
+        The ``.exe`` / ``.dll`` to read icons from.  Passed as an argv entry,
+        never interpolated into a shell string.
+    ico_dest : str
+        Where ``icoextract`` writes the intermediate ``.ico``.
+    png_dest : str
+        Where the converted ``.png`` is written.  *ico_dest* is removed.
+    """
+    result = subprocess.run(
+        ["icoextract", exe_path, ico_dest],
+        text=True, capture_output=True, check=False,
+    )
+
+    if result.returncode != 0:
+        stderr = result.stderr or ""
+        if "NoIconsAvailableError" in stderr or "PEFormatError" in stderr:
+            log.debug("The file does not contain icons.")
+            return IconExtraction(None, True)
+        log.error("Error extracting icon: %s", stderr)
+        return IconExtraction(None, False)
+
+    image = Image.open(ico_dest)
+    image.save(png_dest)
+    if os.path.isfile(ico_dest):
+        os.remove(ico_dest)
+    return IconExtraction(png_dest, False)
 
 
 def make_scaled_image(path: str, size: int = 50) -> Gtk.Image:

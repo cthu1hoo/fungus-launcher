@@ -15,6 +15,7 @@ from fungus.constants import (
     fungus_proton_manager,
 )
 from fungus.config_manager import ConfigManager
+from fungus.dialogs import show_message
 from fungus.dispatcher import GtkDispatcher
 from fungus.utils import EntryTooltipMixin, pick_folder
 from fungus.umu_manager import (
@@ -606,57 +607,31 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             self.button_umu_download.hide()
 
             if status == "up_to_date":
-                info_dialog = Gtk.MessageDialog(
-                    parent=self.parent,
-                    flags=Gtk.DialogFlags.MODAL,
-                    message_type=Gtk.MessageType.INFO,
-                    buttons=Gtk.ButtonsType.OK,
-                    text="UMU-Launcher is up to date",
-                )
-                info_dialog.format_secondary_text(
+                show_message(
+                    self.parent,
+                    "UMU-Launcher is up to date",
                     "The UMU-Launcher is already at the latest version.",
                 )
-                info_dialog.run()
-                info_dialog.destroy()
             elif status == "updated":
-                info_dialog = Gtk.MessageDialog(
-                    parent=self.parent,
-                    flags=Gtk.DialogFlags.MODAL,
-                    message_type=Gtk.MessageType.INFO,
-                    buttons=Gtk.ButtonsType.OK,
-                    text="UMU-Launcher updated",
-                )
-                info_dialog.format_secondary_text(
+                show_message(
+                    self.parent,
+                    "UMU-Launcher updated",
                     "The UMU-Launcher has been updated successfully.",
                 )
-                info_dialog.run()
-                info_dialog.destroy()
             elif status == "installed":
-                info_dialog = Gtk.MessageDialog(
-                    parent=self.parent,
-                    flags=Gtk.DialogFlags.MODAL,
-                    message_type=Gtk.MessageType.INFO,
-                    buttons=Gtk.ButtonsType.OK,
-                    text="UMU-Launcher installed",
-                )
-                info_dialog.format_secondary_text(
+                show_message(
+                    self.parent,
+                    "UMU-Launcher installed",
                     "The UMU-Launcher has been installed successfully.",
                 )
-                info_dialog.run()
-                info_dialog.destroy()
         else:
-            error_dialog = Gtk.MessageDialog(
-                parent=self.parent,
-                flags=Gtk.DialogFlags.MODAL,
-                message_type=Gtk.MessageType.ERROR,
-                buttons=Gtk.ButtonsType.OK,
-                text="Download failed",
-            )
-            error_dialog.format_secondary_text(
+            show_message(
+                self.parent,
+                "Download failed",
                 "Could not download UMU-Launcher. "
-                  "Please check your internet connection and try again.")
-            error_dialog.run()
-            error_dialog.destroy()
+                "Please check your internet connection and try again.",
+                message_type=Gtk.MessageType.ERROR,
+            )
 
     def on_button_steam_runtime_clicked(self, widget):
         """Trigger Steam Runtime download/update in a background thread."""
@@ -698,16 +673,12 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         if success:
             self.progress_steam_runtime.set_fraction(1.0)
         else:
-            error_dialog = Gtk.MessageDialog(
-                parent=self.parent,
-                flags=Gtk.DialogFlags.MODAL,
+            show_message(
+                self.parent,
+                "Runtime update failed",
+                message,
                 message_type=Gtk.MessageType.ERROR,
-                buttons=Gtk.ButtonsType.OK,
-                text="Runtime update failed",
             )
-            error_dialog.format_secondary_text(message)
-            error_dialog.run()
-            error_dialog.destroy()
 
         return False
 

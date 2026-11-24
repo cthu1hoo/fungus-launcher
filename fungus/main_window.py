@@ -32,8 +32,7 @@ from fungus.constants import (
     umu_run,
 )
 from fungus.dialogs import (
-    GameDirectoriesNotConfiguredDialog,
-    UmuLauncherNotInstalledDialog,
+    PreLaunchWarningDialog,
     show_warning_dialog,
 )
 from fungus.game_model import (
@@ -791,12 +790,7 @@ class Main(Gtk.ApplicationWindow):
         # (CLEANUP.md 2.3).
         blocker = self._pre_launch_blocker()
         if blocker is not None:
-            dialog = (
-                GameDirectoriesNotConfiguredDialog(self)
-                if blocker == "game-directories"
-                else UmuLauncherNotInstalledDialog(self)
-            )
-            self._open_settings_if_accepted(dialog.result)
+            self._open_settings_if_accepted(PreLaunchWarningDialog(self, blocker).result)
             return
 
         game_directory = os.path.dirname(game.path)
