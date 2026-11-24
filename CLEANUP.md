@@ -93,33 +93,44 @@ template) is left open and is not ours to fix. See the notes under each task.
 
 Low risk, no API change, no behaviour change for the default setup.
 
-- [ ] **1.1** `fungus/logger.py:48-68` — `get_logger()` attaches the shared handler to
+Split into **1A** (launch path: 1.1–1.5 + 5.1) and **1B** (UI and Proton
+Manager: 1.6–1.11) so each MR stays reviewable.
+
+- [x] **1.1** `fungus/logger.py:48-68` — `get_logger()` attaches the shared handler to
       whichever logger is created first instead of to the root logger.
       Reproduce: `get_logger("fungus.constants")` then `get_logger("fungus.x").info(...)`
       → the INFO line is dropped. Affects `fungus-proton-manager.py` (module-level
       `get_logger` runs before `set_level()`).
-      Fix: install the handler on `logging.root` only; `get_logger()` becomes
-      `logging.getLogger(name)`.
-      Verify: add a test that asserts one handler on root and that a second,
-      unrelated logger emits at INFO.
-- [ ] **1.2** `fungus/game_launcher.py:88-98` — `HOME_SHARED_BINDS` hardcodes
+      Done: a single `_ensure_handler()` installs the handler on `logging.root`;
+      `get_logger()` is now `_ensure_handler()` + `logging.getLogger(name)`.
+      Covered by `tests/test_logger.py` (subprocess, mirrors the real import order):
+      one handler on root, none on named loggers, an unrelated logger's INFO is
+      emitted, no duplicated lines. This also closes **5.5**.
+- [x] **1.2** `fungus/game_launcher.py:88-98` — `HOME_SHARED_BINDS` hardcodes
       `~/.local/share/{umu,Steam,fungus-launcher}` and `~/.Xauthority`.
       Everything else uses `PathManager`. With a custom `XDG_DATA_HOME` the sandbox
       binds non-existent paths.
-      Fix: build the list from `PathManager.user_data(...)` / `Path.home()`.
-      Because it is a `ClassVar` evaluated at import time, make it a method or a
-      lazily computed property so tests can patch the env.
-      Depends on: **5.1**.
-- [ ] **1.3** `fungus/game_launcher.py:333-341` — `_check_steam_runtime()` hardcodes
-      `~/.local/share/umu/<variant>`. Use `PathManager.user_data("umu", variant)`.
-- [ ] **1.4** `fungus/game_launcher.py:508` — playtime is saved under
+      Done: the `ClassVar` is gone; `_home_shared_binds()` resolves through
+      `PathManager.user_data(...)` / `Path.home()` at call time. It also **skips
+      entries whose source does not exist** — verified against bwrap 0.12.0, which
+      aborts with `Can't find source path` rather than ignoring a missing bind, so
+      a missing `~/.Xauthority` (normal on Wayland-only sessions) or a not-yet
+      downloaded `~/.local/share/umu` killed the sandbox outright.
+      Covered by `tests/test_sandbox_paths.py`. Follow-up opened: **1.12**.
+- [x] **1.3** `fungus/game_launcher.py:333-341` — `_check_steam_runtime()` hardcoded
+      `~/.local/share/umu/<variant>`. Now `PathManager.user_data("umu", variant)`.
+      Covered by `tests/test_sandbox_paths.py::TestSteamRuntimeCheck`.
+- [x] **1.4** `fungus/game_launcher.py:508` — playtime was saved under
       `os.environ["GAMEID"]`, which `start()` sets to `protonfix or gameid`
       (`:381`). When a protonfix is set, `library.load()` misses and playtime is lost.
-      Fix: use `self.game.gameid`.
-- [ ] **1.5** `fungus/game_launcher.py:327` — `inner_cmd.append(game.game_arguments)`
-      passes the whole string as one argv element, so `-d3d11 -fullscreen` is a single
-      argument. Fix: `inner_cmd.extend(shlex.split(game.game_arguments))`.
-      Verify: extend `tests/test_run_manager.py::test_game_arguments_appended`.
+      Done: uses `self.game.gameid`, and the silent `except Exception: pass` now
+      logs a warning. Covered by `tests/test_playtime.py`.
+- [x] **1.5** `fungus/game_launcher.py:327` — `inner_cmd.append(game.game_arguments)`
+      passed the whole string as one argv element, so `-d3d11 -fullscreen` was a
+      single argument. Done: `inner_cmd.extend(shlex.split(game.game_arguments))`.
+      Covered by `tests/test_sandbox_paths.py` (splitting and quoting); the existing
+      `test_run_manager.py::test_game_arguments_appended` still passes unchanged.
+      The dead `# inner_cmd = ["/bin/bash", "-c", ...]` comment next to it was removed.
 - [ ] **1.6** `fungus/main_window.py:760` — `os.system(f'chmod -R u+rwX "{prefix_path}"')`
       interpolates a user path into a shell string.
       Fix: `subprocess.run(["chmod", "-R", "u+rwX", prefix_path], check=False)`.
@@ -139,10 +150,21 @@ Low risk, no API change, no behaviour change for the default setup.
 - [ ] **1.11** `fungus/add_game_dialog.py:581,828` — `subprocess.run(f'icoextract "..."',
       shell=True)` with interpolated paths. Fix: argv form, no `shell=True`.
       (Fold into **3.3** if the icon helper is extracted first.)
+- [ ] **1.12** Found while fixing 1.2: `SYSTEM_RO_BINDS` binds `/usr/lib64` and
+      `/usr/bin` unconditionally. bwrap aborts on a missing source, so the sandbox
+      cannot start on a distro without `/usr/lib64` (Debian/Ubuntu, and any dev
+      build made there). Apply the same existence filter used by
+      `GameLauncher._home_shared_binds()`, or make the list distro-aware.
 
 Manual smoke for Phase 1: launch a game with a protonfix set (check playtime is
 recorded), launch with multi-word game arguments, delete a game with a prefix,
 run the Proton Manager download.
+
+For 1A the sandbox was additionally smoke-tested by hand: the generated bwrap
+argv was executed with `--proc` removed (this container cannot mount proc) and
+the sandbox started with `/usr` read-only, the custom-`XDG_DATA_HOME` `Steam`
+directory, `/tmp` and `/dev` all present. Items S1–S3, S20 still need a real
+desktop run.
 
 ---
 
@@ -318,18 +340,19 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
 
 - [ ] **5.0** Baseline: confirm `pytest` is green in CI and record the count
       (235 passed, 37 sandbox-only errors).
-- [ ] **5.1** Sandbox-path tests: assert the bwrap bind list follows
-      `XDG_DATA_HOME` / `XDG_CONFIG_HOME` / `XDG_RUNTIME_DIR`. This test would have
-      caught **1.2**, **1.3**, **3.9**, **3.10**.
+- [x] **5.1** Sandbox-path tests: assert the bwrap bind list follows
+      `XDG_DATA_HOME` / `XDG_CONFIG_HOME` / `XDG_RUNTIME_DIR`. Landed with 1A as
+      `tests/test_sandbox_paths.py`. It would have caught **1.2**, **1.3**,
+      **3.9**, **3.10**.
 - [ ] **5.2** `GameLauncher.start()` / `cleanup()` / `_kill_children()` have no direct
       tests. Cover: playtime is written under `game.gameid` even when `protonfix` is
-      set; validation failures return `LaunchHandle(None, 0)` and fire the right
-      callback; spawn error path.
+      set (done — `tests/test_playtime.py`); validation failures return
+      `LaunchHandle(None, 0)` and fire the right callback; spawn error path.
 - [ ] **5.3** `fungus/shortcuts.py` has no tests. Cover `create_shortcut` /
       `remove_shortcut` / `shortcut_exists` against a tmp `XDG_*` tree (pure part).
 - [ ] **5.4** `config_manager._read_legacy()` has no tests. Cover the old
       `key=value` file path and the "only known keys are imported" rule.
-- [ ] **5.5** `logger` test from **1.1**.
+- [x] **5.5** `logger` test from **1.1** — landed with 1A as `tests/test_logger.py`.
 - [ ] **5.6** Decide the retention policy for the two migration paths
       (`game_model.migrate_to_per_game` / `needs_migration`, and
       `config_manager._read_legacy`). Keep the tests either way.

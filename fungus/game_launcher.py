@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -90,16 +91,29 @@ class GameLauncher:
         ("--dev-bind", "/dev", "/dev"),
     ]
 
-    HOME_SHARED_BINDS: ClassVar[list[tuple[str, ...]]] = [
-        ("--bind", str(Path.home() / ".local" / "share" / "umu"),
-                        str(Path.home() / ".local" / "share" / "umu")),
-        ("--bind", str(Path.home() / ".local" / "share" / "Steam"),
-                        str(Path.home() / ".local" / "share" / "Steam")),
-        ("--bind", str(Path.home() / ".local" / "share" / "fungus-launcher"),
-                        str(Path.home() / ".local" / "share" / "fungus-launcher")),
-        ("--ro-bind", str(Path.home() / ".Xauthority"),
-                        str(Path.home() / ".Xauthority")),
-    ]
+    @staticmethod
+    def _home_shared_binds() -> list[tuple[str, ...]]:
+        """Return the bwrap entries for the per-user directories a game needs.
+
+        Paths are resolved through :class:`PathManager` so a custom
+        ``XDG_DATA_HOME`` is honoured — hardcoding ``~/.local/share`` produced
+        bind mounts that did not exist, and bwrap aborts outright on a missing
+        source (``Can't find source path``).  Entries whose source is absent are
+        therefore skipped: ``~/.Xauthority`` does not exist on Wayland-only
+        sessions, and the UMU / Steam runtime directories do not exist before the
+        first download.
+        """
+        candidates = [
+            ("--bind", PathManager.user_data("umu")),
+            ("--bind", PathManager.user_data("Steam")),
+            ("--bind", PathManager.user_data("fungus-launcher")),
+            ("--ro-bind", str(Path.home() / ".Xauthority")),
+        ]
+        return [
+            (flag, path, path)
+            for flag, path in candidates
+            if os.path.exists(path)
+        ]
 
     def __init__(
         self,
@@ -316,7 +330,7 @@ class GameLauncher:
             bwrap_args.extend(["--bind", wineprefix, wineprefix])
 
         # ── Home shared directories ─────────────────────────────────
-        bwrap_args.extend(self._flatten_bwrap_args(self.HOME_SHARED_BINDS))
+        bwrap_args.extend(self._flatten_bwrap_args(self._home_shared_binds()))
 
         # ── Config files (read-only) ────────────────────────────────
         config_dir = Path(PathManager.user_config("fungus-launcher"))
@@ -327,9 +341,11 @@ class GameLauncher:
 
         # ── Inner command ───────────────────────────────────────────
         inner_cmd: list[str] = [umu_run, game.path]
-        # inner_cmd: list[str] = ["/bin/bash", "-c", f"{umu_run} \"{game.path}\" 2>&1 ; exit 100"]
         if game.game_arguments:
-            inner_cmd.append(game.game_arguments)
+            # Split into real argv entries — passing the whole string as one
+            # argument makes the game see "-d3d11 -fullscreen" as a single
+            # (nonsensical) parameter.
+            inner_cmd.extend(shlex.split(game.game_arguments))
 
         return bwrap_args, sandbox_env, inner_cmd
 
@@ -341,8 +357,8 @@ class GameLauncher:
         Returns ``True`` if the runtime directory exists, ``False`` otherwise.
         """
         proton_dir = self.game.runner or ""
-        steamrt_dir = os.path.expanduser(
-            f"~/.local/share/umu/{proton_to_steamrt_variant(proton_dir)}"
+        steamrt_dir = PathManager.user_data(
+            "umu", proton_to_steamrt_variant(proton_dir)
         )
         return os.path.isdir(steamrt_dir)
 
@@ -510,7 +526,10 @@ class GameLauncher:
         end_time = time.time()
         runtime = int(end_time - getattr(self, "start_time", end_time))
 
-        game_id = os.environ.get("GAMEID")
+        # GAMEID is "protonfix or gameid" (see start()), so it is not a
+        # reliable library key — a game with a protonfix would be looked up
+        # under the wrong id and its playtime silently lost.
+        game_id = self.game.gameid
 
         if game_id:
             try:
@@ -519,8 +538,8 @@ class GameLauncher:
                 if game:
                     game.playtime = int(game.playtime or 0) + runtime
                     library.save(game)
-            except Exception:
-                pass
+            except Exception as exc:
+                log.warning("Failed to save playtime for %r: %s", game_id, exc)
 
         if exit_code == 0:
             if self._on_process_exit:
