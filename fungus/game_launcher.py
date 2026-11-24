@@ -45,6 +45,10 @@ class LaunchHandle:
     ``process`` is ``None`` when launch was skipped due to validation
     failure (missing Steam Runtime, missing Proton, spawn error).  In
     those cases the GTK adapter has already been notified via callbacks.
+
+    ``pid`` deliberately duplicates ``process.pid`` when a process exists:
+    it is ``0`` in the failure case, so callers can test ``handle.pid``
+    without first unwrapping an optional ``process``.
     """
 
     process: subprocess.Popen | None
@@ -135,7 +139,6 @@ class GameLauncher:
         on_spawn_error: Callable[[str], None] | None = None,
         on_process_fail: Callable[[int], None] | None = None,
         on_splash_close: Callable[[], None] | None = None,
-        on_process_started: Callable[[], None] | None = None,
     ):
         self.game = game
         self.igpu = igpu
@@ -151,7 +154,6 @@ class GameLauncher:
         self._on_spawn_error = on_spawn_error
         self._on_process_fail = on_process_fail
         self._on_splash_close = on_splash_close
-        self._on_process_started = on_process_started
         self.load_config()
         self._resolve_command_path()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
@@ -502,9 +504,6 @@ class GameLauncher:
             if self._on_spawn_error:
                 self._on_spawn_error(error_msg)
             return LaunchHandle(None, 0)
-
-        if self._on_process_started:
-            self._on_process_started()
 
         return LaunchHandle(self.process, self.process.pid)
 

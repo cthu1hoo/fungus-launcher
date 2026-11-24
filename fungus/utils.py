@@ -26,7 +26,6 @@ from fungus.utils_pure import (  # noqa: F401
     is_executable_in_whitelist,
     is_safe_prefix_path,
     is_valid_prefix_path,
-    _resolve_runner_to_directory,
 )
 
 

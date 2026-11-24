@@ -319,8 +319,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         scrolled_env.set_min_content_height(130)
         scrolled_env.add(self.treeview_environment)
 
-        self._environment_vars: list[str] = []
-
         self.load_config()
 
         self.default_prefix = prefixes_dir
@@ -690,39 +688,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             shutil.rmtree(self.icon_directory)
         self.set_sensitive(True)
 
-    def find_largest_resolution(self, directory):
-        """Delegate to the shared largest-resolution finder."""
-        return find_largest_resolution(directory)
-
-    def update_preview(self, dialog):
-        """Show a scaled thumbnail preview in a file-chooser dialog."""
-        if file_path := dialog.get_preview_filename():
-            try:
-                # Create an image widget for the thumbnail
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file(file_path)
-
-                # Resize the thumbnail if it's too large, maintaining the aspect ratio
-                max_width = 400
-                max_height = 400
-                width = pixbuf.get_width()
-                height = pixbuf.get_height()
-
-                if width > max_width or height > max_height:
-                    # Calculate the new width and height while maintaining the aspect ratio
-                    ratio = min(max_width / width, max_height / height)
-                    new_width = int(width * ratio)
-                    new_height = int(height * ratio)
-                    pixbuf = pixbuf.scale_simple(new_width, new_height, GdkPixbuf.InterpType.BILINEAR)
-
-                image = Gtk.Image.new_from_pixbuf(pixbuf)
-                dialog.set_preview_widget(image)
-                dialog.set_preview_widget_active(True)
-                dialog.get_preview_widget().set_size_request(max_width, max_height)
-            except GLib.Error:
-                dialog.set_preview_widget_active(False)
-        else:
-            dialog.set_preview_widget_active(False)
-
     def on_button_winecfg_clicked(self, widget):
         """Launch winecfg inside the Wine prefix via fungus_run."""
         self.set_sensitive(False)
@@ -847,7 +812,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                     if os.path.isfile(self.icon_extracted):
                         os.remove(self.icon_extracted)
 
-                    largest_image = self.find_largest_resolution(self.icon_directory)
+                    largest_image = find_largest_resolution(self.icon_directory)
                     if largest_image is not None:
                         shutil.move(largest_image, os.path.expanduser(self.icon_temp))
 

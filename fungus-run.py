@@ -34,7 +34,8 @@ def main() -> None:
     else:
         set_level(logging.INFO)
 
-    from fungus.run_manager import handle_command, load_game
+    from fungus.game_launcher import load_game
+    from fungus.run_manager import handle_command
 
     if not args.game:
         parser.error("no game provided. Use --game <gameid>.")

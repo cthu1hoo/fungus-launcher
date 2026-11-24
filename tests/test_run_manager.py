@@ -42,7 +42,7 @@ def mock_gtk():
 
 @pytest.fixture()
 def game(tmp_path):
-    """Provide a minimal Game object for FungusRun tests."""
+    """Provide a minimal Game object for GameLauncher tests."""
     from fungus.game_model import Game
 
     return Game(
@@ -62,8 +62,8 @@ def game(tmp_path):
 
 @pytest.fixture()
 def fungus_run(tmp_path, game, mock_gtk):
-    """Provide a FungusRun instance with mocked GTK and a real tmp prefix."""
-    from fungus.run_manager import FungusRun
+    """Provide a GameLauncher instance with mocked GTK and a real tmp prefix."""
+    from fungus.game_launcher import GameLauncher
 
     # Create the game script so _resolve_command_path has something to find
     game_path = Path(game.path)
@@ -81,7 +81,7 @@ def fungus_run(tmp_path, game, mock_gtk):
     mock_cfg.get.return_value = ""
 
     with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
-        run = FungusRun(game, igpu=False)
+        run = GameLauncher(game, igpu=False)
 
     # Replace the game object with one that has an absolute path so
     # _resolve_command_path doesn't try filesystem lookups during init
@@ -108,33 +108,33 @@ def env_file(tmp_path):
 
 class TestFlattenBwrapArgs:
     def test_single_entry(self, mock_gtk):
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
-        result = FungusRun._flatten_bwrap_args([("--ro-bind", "/usr", "/usr")])
+        result = GameLauncher._flatten_bwrap_args([("--ro-bind", "/usr", "/usr")])
         assert result == ["--ro-bind", "/usr", "/usr"]
 
     def test_multiple_entries(self, mock_gtk):
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
         entries = [
             ("--ro-bind", "/usr", "/usr"),
             ("--proc", "/proc"),
             ("--bind", "/tmp", "/tmp"),
         ]
-        result = FungusRun._flatten_bwrap_args(entries)
+        result = GameLauncher._flatten_bwrap_args(entries)
         assert result == ["--ro-bind", "/usr", "/usr", "--proc", "/proc", "--bind", "/tmp", "/tmp"]
 
     def test_empty_list(self, mock_gtk):
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
-        result = FungusRun._flatten_bwrap_args([])
+        result = GameLauncher._flatten_bwrap_args([])
         assert result == []
 
     def test_preserves_order(self, mock_gtk):
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
         entries = [("--bind", "a", "a"), ("--ro-bind", "b", "b")]
-        result = FungusRun._flatten_bwrap_args(entries)
+        result = GameLauncher._flatten_bwrap_args(entries)
         assert result[0] == "--bind"
         assert result[3] == "--ro-bind"
 
@@ -165,7 +165,7 @@ class TestResolveCommandPath:
     def test_simple_command_found_in_system32(self, tmp_path, mock_gtk):
         """If a bare command name exists in drive_c/windows/system32, path is resolved."""
         from fungus.game_model import Game
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
         prefix = tmp_path / "prefix"
         system32 = prefix / "drive_c" / "windows" / "system32"
@@ -186,7 +186,7 @@ class TestResolveCommandPath:
         mock_cfg.get.return_value = ""
 
         with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
-            run = FungusRun(game)
+            run = GameLauncher(game)
 
         run._resolve_command_path()
         assert run.game.path == str(cmd)
@@ -194,7 +194,7 @@ class TestResolveCommandPath:
     def test_simple_command_found_as_exe_in_windows_dir(self, tmp_path, mock_gtk):
         """If 'winecfg' doesn't exist but 'winecfg.exe' does in drive_c/windows, use that."""
         from fungus.game_model import Game
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
         prefix = tmp_path / "prefix"
         windows_dir = prefix / "drive_c" / "windows"
@@ -215,7 +215,7 @@ class TestResolveCommandPath:
         mock_cfg.get.return_value = ""
 
         with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
-            run = FungusRun(game)
+            run = GameLauncher(game)
 
         run._resolve_command_path()
         assert run.game.path == str(cmd)
@@ -458,7 +458,7 @@ class TestLoadConfig:
 
     def test_discrete_gpu_from_config(self, tmp_path, game, mock_gtk):
         """discrete-gpu=True in config should be reflected."""
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
         cfg_dir = tmp_path / "config"
         cfg_dir.mkdir(parents=True, exist_ok=True)
@@ -473,20 +473,20 @@ class TestLoadConfig:
         mock_cfg.get.return_value = ""
 
         with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
-            run = FungusRun(game)
+            run = GameLauncher(game)
 
         assert run.discrete_gpu is True
 
     def test_game_directories_from_config(self, tmp_path, game, mock_gtk):
         """game-directories from config should be reflected."""
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
         mock_cfg = MagicMock()
         mock_cfg.get_bool.return_value = False
         mock_cfg.get.return_value = "/home/user/Games"
 
         with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
-            run = FungusRun(game)
+            run = GameLauncher(game)
 
         assert run.game_directories == "/home/user/Games"
 
@@ -499,25 +499,25 @@ class TestLoadConfig:
 class TestClassConstants:
     def test_system_ro_binds_structure(self, mock_gtk):
         """SYSTEM_RO_BINDS entries should be valid (flag, src, dst) tuples."""
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
-        for entry in FungusRun.SYSTEM_RO_BINDS:
+        for entry in GameLauncher.SYSTEM_RO_BINDS:
             assert len(entry) == 3
             assert entry[0].startswith("--")
 
     def test_system_binds_structure(self, mock_gtk):
         """SYSTEM_BINDS entries should be valid tuples."""
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
-        for entry in FungusRun.SYSTEM_BINDS:
+        for entry in GameLauncher.SYSTEM_BINDS:
             assert len(entry) >= 2
             assert entry[0].startswith("--")
 
     def test_sandbox_env_keys_defined(self, mock_gtk):
         """SANDBOX_ENV_KEYS should be a non-empty tuple of strings."""
-        from fungus.run_manager import FungusRun
+        from fungus.game_launcher import GameLauncher
 
-        assert isinstance(FungusRun.SANDBOX_ENV_KEYS, tuple)
-        assert len(FungusRun.SANDBOX_ENV_KEYS) > 0
-        for key in FungusRun.SANDBOX_ENV_KEYS:
+        assert isinstance(GameLauncher.SANDBOX_ENV_KEYS, tuple)
+        assert len(GameLauncher.SANDBOX_ENV_KEYS) > 0
+        for key in GameLauncher.SANDBOX_ENV_KEYS:
             assert isinstance(key, str)

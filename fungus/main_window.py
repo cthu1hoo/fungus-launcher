@@ -14,12 +14,14 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
 
 from fungus.config_manager import ConfigManager
 from fungus.logger import get_logger
-from fungus.shortcuts import create_shortcut, remove_shortcut, set_image_shortcut_icon
+from fungus.shortcuts import (
+    create_shortcut,
+    remove_shortcut,
+    set_image_shortcut_icon,
+    shortcut_exists,
+)
 from fungus.constants import (
-    app_dir,
-    desktop_dir,
     fungus_backup,
-    fungus_launcher_dir,
     fungus_png,
     fungus_run,
     fungus_version,
@@ -56,17 +58,11 @@ class Main(Gtk.ApplicationWindow):
         self.start_maximized = False
         self.current_prefix = None
         self.games = []
-        self.flowbox_child = None
         self.dispatcher = GtkDispatcher(lambda d: GLib.timeout_add(50, d.pump))
 
         self.last_click_time = 0
         self.last_clicked_item = None
         self.double_click_time_threshold = 400
-
-        self.processes = {}
-
-        self.working_directory = fungus_launcher_dir
-        os.chdir(self.working_directory)
 
         self.provider = Gtk.CssProvider()
         self.provider.load_from_data(b"""
@@ -371,14 +367,12 @@ class Main(Gtk.ApplicationWindow):
                     self.current_prefix = None
 
                 # Shortcut menu items — toggle label based on existence
-                desktop_path = f"{desktop_dir}/{game.gameid}.desktop"
-                appmenu_path = f"{app_dir}/{game.gameid}.desktop"
-                if os.path.exists(desktop_path):
+                if shortcut_exists(game, "desktop"):
                     self.menu_item_desktop.get_child().set_text("Remove from Desktop")
                 else:
                     self.menu_item_desktop.get_child().set_text("Add to Desktop")
 
-                if os.path.exists(appmenu_path):
+                if shortcut_exists(game, "appmenu"):
                     self.menu_item_appmenu.get_child().set_text("Remove from App Menu")
                 else:
                     self.menu_item_appmenu.get_child().set_text("Add to App Menu")
@@ -449,7 +443,7 @@ class Main(Gtk.ApplicationWindow):
         if not os.path.isfile(game_icon):
             game_icon = fungus_png
 
-        self.flowbox_child = Gtk.FlowBoxChild()
+        child = Gtk.FlowBoxChild()
 
         pixbuf = GdkPixbuf.Pixbuf.new_from_file(game_icon)
 
@@ -470,14 +464,14 @@ class Main(Gtk.ApplicationWindow):
         hbox.pack_start(image, False, False, 0)
         hbox.pack_start(game_label, False, False, 0)
 
-        self.flowbox_child.set_size_request(300, -1)
+        child.set_size_request(300, -1)
         self.flowbox.set_homogeneous(True)
-        self.flowbox_child.set_valign(Gtk.Align.START)
-        self.flowbox_child.set_halign(Gtk.Align.FILL)
+        child.set_valign(Gtk.Align.START)
+        child.set_halign(Gtk.Align.FILL)
 
-        self.flowbox_child.add(hbox)
-        self.flowbox_child.game = game
-        self.flowbox.add(self.flowbox_child)
+        child.add(hbox)
+        child.game = game
+        self.flowbox.add(child)
 
     # ── Search & Filter ──────────────────────────────────────────────────
 
@@ -647,8 +641,7 @@ class Main(Gtk.ApplicationWindow):
         if not game:
             return
 
-        desktop_path = f"{desktop_dir}/{game.gameid}.desktop"
-        if os.path.exists(desktop_path):
+        if shortcut_exists(game, "desktop"):
             remove_shortcut(game, "desktop")
         else:
             icon_final = f'{icons_dir}/{game.gameid}.ico'
@@ -666,8 +659,7 @@ class Main(Gtk.ApplicationWindow):
         if not game:
             return
 
-        appmenu_path = f"{app_dir}/{game.gameid}.desktop"
-        if os.path.exists(appmenu_path):
+        if shortcut_exists(game, "appmenu"):
             remove_shortcut(game, "appmenu")
         else:
             icon_final = f'{icons_dir}/{game.gameid}.ico'
@@ -779,7 +771,6 @@ class Main(Gtk.ApplicationWindow):
                 # Remove the shortcut
                 self.remove_shortcut(game, "both")
 
-                self._deleted_gameid = game.gameid
                 self.library.delete(game.gameid)
                 self.games = [g for g in self.games if g.gameid != game.gameid]
                 self.library.save_all(self.games)
@@ -1050,23 +1041,11 @@ class Main(Gtk.ApplicationWindow):
             if game.gameid in playtime_map:
                 game.playtime = playtime_map[game.gameid]
 
-    def save_games(self):
-        """Persist the current in-memory game list to per-game INI files."""
-        games_to_save = self.games
-        if hasattr(self, "_deleted_gameid"):
-            games_to_save = [g for g in games_to_save if g.gameid != self._deleted_gameid]
-            del self._deleted_gameid
-        self.library.save_all(games_to_save)
-
     # ── Shortcut & Icon Helpers ──────────────────────────────────────────
 
     def set_image_shortcut_icon(self, title, icons_path, icon_temp):
         """Delegate to the shared shortcut icon helper."""
         return set_image_shortcut_icon(title, icons_path, icon_temp)
-
-    def add_shortcut(self, game, shortcut_state, shortcut, icon_temp, icon_final):
-        """Delegate to the shared shortcut creation helper."""
-        create_shortcut(game, shortcut_state, shortcut, icon_temp, icon_final)
 
     def remove_shortcut(self, game, shortcut):
         """Delegate to the shared shortcut removal helper."""

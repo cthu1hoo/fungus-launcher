@@ -8,7 +8,6 @@ __all__ = [
     "RATE_LIMITED_MSG",
     "STEAM_COMPATIBILITY_PATH",
     "RateLimitError",
-    "RateLimited",
     "_cache_key",
     "_fetch_with_cache",
     "clear_cache",
@@ -62,12 +61,6 @@ RATE_LIMITED_MSG = (
 
 class RateLimitError(Exception):
     """Raised when GitHub API returns a rate-limit response."""
-
-    pass
-
-
-class RateLimited(Exception):
-    """Raised when all sources are rate-limited and no cache is available."""
 
     pass
 

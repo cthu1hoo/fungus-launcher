@@ -1,6 +1,5 @@
 #!/usr/bin/python3
 
-import os
 import subprocess
 import sys
 import threading
@@ -434,20 +433,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         if treeiter:
             model.remove(treeiter)
 
-    def get_dir_size(self, path):
-        """Calculate and format the total size of *path* (e.g. '2.5 GB')."""
-        total = 0
-        for dirpath, _, filenames in os.walk(path):
-            for f in filenames:
-                fp = os.path.join(dirpath, f)
-                if os.path.isfile(fp):
-                    total += os.path.getsize(fp)
-        for unit in ['B', 'KB', 'MB', 'GB']:
-            if total < 1024.0:
-                return f"{total:.1f} {unit}"
-            total /= 1024.0
-        return f"{total:.1f} TB"
-
     def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         """Tooltip handler for the environment variable treeview."""
         return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore)
@@ -496,11 +481,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         else:
             self.label_steam_runtime_variant.set_text("Expected: steamrt3")
             self.label_steam_runtime_variant.set_sensitive(False)
-
-    def on_entry_changed(self, widget, entry):
-        """Remove the 'required' CSS class once the entry has text."""
-        if entry.get_text():
-            entry.get_style_context().remove_class("required")
 
     def update_config_file(self):
         """Persist all settings (runner, GPU, hidden, game dirs) to the config file."""

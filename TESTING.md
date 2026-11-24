@@ -55,8 +55,9 @@ inside a clean checkout, so that is fine there.
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
-**Current baseline after CLEANUP.md 1B: 302 passed.** Progress: 272 → 273 (0.4)
-→ 291 (1A) → 302 (1B). Everything else unchanged.
+**Current baseline after CLEANUP.md 2A: 292 passed.** Progress: 272 → 273 (0.4)
+→ 291 (1A) → 302 (1B) → 292 (2A, which deletes 10 tests for removed code).
+Everything else unchanged.
 
 ### Import smoke check
 

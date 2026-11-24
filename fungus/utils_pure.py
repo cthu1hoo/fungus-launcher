@@ -89,50 +89,6 @@ def is_safe_prefix_path(
     return False
 
 
-def _resolve_runner_to_directory(runner):
-    """Resolve an old-style runner name to the actual directory on disk.
-
-    If a matching directory exists in compatibilitytools.d, return it.
-    Otherwise fall back to the newest installed version of that family,
-    or None if nothing is available.
-    """
-    from fungus.constants import share_dir
-
-    compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
-    if not compat_path.exists():
-        return None
-
-    # Direct directory names pass through unchanged
-    if (compat_path / runner).is_dir():
-        return runner
-
-    old_aliases = {
-        "Proton-GE Latest": "GE-Proton",
-        "GE-Proton Latest (default)": "GE-Proton",
-        "Proton-EM Latest": "Proton-EM",
-        "UMU-Proton Latest": None,  # no directory equivalent
-    }
-
-    family = old_aliases.get(runner)
-    if family is None:
-        return None  # Linux-Native, Steam, or unknown — caller handles
-
-    # Find matching directories in compatibilitytools.d
-    matches = [
-        d for d in compat_path.iterdir()
-        if d.is_dir() and d.name.startswith(family)
-    ]
-    if not matches:
-        return None  # user hasn't installed any version yet
-
-    def sort_key(d):
-        parts = re.split(r'(\d+)', d.name.replace(family, ''))
-        return [int(p) if p.isdigit() else p for p in parts]
-
-    matches.sort(key=sort_key, reverse=True)
-    return matches[0].name
-
-
 def has_proton_installed() -> bool:
     """Check whether any proton/compatibility tool directories exist on disk."""
     from fungus.constants import share_dir
