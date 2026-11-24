@@ -41,6 +41,7 @@ from fungus.game_model import (
 )
 from fungus.dispatcher import GtkDispatcher
 from fungus.settings_dialog import SettingsDialog
+from fungus.ui_helpers import pad
 from fungus.utils_pure import format_title, is_safe_prefix_path
 
 
@@ -182,9 +183,7 @@ class Main(Gtk.ApplicationWindow):
         self.button_add.set_can_focus(False)
         self.button_add.set_size_request(50, 50)
         self.button_add.set_image(Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON))
-        self.button_add.set_margin_top(10)
-        self.button_add.set_margin_start(10)
-        self.button_add.set_margin_bottom(10)
+        pad(self.button_add, top=10, start=10, bottom=10)
 
         # Create button for settings
         button_settings = Gtk.Button()
@@ -192,26 +191,19 @@ class Main(Gtk.ApplicationWindow):
         button_settings.set_can_focus(False)
         button_settings.set_size_request(50, 50)
         button_settings.set_image(Gtk.Image.new_from_icon_name("emblem-system-symbolic", Gtk.IconSize.BUTTON))
-        button_settings.set_margin_top(10)
-        button_settings.set_margin_end(10)
-        button_settings.set_margin_bottom(10)
+        pad(button_settings, top=10, end=10, bottom=10)
 
         self.entry_search = Gtk.Entry()
         self.entry_search.set_placeholder_text("Search...")
         self.entry_search.connect("changed", self.on_search_changed)
 
         self.entry_search.set_size_request(300, 50)
-        self.entry_search.set_margin_top(10)
-        self.entry_search.set_margin_start(10)
-        self.entry_search.set_margin_bottom(10)
-        self.entry_search.set_margin_end(10)
+        pad(self.entry_search, top=10, start=10, end=10, bottom=10)
 
         # Create scrolled window for game list
         scroll_box = Gtk.ScrolledWindow()
         scroll_box.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll_box.set_margin_start(10)
-        scroll_box.set_margin_top(10)
-        scroll_box.set_margin_end(10)
+        pad(scroll_box, top=10, start=10, end=10)
 
         self.flowbox = Gtk.FlowBox()
         self.flowbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -444,15 +436,9 @@ class Main(Gtk.ApplicationWindow):
 
         image = make_scaled_image(game_icon, 40)
 
-        image.set_margin_start(10)
-        image.set_margin_end(10)
-        image.set_margin_top(10)
-        image.set_margin_bottom(10)
+        pad(image, top=10, start=10, end=10, bottom=10)
 
-        game_label.set_margin_start(10)
-        game_label.set_margin_end(10)
-        game_label.set_margin_top(10)
-        game_label.set_margin_bottom(10)
+        pad(game_label, top=10, start=10, end=10, bottom=10)
 
         hbox.pack_start(image, False, False, 0)
         hbox.pack_start(game_label, False, False, 0)

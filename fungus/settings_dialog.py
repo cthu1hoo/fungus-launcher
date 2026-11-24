@@ -17,7 +17,7 @@ from fungus.config_manager import ConfigManager
 from fungus.dialogs import show_message
 from fungus.dispatcher import GtkDispatcher
 from fungus.utils import EntryTooltipMixin, pick_folder
-from fungus.ui_helpers import EnvVarList, run_blocking
+from fungus.ui_helpers import EnvVarList, pad, run_blocking
 from fungus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
@@ -88,10 +88,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.grid_game_dirs = Gtk.Grid()
         self.grid_game_dirs.set_row_spacing(10)
         self.grid_game_dirs.set_column_spacing(10)
-        self.grid_game_dirs.set_margin_start(10)
-        self.grid_game_dirs.set_margin_end(10)
-        self.grid_game_dirs.set_margin_top(10)
-        self.grid_game_dirs.set_margin_bottom(10)
+        pad(self.grid_game_dirs, top=10, start=10, end=10, bottom=10)
 
         # Widgets for runner
         self.combobox_runner = Gtk.ComboBoxText()
@@ -168,9 +165,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.label_miscellaneous = Gtk.Label(label="Miscellaneous")
         self.label_miscellaneous.set_halign(Gtk.Align.START)
-        self.label_miscellaneous.set_margin_start(10)
-        self.label_miscellaneous.set_margin_end(10)
-        #self.label_miscellaneous.set_margin_top(10)
+        pad(self.label_miscellaneous, start=10, end=10)
 
         # Create checkbox for 'Use discrete GPU' option
         self.checkbox_discrete_gpu = Gtk.CheckButton(label="Use discrete GPU")
@@ -200,10 +195,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.env_list = EnvVarList()
 
         self.box = self.get_content_area()
-        self.box.set_margin_start(0)
-        self.box.set_margin_end(0)
-        self.box.set_margin_top(0)
-        self.box.set_margin_bottom(0)
+        pad(self.box, top=0, start=0, end=0, bottom=0)
         self.box.set_halign(Gtk.Align.CENTER)
         self.box.set_valign(Gtk.Align.CENTER)
         self.box.set_vexpand(True)
@@ -215,10 +207,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         frame = Gtk.Frame()
         frame.set_label_widget(label_version)
         frame.set_label_align(0.99, 0.5)
-        frame.set_margin_start(10)
-        frame.set_margin_end(10)
-        frame.set_margin_bottom(10)
-        frame.set_margin_top(10)
+        pad(frame, top=10, start=10, end=10, bottom=10)
 
         box_main = Gtk.Grid()
         box_main.set_column_homogeneous(True)
@@ -229,43 +218,28 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_runner = Gtk.Grid()
         grid_runner.set_row_spacing(10)
         grid_runner.set_column_spacing(10)
-        grid_runner.set_margin_start(10)
-        grid_runner.set_margin_end(10)
-        grid_runner.set_margin_top(10)
-        grid_runner.set_margin_bottom(10)
+        pad(grid_runner, top=10, start=10, end=10, bottom=10)
 
         grid_umu = Gtk.Grid()
         grid_umu.set_row_spacing(6)
         grid_umu.set_column_spacing(10)
-        grid_umu.set_margin_start(10)
-        grid_umu.set_margin_end(10)
-        grid_umu.set_margin_top(10)
-        grid_umu.set_margin_bottom(10)
+        pad(grid_umu, top=10, start=10, end=10, bottom=10)
 
         grid_miscellaneous = Gtk.Grid()
         grid_miscellaneous.set_row_spacing(10)
         grid_miscellaneous.set_column_spacing(10)
-        grid_miscellaneous.set_margin_start(10)
-        grid_miscellaneous.set_margin_end(10)
-        grid_miscellaneous.set_margin_top(10)
-        grid_miscellaneous.set_margin_bottom(10)
+        pad(grid_miscellaneous, top=10, start=10, end=10, bottom=10)
 
         grid_envar = Gtk.Grid()
         grid_envar.set_row_spacing(10)
         grid_envar.set_column_spacing(10)
-        grid_envar.set_margin_start(10)
-        grid_envar.set_margin_end(10)
-        grid_envar.set_margin_top(10)
-        grid_envar.set_margin_bottom(10)
+        pad(grid_envar, top=10, start=10, end=10, bottom=10)
 
         grid_support = Gtk.Grid()
         grid_support.set_column_homogeneous(True)
         grid_support.set_row_spacing(10)
         grid_support.set_column_spacing(10)
-        grid_support.set_margin_start(10)
-        grid_support.set_margin_end(10)
-        grid_support.set_margin_top(10)
-        grid_support.set_margin_bottom(10)
+        pad(grid_support, top=10, start=10, end=10, bottom=10)
 
         self.grid_game_dirs.attach(scrolled_window_game_dirs, 0, 1, 1, 1)
         scrolled_window_game_dirs.set_hexpand(True)
@@ -347,9 +321,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         frame.add(box_main)
 
         box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
+        pad(box_bottom, start=10, end=10, bottom=10)
         self.button_cancel.set_hexpand(True)
         self.button_ok.set_hexpand(True)
 

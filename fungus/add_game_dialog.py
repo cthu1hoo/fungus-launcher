@@ -39,7 +39,7 @@ from fungus.utils import (
     _validate_text,
 )
 from fungus.utils_pure import format_title, is_valid_prefix_path
-from fungus.ui_helpers import EnvVarList, run_blocking
+from fungus.ui_helpers import EnvVarList, pad, run_blocking
 
 
 
@@ -74,10 +74,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.icon_temp = f'{self.icons_path}/icon_temp.ico'
 
         self.box = self.get_content_area()
-        self.box.set_margin_start(0)
-        self.box.set_margin_end(0)
-        self.box.set_margin_top(0)
-        self.box.set_margin_bottom(0)
+        pad(self.box, top=0, start=0, end=0, bottom=0)
         self.content_area = self.get_content_area()
         self.content_area.set_border_width(0)
         self.content_area.set_halign(Gtk.Align.CENTER)
@@ -97,82 +94,59 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_launcher = Gtk.Grid()
         self.grid_launcher.set_row_spacing(10)
         self.grid_launcher.set_column_spacing(10)
-        self.grid_launcher.set_margin_start(10)
-        self.grid_launcher.set_margin_end(10)
-        self.grid_launcher.set_margin_top(10)
+        pad(self.grid_launcher, top=10, start=10, end=10)
 
         self.grid_title = Gtk.Grid()
         self.grid_title.set_row_spacing(10)
         self.grid_title.set_column_spacing(10)
-        self.grid_title.set_margin_start(10)
-        self.grid_title.set_margin_end(10)
-        self.grid_title.set_margin_top(10)
+        pad(self.grid_title, top=10, start=10, end=10)
 
         self.grid_path = Gtk.Grid()
         self.grid_path.set_row_spacing(10)
         self.grid_path.set_column_spacing(10)
-        self.grid_path.set_margin_start(10)
-        self.grid_path.set_margin_end(10)
-        self.grid_path.set_margin_top(10)
+        pad(self.grid_path, top=10, start=10, end=10)
 
         self.grid_prefix = Gtk.Grid()
         self.grid_prefix.set_row_spacing(10)
         self.grid_prefix.set_column_spacing(10)
-        self.grid_prefix.set_margin_start(10)
-        self.grid_prefix.set_margin_end(10)
-        self.grid_prefix.set_margin_top(10)
+        pad(self.grid_prefix, top=10, start=10, end=10)
 
         self.grid_runner = Gtk.Grid()
         self.grid_runner.set_row_spacing(10)
         self.grid_runner.set_column_spacing(10)
-        self.grid_runner.set_margin_start(10)
-        self.grid_runner.set_margin_end(10)
-        self.grid_runner.set_margin_top(10)
+        pad(self.grid_runner, top=10, start=10, end=10)
 
         self.grid_shortcut_icon = Gtk.Grid(orientation=Gtk.Orientation.VERTICAL)
         self.grid_shortcut_icon.set_row_spacing(10)
         self.grid_shortcut_icon.set_column_spacing(10)
-        self.grid_shortcut_icon.set_margin_start(10)
-        self.grid_shortcut_icon.set_margin_end(10)
-        self.grid_shortcut_icon.set_margin_top(10)
-        self.grid_shortcut_icon.set_margin_bottom(5)
+        pad(self.grid_shortcut_icon, top=10, start=10, end=10, bottom=5)
 
         # Status label for background prefix initialisation
         self._prefix_status_label = Gtk.Label(label="")
         self._prefix_status_label.set_visible(False)
         self._prefix_status_label.set_halign(Gtk.Align.START)
         self._prefix_status_label.set_markup("<i>Click OK to create prefix</i>")
-        self._prefix_status_label.set_margin_start(10)
-        self._prefix_status_label.set_margin_bottom(10)
+        pad(self._prefix_status_label, start=10, bottom=10)
 
         self.grid_protonfix = Gtk.Grid()
         self.grid_protonfix.set_row_spacing(10)
         self.grid_protonfix.set_column_spacing(10)
-        self.grid_protonfix.set_margin_start(10)
-        self.grid_protonfix.set_margin_end(10)
-        self.grid_protonfix.set_margin_top(10)
+        pad(self.grid_protonfix, top=10, start=10, end=10)
 
         self.grid_launch_arguments = Gtk.Grid()
         self.grid_launch_arguments.set_row_spacing(10)
         self.grid_launch_arguments.set_column_spacing(10)
-        self.grid_launch_arguments.set_margin_start(10)
-        self.grid_launch_arguments.set_margin_end(10)
-        self.grid_launch_arguments.set_margin_top(10)
+        pad(self.grid_launch_arguments, top=10, start=10, end=10)
 
         self.grid_game_arguments = Gtk.Grid()
         self.grid_game_arguments.set_row_spacing(10)
         self.grid_game_arguments.set_column_spacing(10)
-        self.grid_game_arguments.set_margin_start(10)
-        self.grid_game_arguments.set_margin_end(10)
-        self.grid_game_arguments.set_margin_top(10)
+        pad(self.grid_game_arguments, top=10, start=10, end=10)
 
         self.grid_tools = Gtk.Grid()
         self.grid_tools.set_row_spacing(10)
         self.grid_tools.set_column_spacing(10)
-        self.grid_tools.set_margin_start(10)
-        self.grid_tools.set_margin_end(10)
-        self.grid_tools.set_margin_top(10)
-        self.grid_tools.set_margin_bottom(10)
+        pad(self.grid_tools, top=10, start=10, end=10, bottom=10)
 
         css_provider = Gtk.CssProvider()
         css = """
@@ -315,10 +289,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.default_prefix = prefixes_dir
 
         self.notebook = Gtk.Notebook()
-        self.notebook.set_margin_start(10)
-        self.notebook.set_margin_end(10)
-        self.notebook.set_margin_top(10)
-        self.notebook.set_margin_bottom(10)
+        pad(self.notebook, top=10, start=10, end=10, bottom=10)
         # notebook.set_show_border(False)
 
         self.box.add(self.notebook)
@@ -422,9 +393,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         page2.add(self.grid_tools)
 
         bottom_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        bottom_box.set_margin_start(10)
-        bottom_box.set_margin_end(10)
-        bottom_box.set_margin_bottom(10)
+        pad(bottom_box, start=10, end=10, bottom=10)
         self.button_cancel.set_hexpand(True)
         self.button_ok.set_hexpand(True)
 
