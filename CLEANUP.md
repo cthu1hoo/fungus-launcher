@@ -194,61 +194,94 @@ S6, S7, S13, S15, S16 plus a normal app shutdown.
 ## Phase 2 — dead code removal
 
 Roughly 350 production LOC and 120 test LOC. Each item was verified to have no
-references outside its own definition.
+references outside its own definition (AST scan over every `.py`, `.ui`, `.in`,
+`.build`, `.desktop` and `.md` file in the tree — there are no Glade `.ui` files,
+so a handler that no Python `connect()` mentions is genuinely unreachable).
 
-- [ ] **2.1** `fungus/__init__.py` — remove the lazy `__getattr__` + `__all__`
-      machinery (~60 LOC). Nothing does `from fungus import X`; all importers use
-      `fungus.<module>` directly. Keep the module docstring.
-- [ ] **2.2** `fungus/utils_pure.py:92-133` — `_resolve_runner_to_directory()` is used
-      only by tests (legacy runner-alias resolution). Remove it, its re-export in
-      `fungus/utils.py:29`, and `tests/test_utils_pure.py:197-315`.
-- [ ] **2.3** `fungus/main_window.py` — remove:
-      - `on_button_play_clicked` (`:806`) — **first** move its two pre-launch checks
-        (`game-directories` empty, `umu_run` missing) into `_launch_game`, since that
-        is the only place they exist;
-      - `save_games` (`:1045`) and the `self._deleted_gameid` bookkeeping (`:774`);
-      - `add_shortcut` (`:1059`);
-      - ~~`on_destroy` (`:159`)~~ — already removed by **1.7**;
-      - `self.processes = {}` (`:66`);
-      - `self.flowbox_child` as an instance attribute (`:59,449-477`) — make it local
-        to `add_item_list`.
-- [ ] **2.4** `fungus/settings_dialog.py` — remove:
-      - `check_modified` (`:757`) — never called, which makes `track_modifications()`
-        (`:742`) and `self.modified` (`:42`) write-only state. Remove all three, or
-        wire `check_modified` to the Cancel/close path (decide in **6.3**);
-      - `on_entry_changed` (`:500`) — no `Gtk.Entry` widgets in this dialog;
-      - `get_dir_size` (`:437`).
-- [ ] **2.5** `fungus/add_game_dialog.py` — remove `update_preview` (`:693`),
-      `self._environment_vars` (`:322`), and the `find_largest_resolution` wrapper
-      method (`:689`) — call the imported function directly.
-- [ ] **2.6** `fungus/shortcuts.py:121-143` — `shortcut_exists()` is unused;
-      `main_window` inlines `os.path.exists`. Either delete it or use it in
-      `on_item_right_click` / `on_context_menu_desktop` / `on_context_menu_appmenu`
-      (preferred — it removes three duplicated path constructions).
-- [ ] **2.7** `fungus/dispatcher.py:63-70` — `_NoOpDispatcher` is unused. Delete.
-- [ ] **2.8** `fungus/proton_manager.py:68-71` — `RateLimited` is never raised. Delete
-      (keep `RateLimitError`). Update `__all__` and `tests/test_proton_manager.py`.
+Split into **2A** (unambiguous removals) and **2B** (items that need a Phase 6
+decision).
+
+- [x] **2.1** `fungus/__init__.py` — removed the lazy `__getattr__` + `__all__`
+      machinery (76 LOC). Nothing does `from fungus import X`; all importers use
+      `fungus.<module>` directly. `from fungus import config_manager as cm` keeps
+      working — that is a submodule import, not `__getattr__`.
+- [x] **2.2** `fungus/utils_pure.py` — removed `_resolve_runner_to_directory()`,
+      its re-export in `fungus/utils.py`, and `tests/test_utils_pure.py::TestResolveRunnerToDirectory`
+      (10 tests).
+- [x] **2.3 (partial)** `fungus/main_window.py` — removed `save_games()` and the
+      write-only `self._deleted_gameid`, the unused `add_shortcut()` wrapper, the
+      never-populated `self.processes = {}`, and turned `self.flowbox_child` into a
+      local in `add_item_list`. `on_destroy` went in **1.7**.
+      **Still open:** `on_button_play_clicked` — see the note below.
+- [x] **2.4 (partial)** `fungus/settings_dialog.py` — removed `on_entry_changed()`
+      (this dialog has no `Gtk.Entry` widgets) and `get_dir_size()`; `os` became an
+      unused import and went too. `check_modified()` / `track_modifications()` /
+      `self.modified` are deferred to **6.3**.
+- [x] **2.5** `fungus/add_game_dialog.py` — removed `update_preview()` (never
+      connected: no file chooser here sets a preview widget), the write-only
+      `self._environment_vars`, and the `find_largest_resolution` wrapper method
+      (the one call site now calls the imported function directly).
+- [x] **2.6** `fungus/shortcuts.py` — kept `shortcut_exists()` and used it, which
+      was the preferred branch: three hand-built
+      `f"{app_dir}/{game.gameid}.desktop"` / `f"{desktop_dir}/…"` paths in
+      `main_window` (context-menu labels, desktop toggle, appmenu toggle) now call
+      it, and the `app_dir` / `desktop_dir` imports are gone.
+- [x] **2.7** `fungus/dispatcher.py` — removed `_NoOpDispatcher`.
+- [x] **2.8** `fungus/proton_manager.py` — removed `RateLimited` (never raised) and
+      its `__all__` entry; `RateLimitError` is raised at `:161` and stays. Fixed the
+      stale comment in `fungus-proton-manager.py` that named it.
 - [ ] **2.9** `fungus-proton-manager.py:278-294` — `_render_rate_limited()` is never
       called. Delete, or call it from `_fetch_releases_async` when the exception is a
       `RateLimitError` (preferred — the message already exists in `proton_manager`).
-- [ ] **2.10** `fungus/game_launcher.py:483-485` — `stop()` is never called. Delete or
-      wire it to a "Stop game" action. Decide in **6.4**.
-- [ ] **2.11** `fungus/run_manager.py` — remove the no-op `run_process` /
-      `process_thread` (`:245-258`), the `on_process_started` callback (`:165`), and
-      the `load_game` re-export shim (`:267-269`). Keep the comment explaining why
-      nobody may call `wait()` on the child.
-- [ ] **2.12** `fungus/game_launcher.py` — `LaunchHandle.pid` duplicates
-      `handle.process.pid`. Drop the field or document why both exist.
-- [ ] **2.13** `fungus/main_window.py:69` — `os.chdir(self.working_directory)` is a
-      process-global side effect with no consumer. Remove; grep for relative paths
-      first (`proton_manager` used `os.getcwd()` before **1.9**).
-- [ ] **2.14** `fungus/main_window.py:56,168` + `fungus/settings_dialog.py:55,798` —
-      `start-maximized` is read and shown but never written by `update_config_file()`
-      and never applied. Resolve in **6.1**.
-- [ ] **2.15** `fungus/run_manager.py:35-36` — `FungusRun = GameLauncher` alias exists
-      only for tests. Rename the test fixture imports and drop the alias.
+      Today a rate-limited GitHub API shows the generic error label with the raw
+      exception text instead.
+- [ ] **2.10** `fungus/game_launcher.py` — `stop()` is never called. Delete or wire
+      it to a "Stop game" action. Decide in **6.4**.
+- [x] **2.11** `fungus/run_manager.py` — removed the no-op `run_process` /
+      `process_thread` (the comment explaining why nobody may call `wait()` on the
+      child is kept), the no-op `on_process_started` callback and the matching
+      `GameLauncher` parameter (nothing else supplied it, and no test mentions it),
+      and the `load_game` re-export shim — `fungus-run.py` now imports the real
+      `load_game` from `fungus.game_launcher`.
+- [x] **2.12** `fungus/game_launcher.py` — `LaunchHandle.pid` is used
+      (`run_manager` passes it to `child_watch_add`), so it stays; documented that
+      it is `0` in the failure case, which is why callers do not unwrap
+      `handle.process`.
+- [x] **2.13** `fungus/main_window.py` — removed `self.working_directory` and
+      `os.chdir(self.working_directory)`. `fungus_launcher_dir` is the **config**
+      directory (`~/.config/fungus-launcher`), so the whole process was running with
+      its config directory as the working directory. Nothing reads a relative path:
+      every constant is absolute, `fungus-run` is invoked by absolute path, and
+      Python puts the script's directory — not the cwd — on `sys.path`. Safe only
+      once **1.9** landed, which is why it waited for MR 52.
+- [ ] **2.14** `start-maximized` is read and shown but never written by
+      `update_config_file()` and never applied. Resolve in **6.1**.
+- [x] **2.15** `fungus/run_manager.py` — dropped the `FungusRun = GameLauncher` alias;
+      `tests/test_run_manager.py` now imports `GameLauncher` directly.
+
+### 2.3 open half: the Play button never existed
+
+`on_button_play_clicked` (`main_window:806`) is **not connected to anything** — the
+UI is built in Python, there are no Glade files, and no `connect()` mentions it. So
+the only two pre-launch validations in the main window are unreachable:
+
+- "game directories are not configured" (`GameDirectoriesNotConfiguredDialog`), and
+- "UMU-Launcher is not installed" (`UmuLauncherNotInstalledDialog`).
+
+All five real launch paths (double-click, context menu Play, context menu Play on
+iGPU, Enter key, and the dead button) go straight into `_launch_game()`, which
+checks nothing. `fungus-run` / `GameLauncher` do not check `umu_run` either, so a
+missing UMU-Launcher currently produces a bare spawn error rather than a dialog.
+
+Two ways out — needs a decision:
+
+1. move both checks into `_launch_game()` — restores the intended behaviour, but is
+   a visible change (new dialogs where a launch used to fail obscurely); or
+2. delete `on_button_play_clicked` and both dialog classes — pure dead-code
+   removal, no behaviour change, and the missing-UMU case stays as it is today.
 
 Manual smoke for Phase 2: add / edit / delete a game, open Settings, launch a game.
+
 
 ---
 
@@ -434,4 +467,5 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
 | 2026-11-24 | 1.1-1.5, 5.1, 5.5 done; 1.12 opened | [MR 51](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/51) → `dev` | Launch-path fixes: root logger handler, `PathManager`-based home binds (plus skipping missing sources — bwrap aborts on them), `PathManager` Steam Runtime path, playtime under `game.gameid`, `shlex.split` game arguments. New `test_sandbox_paths.py` / `test_logger.py` / `test_playtime.py`; 14 of 18 fail against the old code. CI job shows 291 passed. **Needs a real desktop smoke run (S1, S2, S3, S20).** |
 | 2026-11-24 | 1A smoke-tested on a real desktop | — | RPM build, game launches normally: S1, S2, S3, S20 pass. |
 | 2026-11-24 | 1.6-1.12 done | [MR 52](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/52) → `dev` | chmod argv, callback pump stopped on close (`on_destroy` deleted), single-game playtime read, Proton archive staged in a temp dir + download timeout + error handling, pagination cap and malformed-entry guards, icoextract argv, `_existing_binds()` for `/usr/lib64`. 10 new tests, 8 fail against the old code. CI: 302 passed. **Needs a desktop run: S6, S7, S13, S15, S16 + clean shutdown.** |
+| 2026-11-24 | 2A dead code removed | [MR 53](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/53) → `dev` | 2.1, 2.2, 2.3 (partial), 2.4 (partial), 2.5, 2.6, 2.7, 2.8, 2.11, 2.12, 2.13, 2.15. Production −235 LOC, tests −10. Verified with an AST scan: no Glade files exist, so an unconnected handler is unreachable. 292 passed (302 − 10), ruff clean, pyright 0/0/0. **Found:** `on_button_play_clicked` is connected to nothing, so both pre-launch validation dialogs are unreachable — see the 2.3 note. |
 |      |            |             |       |

@@ -231,7 +231,7 @@ class ProtonDownloader(Gtk.Dialog):
             result = GLib.idle_add(self._render_releases, ge_releases, em_releases)
             log.debug("GLib.idle_add returned: %s", result)
         except Exception as e:
-            # RateLimited is caught here along with any other exception
+            # RateLimitError (and everything else) lands here
             log.error("Exception: %s", e)
             GLib.idle_add(self._render_error, str(e))
 

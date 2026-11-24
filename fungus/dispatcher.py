@@ -53,18 +53,3 @@ class GtkDispatcher:
             GLib.source_remove(self._pump_id)
             self._pump_id = None
         self._queue.queue.clear()
-
-
-# ---------------------------------------------------------------------------
-# Convenience — no-op dispatcher for when none is supplied
-# ---------------------------------------------------------------------------
-
-
-class _NoOpDispatcher:
-    """A dispatcher that discards all submissions (no-op)."""
-
-    def submit(self, fn: Callable, *args: Any) -> None:
-        fn(*args)  # call directly — assumes main-thread context
-
-    def stop(self) -> None:
-        pass
