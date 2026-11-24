@@ -72,6 +72,25 @@ of them in a clean subprocess against real GTK 3, with `XDG_CONFIG_HOME` /
 It skips only when the `gi` package is absent. If `gi` is present but the GTK 3
 typelib is not, it fails and points at `apt-packages.txt` and §1 above.
 
+### Headless UI construction smoke (optional, not part of `pytest`)
+
+```bash
+xvfb-run -a .venv/bin/python scripts/ui_smoke.py
+```
+
+`pytest` has no display, so **no widget can be constructed anywhere in the
+suite**. `scripts/ui_smoke.py` builds the real `SettingsDialog`, `AddGame` and
+`Main` under Xvfb and asserts the wiring the suite cannot reach: `EnvVarList`
+round-trips its rows, both dialogs expose `env_list`, `validate_fields()` marks
+the title entry `required`, and `_pre_launch_blocker()` returns a valid key. It
+exits non-zero on a broken reference — verified by running it against the
+pre-3.5 tree, where it fails on `SettingsDialog.env_list`.
+
+It points `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` at a temp dir,
+so it does not touch the developer's real config (see CLEANUP.md 5.10 for why
+that matters). `Xvfb` comes from `xvfb-run` / `xorg-x11-server-Xvfb`; CI has no
+display, so this stays a local check.
+
 ## 3. What the automated checks do **not** cover
 
 - `main_window`, `settings_dialog`, `add_game_dialog`, `dialogs`,

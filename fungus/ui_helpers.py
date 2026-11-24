@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import subprocess
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 import gi  # type: ignore
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 
-from gi.repository import Gtk  # type: ignore
+from gi.repository import Gdk, Gtk  # type: ignore
 
 from fungus.dispatcher import GtkDispatcher
 
@@ -72,3 +73,93 @@ def run_blocking(
 
     threading.Thread(target=run_command).start()
     return blocker
+
+
+class EnvVarList(Gtk.ScrolledWindow):
+    """An editable single-column list of environment-variable lines.
+
+    Owns a ``Gtk.ListStore(str)`` that always keeps exactly one trailing empty
+    row (so the user can always type a new entry), an editable ellipsizing cell
+    renderer, ``Delete``-key removal that never removes that trailing row, and
+    a tooltip revealing the full text of a truncated row.
+
+    The Settings dialog and the Add/Edit game dialog each carried a private copy
+    of all of this (CLEANUP.md 3.5).
+    """
+
+    def __init__(self, min_content_height: int = 130) -> None:
+        super().__init__()
+        self.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.set_min_content_height(min_content_height)
+
+        self.liststore = Gtk.ListStore(str)
+        self.liststore.append([""])
+
+        self.treeview = Gtk.TreeView(model=self.liststore)
+        self.treeview.set_has_tooltip(True)
+        self.treeview.set_headers_visible(False)
+        self.treeview.connect("query-tooltip", self._on_query_tooltip)
+        self.treeview.connect("key-press-event", self._on_key_press)
+
+        renderer = Gtk.CellRendererText()
+        renderer.set_property("editable", True)
+        renderer.set_property("ellipsize", 3)  # PANGO_ELLIPSIZE_END
+        renderer.connect("edited", self._on_cell_edited)
+
+        self.treeview.append_column(Gtk.TreeViewColumn("", renderer, text=0))
+        self.add(self.treeview)
+
+    # ── Public API ────────────────────────────────────────────────
+
+    def get_values(self) -> list[str]:
+        """Return the non-empty rows; the trailing empty row is excluded."""
+        return [row[0] for row in self.liststore if row[0].strip()]
+
+    def set_values(self, values: Iterable[str]) -> None:
+        """Replace every row with *values*, keeping the trailing empty row."""
+        self.liststore.clear()
+        for value in values:
+            self.liststore.append([value])
+        self.liststore.append([""])
+
+    def adjust_rows(self) -> None:
+        """Drop empty rows and re-add the single trailing empty row."""
+        self.set_values(self.get_values())
+
+    # ── Signal handlers ───────────────────────────────────────────
+
+    def _on_cell_edited(self, renderer, path: str, text: str) -> None:
+        self.liststore[path][0] = text
+        self.adjust_rows()
+
+    def _on_key_press(self, widget, event) -> bool:
+        if event.keyval != Gdk.KEY_Delete:
+            return False
+
+        selection = widget.get_selection()
+        model, treeiter = selection.get_selected()
+        if not treeiter:
+            return False
+
+        index = model.get_path(treeiter).get_indices()[0]
+        if index == len(model) - 1:
+            return True  # the trailing empty row is not removable
+
+        model.remove(treeiter)
+        return True
+
+    def _on_query_tooltip(self, widget, x, y, keyboard_mode, tooltip) -> bool:
+        result = widget.get_path_at_pos(x, y)
+        if result is None:
+            return False
+
+        try:
+            treeiter = self.liststore.get_iter(result[0])
+        except ValueError:
+            return False
+
+        value = self.liststore.get_value(treeiter, 0)
+        if value.strip():
+            tooltip.set_text(value)
+            return True
+        return False

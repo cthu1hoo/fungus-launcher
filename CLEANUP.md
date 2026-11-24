@@ -351,13 +351,18 @@ GTK 4 if that typelib were installed. Both versions are now pinned.
       `fungus/shortcuts.py` and replaced all five copies (`shortcuts.py` ×2,
       `add_game_dialog.py` ×2, `main_window.py` ×1 at size 40). `GdkPixbuf` became an
       unused import in `main_window` and went.
-- [ ] **3.5** Environment-variable liststore is implemented twice:
-      `settings_dialog.py` (`liststore`, `adjust_rows`, `on_cell_edited`,
-      `on_envar_key_press`, `_on_env_query_tooltip`) and `add_game_dialog.py`
-      (`liststore_environment`, `_adjust_env_rows`, `on_env_cell_edited`,
-      `on_env_key_press`, `_on_env_query_tooltip`) — ~60 duplicated LOC.
-      Extract `EnvVarListWidget` (a small `Gtk.ScrolledWindow` subclass with
-      `get_values()` / `set_values()`).
+- [x] **3.5** Environment-variable list — the two private copies are now **
+      `EnvVarList`** in `fungus/ui_helpers.py`: a `Gtk.ScrolledWindow` subclass owning a
+      `ListStore(str)` that always keeps one trailing empty row, an editable ellipsizing
+      renderer, `Delete`-key removal that never removes the trailing row, a tooltip
+      revealing a truncated row, and the empty-row normalisation.
+      `settings_dialog` and `add_game_dialog` both expose `env_list` and call
+      `get_values()` / `set_values()`; `liststore_environment`, `treeview_environment`
+      and eight handler methods are gone.
+      The game-directories treeview is deliberately **not** folded in: it has a
+      right-click context menu and no trailing-empty-row rule, so it is a different
+      widget. No pytest coverage (a widget needs a display); covered by
+      `scripts/ui_smoke.py`, see TESTING.md §2.
 - [x] **3.6** Dialogs:
       - `GameDirectoriesNotConfiguredDialog` and `UmuLauncherNotInstalledDialog` are
         now one `PreLaunchWarningDialog(parent, blocker)` plus a
@@ -476,6 +481,19 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
 - [ ] **5.6** Decide the retention policy for the two migration paths
       (`game_model.migrate_to_per_game` / `needs_migration`, and
       `config_manager._read_legacy`). Keep the tests either way.
+- [ ] **5.10** Test isolation: `fungus/config_manager.py:13` binds
+      `_config_path = Path(fungus_launcher_dir) / "config.ini"` **at import time**, so the
+      `tmp_config_dir` fixture in `tests/conftest.py` (which patches `XDG_CONFIG_HOME`)
+      has no effect on it.
+      `test_run_manager.py::TestLoadGlobalEnv::test_loads_envars_from_config` reads the
+      developer's real `~/.config/fungus-launcher/config.ini` and passes only because
+      that file usually has no `environment` key. Demonstrated: a scratch script that
+      wrote `X=1`, `Y=2` into the real config made that test fail with no code change.
+      Either patch `_config_path` in the fixture or resolve the path per call.
+- [ ] **5.11** CI has no display, so no widget is constructed anywhere in the suite.
+      Consider an Xvfb job (`xorg-x11-server-Xvfb` + `xvfb-run`) running
+      `scripts/ui_smoke.py`, or making it a `pytest` test that skips when
+      `Gdk.Display.get_default()` is `None`.
 
 ---
 
@@ -542,4 +560,5 @@ does not get re-litigated.
 | 2026-11-24 | 3A paths and small helpers | [MR 55](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/55) → `dev` | 3.4 `make_scaled_image()` (5 copies), 3.9 `COMPAT_TOOLS_SUBPATH` (5 spellings; kept as a fragment so runtime `share_dir`/`XDG_DATA_HOME` patching keeps working), 3.10 single `umu_run` definition + `get_umu_run_path()` deleted, 3.11 `utils.py` re-export shim deleted, 3.12 wrapper methods deleted — `settings_dialog.show_warning_dialog` was fully dead and `main_window`'s three wrappers shadowed the functions they wrapped. 294 passed (−2 deleted `get_umu_run_path` tests), ruff clean, pyright 0/0/0. |
 | 2026-11-24 | 3B dialogs and icon extraction | [MR 56](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/56) → `dev` | 3.3 `extract_icon_from_exe()` replaces two ~35-line copies; returns an `IconExtraction` NamedTuple so the "no icons" vs "icoextract failed" distinction (which decides whether the preview resets) survives. 3.6 the two pre-launch dialogs became one `PreLaunchWarningDialog(parent, blocker)` + a text table keyed by the same blocker strings; five raw `Gtk.MessageDialog`s in `settings_dialog` now call `dialogs.show_message()`; the 44-line hand-built dialog in `add_game_dialog` is a 7-line `create_error_dialog()` call — the helper gained `parent` and `modal` so transience and modality are unchanged. Bonus: `shortcuts.py` imported Gtk/GdkPixbuf without `gi.require_version`. 5 new tests, 299 passed. |
 | 2026-11-24 | 3C subprocess helper + validate_fields | [MR 57](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/57) → `dev` | 3.2 four copies of "run a subprocess in a thread behind an invisible modal blocker" now call `run_blocking()` in the new `fungus/ui_helpers.py`; the helper creates the blocker before starting the thread, which the four copies did not (latent race if the child exited immediately). 3.7 `validate_fields()` is table-driven over `REQUIRED_FIELDS`; 6 new tests pass against both the old and new implementations, so parity is proven rather than asserted. Production −77 LOC. 305 passed. |
+| 2026-11-24 | 3D environment list widget | [MR 58](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/58) → `dev` | 3.5 the two private environment-variable liststores collapse into `EnvVarList` in `fungus/ui_helpers.py`; both dialogs now expose `env_list` and eight handlers plus two widget attributes are gone. Added `scripts/ui_smoke.py`: builds `SettingsDialog`, `AddGame` and `Main` under Xvfb and asserts the wiring `pytest` cannot reach (no display there). Found **5.10** while writing it — `ConfigManager` binds its path at import time, so the `tmp_config_dir` fixture does not isolate it. 305 passed. |
 |      |            |             |       |
