@@ -1,10 +1,16 @@
 #!/usr/bin/python3
 """Thread-safe callback dispatcher for the GTK main loop.
 
-Background threads submit work via ``Dispatcher.submit()``; a periodic
-timeout pump drains the queue on the GTK main thread.  This replaces
-scattered ``GLib.idle_add`` calls with a single injectable coordinator,
-making the threading layer swappable and testable.
+Background threads submit work via ``GtkDispatcher.submit()``; a periodic
+timeout pump drains the queue on the GTK main thread.  The dialogs and
+``ui_helpers.run_blocking`` use it, so worker threads never touch widgets
+directly and the threading layer stays injectable and testable.
+
+It does **not** cover the game-launch path: ``run_manager`` and
+``splash_window`` call ``GLib.idle_add`` directly, because splash output has to
+appear immediately and ``fungus-run`` has no main-window dispatcher to inherit.
+The earlier docstring claimed the class replaced those calls; it did not
+(CLEANUP.md 4.6).
 """
 
 from __future__ import annotations

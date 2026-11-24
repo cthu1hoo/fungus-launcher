@@ -61,7 +61,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.set_resizable(False)
         self.set_modal(True)
         self.parent_window = parent
-        self.dispatcher = dispatcher or GtkDispatcher(lambda _: None)
+        # A dialog built without a dispatcher still needs one that actually runs
+        # its queue; the old `lambda _: None` pump silently dropped every submit().
+        self.dispatcher = dispatcher or GtkDispatcher(lambda d: GLib.timeout_add(50, d.pump))
         self.set_icon_from_file(fungus_png)
         self.icon_directory = f"{icons_dir}/icon_temp/"
 
@@ -779,6 +781,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         """Pre-populate the environment list from a Game object."""
         self.env_list.set_values(game.environment)
 
-    def _collect_environment_vars(self) -> list[str]:
+    def collect_environment_vars(self) -> list[str]:
         """Collect non-empty rows from the environment list."""
         return self.env_list.get_values()

@@ -891,10 +891,18 @@ class Main(Gtk.ApplicationWindow):
             favorite = False
 
             game = Game(
-                title_formatted, title, path, prefix, launch_arguments,
-                game_arguments, protonfix, runner,
-                playtime, hidden, favorite,
-                add_game_dialog._collect_environment_vars(),
+                gameid=title_formatted,
+                title=title,
+                path=path,
+                prefix=prefix,
+                launch_arguments=launch_arguments,
+                game_arguments=game_arguments,
+                protonfix=protonfix,
+                runner=runner,
+                playtime=playtime,
+                hidden=hidden,
+                favorite=favorite,
+                environment=add_game_dialog.collect_environment_vars(),
             )
 
             icon_temp = os.path.expanduser(add_game_dialog.icon_temp)
@@ -933,7 +941,7 @@ class Main(Gtk.ApplicationWindow):
             game.game_arguments = edit_game_dialog.entry_game_arguments.get_text()
             game.protonfix = edit_game_dialog.entry_protonfix.get_text()
             game.runner = edit_game_dialog.combobox_runner.get_active_text()
-            game.environment = edit_game_dialog._collect_environment_vars()
+            game.environment = edit_game_dialog.collect_environment_vars()
 
             title_formatted = format_title(game.title)
 

@@ -57,11 +57,14 @@ inside a clean checkout, so that is fine there. **`scripts` must be in the list*
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
-**Current baseline after CLEANUP.md 3B: 299 passed.** Progress: 272 → 273 (0.4)
+**Current baseline after Phase 4: 344 passed.** Progress: 272 → 273 (0.4)
 → 291 (1A) → 302 (1B) → 292 (2A, which deletes 10 tests for removed code) →
 296 (2B, +4 pre-launch validation tests) → 294 (3A, −2 tests for the deleted
-`get_umu_run_path()`) → 305 (3C, +6 validate_fields tests). Everything else
-unchanged.
+`get_umu_run_path()`) → 299 (3B, +5 icon extraction) → 305 (3C, +6
+validate_fields) → 305 (3D–3F, no new pytest cases: the new coverage there is
+`scripts/ui_smoke.py`) → 344 (Phase 4: +24 launch-lifecycle, +3 sandbox-builder
+purity, +3 signal-handler ownership, +4 watchdog ownership, +4 dispatcher, +1
+import-purity).
 
 ### Import smoke check
 
@@ -186,6 +189,10 @@ Keep a terminal open running `./build/bin/fungus-launcher -v`.
 | S19 | Rename `~/.config/fungus-launcher/games` and restart with an old `games.json` present | Games migrate to per-game `.ini` files, `games.json` becomes `games.json.migrated` |
 | S20 | Kill a running game with `kill <fungus-run pid>` | The whole bwrap process tree dies; playtime is saved; no orphaned processes |
 | S21 | Clear Settings → Game Directories, or move `umu-run` aside, then launch a game | A warning dialog appears ("Game Directories Not Configured" / "UMU-Launcher Not Installed") with **Open Settings** and **Cancel**; Open Settings opens Settings, Cancel aborts the launch and spawns nothing. Added by CLEANUP.md 2.3 — these checks used to be unreachable |
+| S22 | Launch a game normally (CLEANUP.md 4.1–4.5) | Splash appears, output streams into it live, the splash hides once the game starts, and on exit the splash shows the exit code. Playtime is saved. No orphaned `bwrap`/wine processes afterwards |
+| S23 | `kill -TERM <fungus-run pid>` and separately `kill -USR1 <fungus-run pid>` while a game runs | Both tear the game down and exit cleanly. 4.2 moved handler registration out of the constructor into the `fungus-run` path, so this is the check that it still works |
+| S24 | Launch game A (with a protonfix), then game B (without one), in the same desktop session | B's log must not inherit A's `PROTONFIXES_DISABLE` / `GAMEID` / `DRI_PRIME`. 4.1 removed the `os.environ` mutation that made this possible |
+| S25 | Settings → UMU-Launcher "Check for updates" and "Update Steam Runtime"; Add Game → Environment tab | Progress bars and status labels update while the worker thread runs. 4.6 fixed the fallback dispatcher, which used to queue these updates and never run them |
 
 ## 5. Behaviour that is intentional — do not "fix" it
 

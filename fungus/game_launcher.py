@@ -14,7 +14,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Thread, Event
@@ -31,6 +31,33 @@ from fungus.utils_pure import has_proton_installed, is_executable_in_whitelist
 from fungus.logger import get_logger
 
 log = get_logger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# UI callbacks
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class LauncherCallbacks:
+    """The UI hooks ``GameLauncher`` needs, as one object (CLEANUP.md 4.4).
+
+    ``__init__`` used to take ten keyword callbacks, which made the signature
+    longer than the constructor body and forced the GTK adapter to pass a dozen
+    named arguments.  Every field defaults to ``None``: a caller with no UI (a
+    test, or ``fungus-run`` before the splash exists) simply omits it.
+    """
+
+    on_output_line: Callable[[str, bool], None] | None = None
+    on_error: Callable[[str], None] | None = None
+    on_process_exit: Callable[[], None] | None = None
+    on_sandbox_warning: Callable[[str, list[str]], None] | None = None
+    on_steam_runtime_missing: Callable[[], None] | None = None
+    on_proton_missing: Callable[[], None] | None = None
+    on_proton_path_missing: Callable[[str], None] | None = None
+    on_spawn_error: Callable[[str], None] | None = None
+    on_process_fail: Callable[[int], None] | None = None
+    on_splash_close: Callable[[], None] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -128,38 +155,17 @@ class GameLauncher:
         self,
         game: Game,
         igpu: bool = False,
-        *,
-        on_output_line: Callable[[str, bool], None] | None = None,
-        on_error: Callable[[str], None] | None = None,
-        on_process_exit: Callable[[], None] | None = None,
-        on_sandbox_warning: Callable[[str, list[str]], None] | None = None,
-        on_steam_runtime_missing: Callable[[], None] | None = None,
-        on_proton_missing: Callable[[], None] | None = None,
-        on_proton_path_missing: Callable[[str], None] | None = None,
-        on_spawn_error: Callable[[str], None] | None = None,
-        on_process_fail: Callable[[int], None] | None = None,
-        on_splash_close: Callable[[], None] | None = None,
+        callbacks: LauncherCallbacks | None = None,
     ):
         self.game = game
         self.igpu = igpu
         self.process: subprocess.Popen | None = None
         self._cleanup_event = Event()
-        self._on_output_line = on_output_line
-        self._on_error = on_error
-        self._on_process_exit = on_process_exit
-        self._on_sandbox_warning = on_sandbox_warning
-        self._on_steam_runtime_missing = on_steam_runtime_missing
-        self._on_proton_missing = on_proton_missing
-        self._on_proton_path_missing = on_proton_path_missing
-        self._on_spawn_error = on_spawn_error
-        self._on_process_fail = on_process_fail
-        self._on_splash_close = on_splash_close
+        self._cb = callbacks or LauncherCallbacks()
         self.load_config()
         self._resolve_command_path()
-        signal.signal(signal.SIGUSR1, self.on_sigusr1)
-        signal.signal(signal.SIGTERM, self.on_sigterm)
-        self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
-        self._watchdog_thread.start()
+        # Started by start(), once a process actually exists (CLEANUP.md 4.5).
+        self._watchdog_thread: Thread | None = None
 
     # ── Sleep inhibition ────────────────────────────────────────────
 
@@ -264,8 +270,17 @@ class GameLauncher:
         game_dirs: list[str] | None = None,
         global_env: dict[str, str] | None = None,
         per_game_env: dict[str, str] | None = None,
+        launcher_env: dict[str, str] | None = None,
+        *,
+        host_env: Mapping[str, str] | None = None,
     ) -> tuple[list[str], dict[str, str], list[str]]:
         """Construct the bwrap sandbox and inner command.
+
+        *launcher_env* carries the values the launcher itself decides (GPU
+        offload, ``GAMEID``, ``WINEPREFIX``, ``PROTONPATH``, UMU switches) — see
+        :meth:`_build_launcher_env`.  *host_env* is the environment to inherit
+        pass-through keys from and defaults to ``os.environ``; it is a parameter
+        so the builder can be exercised without mutating process state.
 
         Returns ``(bwrap_args, sandbox_env, inner_cmd)``.
         """
@@ -277,6 +292,9 @@ class GameLauncher:
             global_env = {}
         if per_game_env is None:
             per_game_env = {}
+        if launcher_env is None:
+            launcher_env = {}
+        env_source: Mapping[str, str] = os.environ if host_env is None else host_env
 
         bwrap_args: list[str] = []
         sandbox_env: dict[str, str] = {}
@@ -293,37 +311,35 @@ class GameLauncher:
             "--new-session",
         ])
 
-        # ── Environment variables from env file (base layer) ────────
+        # ── Environment variables from config (base layer) ─────────
         if global_env:
             sandbox_env.update(global_env)
 
         # ── Per-game environment (override layer) ──────────────────
         sandbox_env.update(per_game_env)
 
-        # ── Environment variables to pass through (highest layer) ──
+        # ── Pass-through variables inherited from the host ─────────
         for key in self.SANDBOX_ENV_KEYS:
             if key not in sandbox_env:
-                sandbox_env[key] = os.environ.get(key, "")
+                sandbox_env[key] = env_source.get(key, "")
 
-        # ── UMU-Launcher environment variables ──────────────────────
-        sandbox_env["GAMEID"] = game.protonfix or game.gameid or ""
-        sandbox_env["WINEPREFIX"] = game.prefix or ""
-        sandbox_env["PROTONPATH"] = game.runner
+        # ── Launcher decisions (highest layer) ─────────────────────
+        sandbox_env.update(launcher_env)
 
         for key, val in sandbox_env.items():
             bwrap_args.extend(["--setenv", key, val])
 
-        # ── Read-only system binds ──────────────────────────────────
+        # ── Read-only system binds ─────────────────────────────────
         bwrap_args.extend(
             self._flatten_bwrap_args(self._existing_binds(self.SYSTEM_RO_BINDS))
         )
 
-        # ── GAME_DIRS bind mounts ───────────────────────────────────
+        # ── GAME_DIRS bind mounts ──────────────────────────────────
         for dir_path in game_dirs:
             bwrap_args.extend(["--bind", dir_path, dir_path])
 
-        # ── Writable / shared binds ─────────────────────────────────
-        xdg_runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+        # ── Writable / shared binds ────────────────────────────────
+        xdg_runtime = env_source.get("XDG_RUNTIME_DIR", "")
         if xdg_runtime:
             bwrap_args.extend(["--bind", xdg_runtime, xdg_runtime])
             bwrap_args.extend([
@@ -331,10 +347,10 @@ class GameLauncher:
                 os.path.join(xdg_runtime, "ssh-agent.socket"),
             ])
 
-        # ── System writable / special mounts ────────────────────────
+        # ── System writable / special mounts ───────────────────────
         bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_BINDS))
 
-        wineprefix = os.environ.get("WINEPREFIX", "")
+        wineprefix = sandbox_env.get("WINEPREFIX", "")
         if wineprefix:
             bwrap_args.extend(["--bind", wineprefix, wineprefix])
 
@@ -392,64 +408,76 @@ class GameLauncher:
 
     # ── Process lifecycle ─────────────────────────────────────────────
 
-    def start(self) -> LaunchHandle:
-        """Validate environment, build bwrap command, and start the process.
+    def _build_launcher_env(self) -> dict[str, str]:
+        """Return the environment values the launcher decides for this game.
 
-        Returns a ``LaunchHandle`` for the GTK adapter to attach watches.
+        These used to be written into ``os.environ`` by :meth:`start()` and then
+        read back out by :meth:`build_bwrap_command`.  That made one launch leak
+        into the next inside the same process, and made the sandbox builder
+        depend on global state it did not own (CLEANUP.md 4.1, the bug class of
+        1.2 / 1.3).
         """
-        # ── GPU / env vars ──────────────────────────────────────────
-        use_discrete = self.discrete_gpu and not self.igpu
-        if use_discrete:
-            os.environ["DRI_PRIME"] = "1"
-            os.environ["__NV_PRIME_RENDER_OFFLOAD"] = "1"
-            os.environ["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
-            os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
+        env: dict[str, str] = {}
 
-        # ── UMU-Launcher environment variables ──────────────────────
-        proton_dir = self.game.runner or ""
+        # ── GPU selection ───────────────────────────────────────────
+        if self.discrete_gpu and not self.igpu:
+            env["DRI_PRIME"] = "1"
+            env["__NV_PRIME_RENDER_OFFLOAD"] = "1"
+            env["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
+            env["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
 
-        os.environ["GAMEID"] = self.game.protonfix or self.game.gameid or ""
-        os.environ["WINEPREFIX"] = self.game.prefix or ""
-        if proton_dir:
-            os.environ["PROTONPATH"] = proton_dir
+        # ── UMU-Launcher variables ──────────────────────────────────
+        gameid = self.game.protonfix or self.game.gameid or ""
+        env["GAMEID"] = gameid
+        env["WINEPREFIX"] = self.game.prefix or ""
+        if self.game.runner:
+            env["PROTONPATH"] = self.game.runner
 
-        self.start_time = time.time()
-        os.environ["UMU_RUNTIME_UPDATE"] = "0"
+        env["UMU_RUNTIME_UPDATE"] = "0"
 
         if logging.root.level <= logging.DEBUG:
-            os.environ["UMU_LOG"] = "debug"
-            os.environ["PROTON_LOG"] = "1"
+            env["UMU_LOG"] = "debug"
+            env["PROTON_LOG"] = "1"
 
-        if (
-            "umu" not in os.environ.get("GAMEID", "")
-            and not (os.environ.get("GAMEID", "").isnumeric())
-        ):
-            os.environ["PROTONFIXES_DISABLE"] = "1"
+        if "umu" not in gameid and not gameid.isnumeric():
+            env["PROTONFIXES_DISABLE"] = "1"
+
+        return env
+
+    def start(self) -> LaunchHandle:
+        """Validate the environment, build the bwrap command, and spawn.
+
+        Returns a ``LaunchHandle`` for the GTK adapter to attach watches to.
+        """
+        launcher_env = self._build_launcher_env()
+
+        self.start_time = time.time()
 
         # ── Validation ──────────────────────────────────────────────
         if not self._check_steam_runtime():
-            if self._on_splash_close:
-                self._on_splash_close()
-            if self._on_steam_runtime_missing:
-                self._on_steam_runtime_missing()
+            if self._cb.on_splash_close:
+                self._cb.on_splash_close()
+            if self._cb.on_steam_runtime_missing:
+                self._cb.on_steam_runtime_missing()
             return LaunchHandle(None, 0)
 
+        proton_dir = self.game.runner or ""
         if proton_dir and not self._check_proton_path():
             if not has_proton_installed():
-                if self._on_splash_close:
-                    self._on_splash_close()
-                if self._on_proton_missing:
-                    self._on_proton_missing()
+                if self._cb.on_splash_close:
+                    self._cb.on_splash_close()
+                if self._cb.on_proton_missing:
+                    self._cb.on_proton_missing()
                 return LaunchHandle(None, 0)
 
-            if self._on_splash_close:
-                self._on_splash_close()
-            if self._on_proton_path_missing:
-                self._on_proton_path_missing(proton_dir)
+            if self._cb.on_splash_close:
+                self._cb.on_splash_close()
+            if self._cb.on_proton_path_missing:
+                self._cb.on_proton_path_missing(proton_dir)
             return LaunchHandle(None, 0)
 
         # ── Load global env ─────────────────────────────────────────
-        self.global_env = self.load_global_env()
+        global_env = self.load_global_env()
 
         # ── Build per-game environment ──────────────────────────────
         per_game_env = self._build_per_game_env()
@@ -459,7 +487,7 @@ class GameLauncher:
         if self.game_directories:
             valid_dirs = [d.strip() for d in self.game_directories.split(",") if os.path.isdir(d.strip())]
 
-        prefix = os.environ.get("WINEPREFIX", "")
+        prefix = launcher_env["WINEPREFIX"]
         if prefix and os.path.isdir(prefix):
             valid_dirs.append(prefix)
 
@@ -468,18 +496,18 @@ class GameLauncher:
 
         log.debug("sandbox-check: exec_path=%r", exec_path)
         if exec_path and valid_dirs and not self._check_whitelist(exec_path, valid_dirs):
-            if self._on_sandbox_warning:
-                self._on_sandbox_warning(exec_path, valid_dirs)
+            if self._cb.on_sandbox_warning:
+                self._cb.on_sandbox_warning(exec_path, valid_dirs)
 
         bwrap_cmd, sandbox_env, inner_cmd = self.build_bwrap_command(
-            self.game, valid_dirs, self.global_env, per_game_env,
+            self.game, valid_dirs, global_env, per_game_env, launcher_env,
         )
 
         log.info(f"final bwrap command: {bwrap_cmd}")
         log.info(f"sandbox environment: {sandbox_env}")
 
         # ── Launch ──────────────────────────────────────────────────
-        run_env = os.environ.copy()
+        run_env = dict(os.environ)
         run_env.update(sandbox_env)
 
         full_cmd = self._build_inhibit_prefix(self.game.gameid) + bwrap_cmd + inner_cmd
@@ -501,11 +529,25 @@ class GameLauncher:
                 f"Failed to start game runner: {exc}\n"
                 f"Command: {' '.join(full_cmd[:5])}..."
             )
-            if self._on_spawn_error:
-                self._on_spawn_error(error_msg)
+            if self._cb.on_spawn_error:
+                self._cb.on_spawn_error(error_msg)
             return LaunchHandle(None, 0)
 
+        self._start_watchdog()
         return LaunchHandle(self.process, self.process.pid)
+
+    def _start_watchdog(self) -> None:
+        """Start the orphan sweep — only ever after a successful spawn.
+
+        The GLib child watch installed by ``fungus.run_manager._LaunchSession``
+        owns the normal exit path.  This thread exists only for the leftover
+        case, so running it from the constructor (with no process to watch) was
+        pure overhead (CLEANUP.md 4.5).
+        """
+        if self._watchdog_thread is not None:
+            return
+        self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
+        self._watchdog_thread.start()
 
     def cleanup(self, exit_code: int = 0) -> None:
         """Kill children, save playtime, and dispatch the appropriate callback.
@@ -543,23 +585,23 @@ class GameLauncher:
                 log.warning("Failed to save playtime for %r: %s", game_id, exc)
 
         if exit_code == 0:
-            if self._on_process_exit:
-                self._on_process_exit()
+            if self._cb.on_process_exit:
+                self._cb.on_process_exit()
         else:
             log.warning("Process exited with code %d", exit_code)
-            if self._on_process_fail:
-                self._on_process_fail(exit_code)
+            if self._cb.on_process_fail:
+                self._cb.on_process_fail(exit_code)
 
     # ── Watchdog ──────────────────────────────────────────────────────
 
     def _watchdog_loop(self) -> None:
-        """Background thread: kill orphaned bwrap processes.
+        """Sweep a sandboxed process that exited without being reaped.
 
-        Respects ``_is_cleanup`` to avoid interfering with the
-        child-watch cleanup path.
+        One-shot: it stops after the first sweep, because the child watch (or
+        :meth:`cleanup`) handles everything after that.  Respects
+        ``_cleanup_event`` so it never interferes with the normal exit path.
         """
-        while not self._cleanup_event.is_set():
-            self._cleanup_event.wait(timeout=5.0)
+        while not self._cleanup_event.wait(timeout=5.0):
             if self._cleanup_event.is_set():
                 break
 
@@ -575,6 +617,7 @@ class GameLauncher:
                         bwrap_proc.wait(timeout=2)
                 except Exception:
                     pass  # already gone or other error
+            return
 
     # ── Process tree killing ──────────────────────────────────────────
 
@@ -623,9 +666,12 @@ class GameLauncher:
 
     # ── Output processing ─────────────────────────────────────────────
 
-    def _on_io_line(self, raw: str, is_stderr: bool = False) -> None:
-        """Process a single output line (called from the GTK adapter via
-        GLib I/O watches).
+    def feed_output_line(self, raw: str, is_stderr: bool = False) -> None:
+        """Process a single output line.
+
+        Public entry point for the GTK adapter's GLib I/O watches; it used to be
+        ``_on_io_line``, which made the adapter reach into a private method
+        (CLEANUP.md 4.3).
 
         Parameters
         ----------
@@ -647,17 +693,17 @@ class GameLauncher:
         if not clean_line:
             return
 
-        # log.debug("_on_io_line: [%s] %s", "err" if is_stderr else "out", clean_line)
+        # log.debug("feed_output_line: [%s] %s", "err" if is_stderr else "out", clean_line)
 
         # Dispatch to callback
-        if self._on_output_line:
-            self._on_output_line(clean_line, is_stderr)
+        if self._cb.on_output_line:
+            self._cb.on_output_line(clean_line, is_stderr)
 
         # Check for game-running signals — signal the adapter to close.
         if self._detect_game_running(clean_line):
-            if self._on_splash_close:
+            if self._cb.on_splash_close:
                 log.debug("invoking splash-close callback")
-                self._on_splash_close()
+                self._cb.on_splash_close()
 
         log.info("%s", line.rstrip())
 
@@ -700,6 +746,20 @@ class GameLauncher:
     def on_sigterm(self, signum: int, frame) -> None:
         """Handle SIGTERM: perform full cleanup and exit."""
         self.cleanup()
+
+
+def install_signal_handlers(launcher: GameLauncher) -> None:
+    """Install ``SIGUSR1`` / ``SIGTERM`` handlers for *launcher*.
+
+    Signal handlers are process-wide, so constructing a ``GameLauncher`` must not
+    install them: a test, or the GUI importing this module, would silently
+    replace whatever the host process already had installed (CLEANUP.md 4.2).
+
+    Only the process that owns the game process should call this — in practice
+    ``fungus-run``, via :func:`fungus.run_manager.handle_command`.
+    """
+    signal.signal(signal.SIGUSR1, launcher.on_sigusr1)
+    signal.signal(signal.SIGTERM, launcher.on_sigterm)
 
 
 # ---------------------------------------------------------------------------

@@ -415,46 +415,64 @@ Manual smoke for Phase 3: full pass of the Phase 0.2 checklist.
 
 ## Phase 4 — structural refactors
 
-Do these only after Phase 1 and Phase 5.1/5.2 are in.
+**Complete** (4.1–4.9, plus the 5.2 test prerequisite). Done as one MR with one
+commit per item, because the items share the same code and reviewing them
+together shows whether the ownership boundaries actually hold.
 
-- [ ] **4.1** Make the sandbox builder pure. `game_launcher.py:373-397` mutates
-      `os.environ`, and `build_bwrap_command()` reads values back out of it
-      (`SANDBOX_ENV_KEYS` at `:278`, the `WINEPREFIX` bind at `:309`).
-      Build one explicit `env: dict[str, str]` in `start()` and pass it down;
-      `build_bwrap_command()` should not touch `os.environ` at all.
-      This also fixes the class of bug in **1.2**/**1.3**.
-- [ ] **4.2** `game_launcher.py:133-134` — the constructor installs process-wide
-      `SIGUSR1`/`SIGTERM` handlers. Move registration into `start()` or into
-      `fungus-run.py`, so tests and any future GUI use cannot clobber handlers.
-- [ ] **4.3** `run_manager.handle_command` is ~170 lines with 11 closures and the
-      `splash_container = [None]` mutable-cell hack (`:108`).
-      Extract a `_LaunchSession` class holding the splash and the callbacks.
-      Removes the private cross-module access `launcher._on_io_line(...)` (`:201`)
-      and `s._destroy` (`:125`) — expose `SplashWindow.on_process_exit()` instead.
-- [ ] **4.4** `GameLauncher.__init__` takes 11 keyword callbacks. Group them into a
-      `LauncherCallbacks` dataclass (all-`None` default) so the signature is one
-      parameter and the GTK adapter builds one object.
-- [ ] **4.5** Three overlapping process-lifecycle mechanisms: the `_watchdog_loop`
-      thread (started in `__init__`, even with no process), `_kill_children()`, and
-      `GLib.child_watch_add`. Pick one owner (the child watch) and reduce the watchdog
-      to the orphan case only, started after a successful spawn.
-- [ ] **4.6** `fungus/dispatcher.py` docstring claims it replaces scattered
-      `GLib.idle_add`, but `run_manager.py` and `splash_window.py` still call
-      `GLib.idle_add` directly. Route them through the injected dispatcher, or drop
-      the claim and delete the class in favour of plain `GLib.idle_add`.
-- [ ] **4.7** `main_window.py:915-918` constructs `Game(...)` with 12 positional
-      arguments. Use keyword arguments.
-- [ ] **4.8** `fungus/constants.py:48-50` runs `os.makedirs()` at import time, so
-      importing the package creates user directories. Move directory creation to the
-      code that needs it (`GameLibrary.__init__` already does it, `ConfigManager.save`
-      already does it).
-- [ ] **4.9** `scripts/check_handlers.py` is regex-based and only matches
-      `self.x.connect("sig", self.y)`. It misses lambdas, `GLib.idle_add`,
-      `connect_object`, and cross-module handlers, and `WIDGET_ASSIGN_RE` accepts any
-      `self.foo = ...` anywhere in the file. It currently passes trivially.
-      Either widen it (AST-based `connect` walk) or remove it and rely on pyright.
+Landed as MR 62. Every commit is green on its own, and each behaviour-changing
+item carries a test that **fails against the previous implementation** — checked
+by stashing the source change and re-running, not by assumption.
 
----
+- [x] **4.1** Sandbox builder is pure. `start()` no longer writes into
+      `os.environ`; it builds one dict in `_build_launcher_env()` and passes it to
+      `build_bwrap_command(..., launcher_env=...)`. The builder reads inherited
+      variables from a `host_env` parameter (default `os.environ`) and derives the
+      `WINEPREFIX` bind from the env dict instead of reading it back out of the
+      process. The leak was real: while writing the 5.2 tests, a case that must
+      *not* disable protonfixes failed because an earlier test in the same process
+      had launched a game that set `PROTONFIXES_DISABLE=1`.
+      Pinned by `test_start_does_not_mutate_the_process_environment`.
+- [x] **4.2** Signal handlers. The constructor no longer registers `SIGUSR1` /
+      `SIGTERM` for the whole process. `install_signal_handlers(launcher)` is an
+      explicit call made by `run_manager` — the path that only runs inside
+      `fungus-run`, the process that owns the game.
+- [x] **4.3** `_LaunchSession` in `run_manager` replaces ~170 lines and 11 nested
+      closures sharing a `splash_container = [None]` cell. The splash is built in
+      the constructor, so the "splash is missing" branches (unreachable: no
+      callback could fire before `start()`) are gone rather than carried over.
+      Private cross-module access removed: `GameLauncher.feed_output_line()` and
+      `SplashWindow.on_process_exit()` are now public.
+- [x] **4.4** `LauncherCallbacks` dataclass replaces the ten keyword callbacks of
+      `GameLauncher.__init__`; internally the ten write-only attributes became one
+      `self._cb`.
+- [x] **4.5** Watchdog ownership. The GLib child watch owns the exit path; the
+      watchdog thread is now started by `_start_watchdog()` only after a
+      successful spawn, and `_watchdog_loop` returns after its first sweep
+      instead of looping forever. The sweep logic itself is unchanged.
+- [x] **4.6** Dispatcher. The docstring claim ("replaces scattered `GLib.idle_add`")
+      was false — `run_manager` and `splash_window` still use `idle_add`, and
+      correctly so (splash output must be immediate, and `fungus-run` has no
+      main-window dispatcher to inherit). The docstring now says what it covers.
+      **Real bug found on the way:** `add_game_dialog` and `settings_dialog` fell
+      back to `GtkDispatcher(lambda _: None)`, which creates no timeout source, so
+      every `submit()` on such a dialog was queued and never run. Both defaults now
+      install the real pump. Covered by `tests/test_dispatcher.py` and by
+      `ui_smoke` asserting a fallback dialog actually has a pump source.
+- [x] **4.7** `main_window` builds `Game(...)` with keyword arguments, and calls the
+      now-public `AddGame.collect_environment_vars()` instead of reaching into a
+      private method in two places.
+- [x] **4.8** `constants.py` no longer runs `os.makedirs()` at import time. Every
+      consumer already creates what it writes into (`GameLibrary.__init__`,
+      `ConfigManager.save`, `umu_manager`, `proton_manager`, `AddGame`,
+      `main_window`). Pinned by a subprocess test that imports `fungus.constants`
+      with `XDG_*` pointed at a temp dir and asserts nothing was created.
+- [x] **4.9** `scripts/check_handlers.py` walks the AST. The old regex
+      (`self.X.connect("sig", self.y)`) missed lambdas, `connect_after` /
+      `connect_object`, and every scheduler call, so the signals job passed
+      trivially. It now checks connect variants, widget assignments from `Store`
+      contexts, and `self.<handler>` passed to `idle_add` / `timeout_add` /
+      `io_add_watch` / `child_watch_add` / `submit` for project-style names.
+      Verified by injection: four planted defects produce exactly four errors.
 
 ## Phase 5 — tests
 
@@ -464,7 +482,7 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
       `XDG_DATA_HOME` / `XDG_CONFIG_HOME` / `XDG_RUNTIME_DIR`. Landed with 1A as
       `tests/test_sandbox_paths.py`. It would have caught **1.2**, **1.3**,
       **3.9**, **3.10**.
-- [ ] **5.2** `GameLauncher.start()` / `cleanup()` / `_kill_children()` have no direct
+- [x] **5.2** `GameLauncher.start()` / `cleanup()` / `_kill_children()` have no direct
       tests. Cover: playtime is written under `game.gameid` even when `protonfix` is
       set (done — `tests/test_playtime.py`); validation failures return
       `LaunchHandle(None, 0)` and fire the right callback; spawn error path.
@@ -558,4 +576,5 @@ does not get re-litigated.
 | 2026-11-24 | 3D environment list widget | [MR 58](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/58) → `dev` | 3.5 the two private environment-variable liststores collapse into `EnvVarList` in `fungus/ui_helpers.py`; both dialogs now expose `env_list` and eight handlers plus two widget attributes are gone. Added `scripts/ui_smoke.py`: builds `SettingsDialog`, `AddGame` and `Main` under Xvfb and asserts the wiring `pytest` cannot reach (no display there). Found **5.10** while writing it — `ConfigManager` binds its path at import time, so the `tmp_config_dir` fixture does not isolate it. 305 passed. |
 | 2026-11-24 | 3E margin boilerplate | [MR 59](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/59) → `dev` | 3.8 `pad()` in `fungus/ui_helpers.py` replaces 134 of the 141 `set_margin_*` calls with 39 calls across six files. Proven equivalent: a widget-tree margin dump of `Main`, `SettingsDialog` and `AddGame` under Xvfb is byte-identical (167 nodes), and the 134 removed calls map 1:1 onto the new keyword arguments. 305 passed. |
 | 2026-11-24 | 3F entry-point bootstrap | [MR 60](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/60) → `dev` | 3.1 the three bootstrap blocks shrink from 11 lines to 4 (meson substitutes inline); the shared `fungus/cli.py` carries `add_verbose_flag()` / `apply_verbosity()`. The planned `fungus/bootstrap.py` turns out to be impossible — the block must run before `fungus` is importable. Verified with a real `meson setup`: substitution correct, no placeholders left. **This closes Phase 3.** 305 passed. |
+| 2026-11-25 | Phase 4 (all items) | [MR 62](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/62) → `master` | 4.1–4.9 plus the 5.2 prerequisite, one commit per item on a single branch. Launch path ownership made explicit: env dict instead of `os.environ`, entry point owns signal handlers, `_LaunchSession` owns a launch, child watch owns the exit path. Found and fixed a real bug in 4.6 (fallback `GtkDispatcher(lambda _: None)` silently dropped every `submit()`). 344 passed. |
 |      |            |             |       |
