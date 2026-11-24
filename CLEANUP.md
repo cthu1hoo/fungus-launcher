@@ -29,7 +29,8 @@ Re-check them with `grep -n` before editing.
 
 ## Phase 0 — baseline
 
-Status: **done**, see the notes under each task.
+Status: **complete**. Only **0.8** (cosmetic CI artifact warnings from the shared
+template) is left open and is not ours to fix. See the notes under each task.
 
 - [x] **0.1** CI coverage confirmed. `.gitlab-ci.yml` wires `ruff`, `signals`
       (`check_handlers.py`), `meson-modules`, `pyright` and `pytest`, all in the
@@ -52,27 +53,32 @@ Status: **done**, see the notes under each task.
 
 ### Findings from Phase 0 — new tasks
 
-- [ ] **0.4** No test ever imports a real GTK module. `test_run_manager.py:14-40`
+- [x] **0.4** No test ever imported a real GTK module. `test_run_manager.py:14-40`
       replaces `gi` with a `MagicMock`, and `main_window`, `settings_dialog`,
-      `add_game_dialog`, `dialogs`, `splash_window`, `shortcuts`, `app` are not
-      imported by any test — 7 of 20 modules have zero executed coverage.
-      pyright type-checks them, but nothing runs them.
-      Action: add `tests/test_imports.py` that imports all 20 modules for real and
-      asserts no exception. Requires **0.5** to pass in CI.
-- [ ] **0.5** `apt-packages.txt` installs `gir1.2-gtk-4.0`, but every module calls
+      `add_game_dialog`, `dialogs`, `splash_window`, `shortcuts`, `app` were not
+      imported by any test — 7 of 20 modules had zero executed coverage.
+      pyright type-checks them, but nothing ran them.
+      Done: `tests/test_imports.py` discovers every `fungus/*.py` from disk and
+      imports all of them in a clean subprocess with `XDG_*` pointed at a tmp dir,
+      after asserting `gi.require_version("Gtk", "3.0")` succeeds. Exit codes 2/3
+      distinguish "no PyGObject" (skip) from "no GTK 3 typelib" (fail with a
+      pointer to `apt-packages.txt`). Depends on **0.5**.
+- [x] **0.5** `apt-packages.txt` installed `gir1.2-gtk-4.0`, but every module calls
       `gi.require_version("Gtk", "3.0")`. CI builds PyGObject from source
       (`requirements.txt` → `PyGObject`) against `libgirepository-2.0-dev`, so `gi`
-      exists there, but nothing proves the GTK **3** typelib is installed.
-      Action: change `gir1.2-gtk-4.0` to `gir1.2-gtk-3.0` (also Phase 7.2), then
-      land **0.4** to prove it. Locally the fix is
-      `apt-get install gir1.2-gtk-3.0`.
-- [ ] **0.6** `build-45` fails on `master` for an infrastructure reason, not a code
-      one: the shared template's mirror returns 404 for
+      existed there, but nothing proved the GTK **3** typelib was installed.
+      Done: `gir1.2-gtk-4.0` → `gir1.2-gtk-3.0`. This also closes **7.2**.
+- [x] **0.6** `build-45` failed on `master` (pipeline 72137) because the shared
+      template's mirror returned 404 for
       `fedora/linux/releases/45/Everything/x86_64/os/repodata/repomd.xml`, so
-      `dnf install rpm-build` aborts. `build-43`/`build-44` are then cancelled and
-      the whole pipeline is red. **Do not chase this during cleanup** — a red
-      `build-*` job on `master` is expected. Decide separately: drop Fedora 45, or
-      fix the mirror in `ci/ci-templates`.
+      `dnf install rpm-build` aborted and `build-43`/`build-44` were cancelled.
+      Resolved: the 404 was transient — `build-43`, `build-44` and `build-45` all
+      succeeded in branch pipeline 73076. Fedora 43/44 jobs were then removed
+      (`5942d88`), leaving `build-45`/`deploy-45` only.
+      Note for later: `.build` runs on any branch pipeline (`if: $CI_COMMIT_BRANCH`)
+      but **not** on MR pipelines, while the lint jobs run on MR pipelines and are
+      suppressed on branch pipelines that have an open MR. So a branch shows either
+      lint or build, never both.
 - [x] **0.7** Dev-container setup is now documented in [TESTING.md](TESTING.md) §1.
       `.venv/` added to `.gitignore` (the venv writes its own ignore file, so this
       is cosmetic).
@@ -353,8 +359,8 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
 
 - [ ] **7.1** Version drift: `meson.build:3` says `1.15.5`, `.gitlab-ci.yml:7` says
       `VERSION: 1.15.13`. Single source of truth.
-- [ ] **7.2** `apt-packages.txt` lists `gir1.2-gtk-4.0`; the code requires GTK 3
-      (`gi.require_version("Gtk", "3.0")`). Should be `gir1.2-gtk-3.0`.
+- [x] **7.2** `apt-packages.txt` listed `gir1.2-gtk-4.0` while the code requires
+      GTK 3 (`gi.require_version("Gtk", "3.0")`). Fixed early by **0.5**.
 - [ ] **7.3** `README.md` dependency list (`meson ninja pygobject requests pillow
       psutil icoextract bubblewrap`) does not mention `libcanberra` (used by
       `dialogs.py:92` `canberra-gtk-play`) and does not match the RPM `Requires:` in
@@ -378,4 +384,5 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
 | Date | Phase/task | Branch / MR | Notes |
 |------|------------|-------------|-------|
 | 2026-10-09 | 0.1-0.3 done, 0.4-0.8 opened | [MR 49](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/49) → `dev` | Baseline recorded: 272 tests, pyright 0/0/0, ruff/signals/meson clean (CI pipeline 72137, reproduced locally). `TESTING.md` added. Dev container now runs the full suite (apt `python3-gi` + `gir1.2-gtk-3.0`, `.venv --system-site-packages`). `build-45` red for infra reasons. |
+| 2026-11-24 | 0.4, 0.5, 7.2 done; 0.6 resolved | [MR 50](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/50) → `dev` | `tests/test_imports.py` imports all 20 modules for real in a subprocess; `apt-packages.txt` now installs `gir1.2-gtk-3.0`. CI proof: job 155422 installed the GTK 3 typelib, collected 273 items and ran `tests/test_imports.py` (not skipped) — 273 passed. Fedora 45 mirror 404 was transient. |
 |      |            |             |       |
