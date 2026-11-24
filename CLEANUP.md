@@ -73,9 +73,9 @@ Status: **done**, see the notes under each task.
       the whole pipeline is red. **Do not chase this during cleanup** — a red
       `build-*` job on `master` is expected. Decide separately: drop Fedora 45, or
       fix the mirror in `ci/ci-templates`.
-- [ ] **0.7** Dev-container setup is now documented in [TESTING.md](TESTING.md) §1.
-      Add `.venv/` to `.gitignore` for clarity (the venv writes its own ignore file,
-      so this is cosmetic).
+- [x] **0.7** Dev-container setup is now documented in [TESTING.md](TESTING.md) §1.
+      `.venv/` added to `.gitignore` (the venv writes its own ignore file, so this
+      is cosmetic).
 - [ ] **0.8** `pytest` in CI declares junit/coverage artifacts but the `--junitxml`
       and `--cov` flags are commented out in the shared template, so the job logs
       `WARNING: report.xml: no matching files`. Harmless; ignore unless coverage
@@ -377,5 +377,5 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
 
 | Date | Phase/task | Branch / MR | Notes |
 |------|------------|-------------|-------|
-| 2026-10-09 | 0.1-0.3 done, 0.4-0.8 opened | — | Baseline recorded: 272 tests, pyright 0/0/0, ruff/signals/meson clean. `TESTING.md` added. Dev container now runs the full suite (apt `gir1.2-gtk-3.0` + `python3-gi`, `.venv --system-site-packages`). `build-45` red for infra reasons. |
+| 2026-10-09 | 0.1-0.3 done, 0.4-0.8 opened | [MR 49](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/49) → `dev` | Baseline recorded: 272 tests, pyright 0/0/0, ruff/signals/meson clean (CI pipeline 72137, reproduced locally). `TESTING.md` added. Dev container now runs the full suite (apt `python3-gi` + `gir1.2-gtk-3.0`, `.venv --system-site-packages`). `build-45` red for infra reasons. |
 |      |            |             |       |
