@@ -1,0 +1,381 @@
+# Fungus Launcher — cleanup plan
+
+Working document. No new functionality. Each phase is a separate branch + MR.
+
+## How to use this file
+
+- Tick the checkbox when the task is merged, and add a line to [Progress log](#progress-log).
+- One task = one commit where possible. One phase = one MR.
+- Do not start Phase 3 or 4 without the tests from Phase 5.0 in place.
+
+Ground rules for every change:
+
+```sh
+.venv/bin/ruff check .
+.venv/bin/python -m pytest
+npx --registry=https://nexus.fakecake.org/repository/npm pyright \
+    --pythonpath .venv/bin/python fungus tests fungus-launcher.py fungus-run.py fungus-proton-manager.py
+python3 scripts/check_handlers.py
+python3 scripts/check_meson_py_files.py
+```
+
+Environment setup and the manual smoke checklist live in
+[TESTING.md](TESTING.md). Re-run the smoke items named at the end of each phase.
+
+Line numbers below refer to `master` at the time of writing (commit `be750d4`).
+Re-check them with `grep -n` before editing.
+
+---
+
+## Phase 0 — baseline
+
+Status: **done**, see the notes under each task.
+
+- [x] **0.1** CI coverage confirmed. `.gitlab-ci.yml` wires `ruff`, `signals`
+      (`check_handlers.py`), `meson-modules`, `pyright` and `pytest`, all in the
+      `lint` stage via `ci/ci-templates` → `.ci-lint-common.yml`. Rules: run on the
+      default branch and on MR events. Verified against pipeline 72137 (`master`,
+      `be750d4`):
+      - `pytest` job 149732 — **272 passed** (Python 3.13.14, pytest 9.1.1);
+      - `pyright` job 149731 — **0 errors, 0 warnings**;
+      - `ruff` 149728, `signals` 149729, `meson-modules` 149730 — all clean.
+      The dev container now reproduces this exactly (272 passed, 0/0/0, all clean);
+      setup steps are in [TESTING.md](TESTING.md) §1.
+- [x] **0.2** Manual smoke checklist written: [TESTING.md](TESTING.md) §4, 20 items
+      (S1-S20) with expected results. Each phase below names the items to re-run.
+- [x] **0.3** Intentional-but-odd behaviour recorded in
+      [TESTING.md](TESTING.md) §5: the child-watch/`wait()` rule
+      (`run_manager.py:250-258`), the `--unshare-net` whitelist, `signal.signal()`
+      in the `GameLauncher` constructor, the `os.environ` round-trip between
+      `start()` and `build_bwrap_command()`, `filter="fully_trusted"`, and
+      `LaunchHandle.process is None`.
+
+### Findings from Phase 0 — new tasks
+
+- [ ] **0.4** No test ever imports a real GTK module. `test_run_manager.py:14-40`
+      replaces `gi` with a `MagicMock`, and `main_window`, `settings_dialog`,
+      `add_game_dialog`, `dialogs`, `splash_window`, `shortcuts`, `app` are not
+      imported by any test — 7 of 20 modules have zero executed coverage.
+      pyright type-checks them, but nothing runs them.
+      Action: add `tests/test_imports.py` that imports all 20 modules for real and
+      asserts no exception. Requires **0.5** to pass in CI.
+- [ ] **0.5** `apt-packages.txt` installs `gir1.2-gtk-4.0`, but every module calls
+      `gi.require_version("Gtk", "3.0")`. CI builds PyGObject from source
+      (`requirements.txt` → `PyGObject`) against `libgirepository-2.0-dev`, so `gi`
+      exists there, but nothing proves the GTK **3** typelib is installed.
+      Action: change `gir1.2-gtk-4.0` to `gir1.2-gtk-3.0` (also Phase 7.2), then
+      land **0.4** to prove it. Locally the fix is
+      `apt-get install gir1.2-gtk-3.0`.
+- [ ] **0.6** `build-45` fails on `master` for an infrastructure reason, not a code
+      one: the shared template's mirror returns 404 for
+      `fedora/linux/releases/45/Everything/x86_64/os/repodata/repomd.xml`, so
+      `dnf install rpm-build` aborts. `build-43`/`build-44` are then cancelled and
+      the whole pipeline is red. **Do not chase this during cleanup** — a red
+      `build-*` job on `master` is expected. Decide separately: drop Fedora 45, or
+      fix the mirror in `ci/ci-templates`.
+- [x] **0.7** Dev-container setup is now documented in [TESTING.md](TESTING.md) §1.
+      `.venv/` added to `.gitignore` (the venv writes its own ignore file, so this
+      is cosmetic).
+- [ ] **0.8** `pytest` in CI declares junit/coverage artifacts but the `--junitxml`
+      and `--cov` flags are commented out in the shared template, so the job logs
+      `WARNING: report.xml: no matching files`. Harmless; ignore unless coverage
+      tracking becomes useful for Phase 5.
+
+---
+
+## Phase 1 — correctness fixes
+
+Low risk, no API change, no behaviour change for the default setup.
+
+- [ ] **1.1** `fungus/logger.py:48-68` — `get_logger()` attaches the shared handler to
+      whichever logger is created first instead of to the root logger.
+      Reproduce: `get_logger("fungus.constants")` then `get_logger("fungus.x").info(...)`
+      → the INFO line is dropped. Affects `fungus-proton-manager.py` (module-level
+      `get_logger` runs before `set_level()`).
+      Fix: install the handler on `logging.root` only; `get_logger()` becomes
+      `logging.getLogger(name)`.
+      Verify: add a test that asserts one handler on root and that a second,
+      unrelated logger emits at INFO.
+- [ ] **1.2** `fungus/game_launcher.py:88-98` — `HOME_SHARED_BINDS` hardcodes
+      `~/.local/share/{umu,Steam,fungus-launcher}` and `~/.Xauthority`.
+      Everything else uses `PathManager`. With a custom `XDG_DATA_HOME` the sandbox
+      binds non-existent paths.
+      Fix: build the list from `PathManager.user_data(...)` / `Path.home()`.
+      Because it is a `ClassVar` evaluated at import time, make it a method or a
+      lazily computed property so tests can patch the env.
+      Depends on: **5.1**.
+- [ ] **1.3** `fungus/game_launcher.py:333-341` — `_check_steam_runtime()` hardcodes
+      `~/.local/share/umu/<variant>`. Use `PathManager.user_data("umu", variant)`.
+- [ ] **1.4** `fungus/game_launcher.py:508` — playtime is saved under
+      `os.environ["GAMEID"]`, which `start()` sets to `protonfix or gameid`
+      (`:381`). When a protonfix is set, `library.load()` misses and playtime is lost.
+      Fix: use `self.game.gameid`.
+- [ ] **1.5** `fungus/game_launcher.py:327` — `inner_cmd.append(game.game_arguments)`
+      passes the whole string as one argv element, so `-d3d11 -fullscreen` is a single
+      argument. Fix: `inner_cmd.extend(shlex.split(game.game_arguments))`.
+      Verify: extend `tests/test_run_manager.py::test_game_arguments_appended`.
+- [ ] **1.6** `fungus/main_window.py:760` — `os.system(f'chmod -R u+rwX "{prefix_path}"')`
+      interpolates a user path into a shell string.
+      Fix: `subprocess.run(["chmod", "-R", "u+rwX", prefix_path], check=False)`.
+- [ ] **1.7** `fungus/main_window.py:159-162` — `on_destroy` is never connected, so
+      `dispatcher.stop()` never runs and the 50 ms pump timeout lives for the session.
+      Fix: connect `destroy` in `__init__`, or call `dispatcher.stop()` from `on_close`.
+- [ ] **1.8** `fungus/main_window.py:327` — `on_item_right_click` calls
+      `self.library.load_all()` (reads every game INI per right-click) just to find one
+      playtime. Fix: `self.library.load(game.gameid)`.
+- [ ] **1.9** `fungus/proton_manager.py:396` — the release archive is written to
+      `os.getcwd()`; a killed process leaves a tarball behind.
+      Fix: `tempfile.TemporaryDirectory()` (mirror what `umu_manager.download_umu_run`
+      already does).
+- [ ] **1.10** `fungus/proton_manager.py:137-175` — `fetch_releases()` paginates with no
+      cap and indexes `release["tag_name"]` unguarded (`:170`).
+      Fix: cap pages (e.g. 5), use `release.get("tag_name")`, skip malformed entries.
+- [ ] **1.11** `fungus/add_game_dialog.py:581,828` — `subprocess.run(f'icoextract "..."',
+      shell=True)` with interpolated paths. Fix: argv form, no `shell=True`.
+      (Fold into **3.3** if the icon helper is extracted first.)
+
+Manual smoke for Phase 1: launch a game with a protonfix set (check playtime is
+recorded), launch with multi-word game arguments, delete a game with a prefix,
+run the Proton Manager download.
+
+---
+
+## Phase 2 — dead code removal
+
+Roughly 350 production LOC and 120 test LOC. Each item was verified to have no
+references outside its own definition.
+
+- [ ] **2.1** `fungus/__init__.py` — remove the lazy `__getattr__` + `__all__`
+      machinery (~60 LOC). Nothing does `from fungus import X`; all importers use
+      `fungus.<module>` directly. Keep the module docstring.
+- [ ] **2.2** `fungus/utils_pure.py:92-133` — `_resolve_runner_to_directory()` is used
+      only by tests (legacy runner-alias resolution). Remove it, its re-export in
+      `fungus/utils.py:29`, and `tests/test_utils_pure.py:197-315`.
+- [ ] **2.3** `fungus/main_window.py` — remove:
+      - `on_button_play_clicked` (`:806`) — **first** move its two pre-launch checks
+        (`game-directories` empty, `umu_run` missing) into `_launch_game`, since that
+        is the only place they exist;
+      - `save_games` (`:1045`) and the `self._deleted_gameid` bookkeeping (`:774`);
+      - `add_shortcut` (`:1059`);
+      - `on_destroy` (`:159`) if **1.7** chose the `on_close` route;
+      - `self.processes = {}` (`:66`);
+      - `self.flowbox_child` as an instance attribute (`:59,449-477`) — make it local
+        to `add_item_list`.
+- [ ] **2.4** `fungus/settings_dialog.py` — remove:
+      - `check_modified` (`:757`) — never called, which makes `track_modifications()`
+        (`:742`) and `self.modified` (`:42`) write-only state. Remove all three, or
+        wire `check_modified` to the Cancel/close path (decide in **6.3**);
+      - `on_entry_changed` (`:500`) — no `Gtk.Entry` widgets in this dialog;
+      - `get_dir_size` (`:437`).
+- [ ] **2.5** `fungus/add_game_dialog.py` — remove `update_preview` (`:693`),
+      `self._environment_vars` (`:322`), and the `find_largest_resolution` wrapper
+      method (`:689`) — call the imported function directly.
+- [ ] **2.6** `fungus/shortcuts.py:121-143` — `shortcut_exists()` is unused;
+      `main_window` inlines `os.path.exists`. Either delete it or use it in
+      `on_item_right_click` / `on_context_menu_desktop` / `on_context_menu_appmenu`
+      (preferred — it removes three duplicated path constructions).
+- [ ] **2.7** `fungus/dispatcher.py:63-70` — `_NoOpDispatcher` is unused. Delete.
+- [ ] **2.8** `fungus/proton_manager.py:68-71` — `RateLimited` is never raised. Delete
+      (keep `RateLimitError`). Update `__all__` and `tests/test_proton_manager.py`.
+- [ ] **2.9** `fungus-proton-manager.py:278-294` — `_render_rate_limited()` is never
+      called. Delete, or call it from `_fetch_releases_async` when the exception is a
+      `RateLimitError` (preferred — the message already exists in `proton_manager`).
+- [ ] **2.10** `fungus/game_launcher.py:483-485` — `stop()` is never called. Delete or
+      wire it to a "Stop game" action. Decide in **6.4**.
+- [ ] **2.11** `fungus/run_manager.py` — remove the no-op `run_process` /
+      `process_thread` (`:245-258`), the `on_process_started` callback (`:165`), and
+      the `load_game` re-export shim (`:267-269`). Keep the comment explaining why
+      nobody may call `wait()` on the child.
+- [ ] **2.12** `fungus/game_launcher.py` — `LaunchHandle.pid` duplicates
+      `handle.process.pid`. Drop the field or document why both exist.
+- [ ] **2.13** `fungus/main_window.py:69` — `os.chdir(self.working_directory)` is a
+      process-global side effect with no consumer. Remove; grep for relative paths
+      first (`proton_manager` used `os.getcwd()` before **1.9**).
+- [ ] **2.14** `fungus/main_window.py:56,168` + `fungus/settings_dialog.py:55,798` —
+      `start-maximized` is read and shown but never written by `update_config_file()`
+      and never applied. Resolve in **6.1**.
+- [ ] **2.15** `fungus/run_manager.py:35-36` — `FungusRun = GameLauncher` alias exists
+      only for tests. Rename the test fixture imports and drop the alias.
+
+Manual smoke for Phase 2: add / edit / delete a game, open Settings, launch a game.
+
+---
+
+## Phase 3 — duplication collapse
+
+Biggest LOC win, mechanical, no behaviour change.
+
+- [ ] **3.1** Entry-point bootstrap. `fungus-launcher.py:7-16`, `fungus-run.py:7-16`,
+      `fungus-proton-manager.py:9-18` carry an identical
+      `IS_RPM_BUILD` / `PYTHON_SITE_PACKAGES` / `sys.path.insert` block.
+      Move to `fungus/bootstrap.py` with a single `configure_file`d template, or have
+      meson substitute into one shared file. Also collapse the duplicated
+      `-v/--verbose` + `set_level()` preamble in all three.
+      Update `meson.build`, `fungus/meson.build`, `scripts/check_meson_py_files.py`.
+- [ ] **3.2** "Run a subprocess in a thread behind a blocking window" — 4 copies:
+      `add_game_dialog.py:492-548` (`on_button_run_clicked`), `:722-751` (winecfg),
+      `:753-782` (winetricks), `settings_dialog.py:535-575` (proton manager).
+      Extract one helper, e.g. `run_blocking(parent, cmd, on_finished)`.
+- [ ] **3.3** Icon extraction via `icoextract` — 2 copies (~35 LOC each) at
+      `add_game_dialog.py:578-600` and `:825-850`. Extract
+      `extract_icon_from_exe(path) -> str | None` into `fungus/shortcuts.py`.
+      Fold **1.11** in here.
+- [ ] **3.4** Scaled icon widget — 6 copies of `new_from_file` + `scale_simple` +
+      `set_from_pixbuf`: `shortcuts.py:220-224`, `:244-248`,
+      `add_game_dialog.py:677-680`, `:847-850`, `main_window.py:451-455`.
+      Extract `make_scaled_image(path, size) -> Gtk.Image`.
+- [ ] **3.5** Environment-variable liststore is implemented twice:
+      `settings_dialog.py` (`liststore`, `adjust_rows`, `on_cell_edited`,
+      `on_envar_key_press`, `_on_env_query_tooltip`) and `add_game_dialog.py`
+      (`liststore_environment`, `_adjust_env_rows`, `on_env_cell_edited`,
+      `on_env_key_press`, `_on_env_query_tooltip`) — ~60 duplicated LOC.
+      Extract `EnvVarListWidget` (a small `Gtk.ScrolledWindow` subclass with
+      `get_values()` / `set_values()`).
+- [ ] **3.6** Dialogs:
+      - `dialogs.py:96-140` `GameDirectoriesNotConfiguredDialog` and
+        `:143-172` `UmuLauncherNotInstalledDialog` differ only in text → one class;
+      - `settings_dialog.py:637-672` builds three identical `Gtk.MessageDialog`s in
+        `_on_umu_download_done` → one `show_info(parent, text, secondary)` helper;
+      - `add_game_dialog.py:631-673` hand-builds a 40-line dialog that
+        `dialogs.create_error_dialog()` already provides.
+- [ ] **3.7** `add_game_dialog.py:875-950` — `validate_fields()` has three branches with
+      the same body. Make it table-driven over the required field names.
+- [ ] **3.8** Margin boilerplate — 95 `set_margin_*` calls
+      (`add_game_dialog.py` 52, `settings_dialog.py` 43, `main_window.py` 21).
+      Add `fungus/ui_helpers.py: pad(widget, top=…, start=…, end=…, bottom=…)`.
+      Also collapse the repeated "grid with row/column spacing + margins" setup.
+- [ ] **3.9** `Steam/compatibilitytools.d` is spelled in 5 places:
+      `proton_manager.py:45`, `game_launcher.py:352`, `utils_pure.py:101,140`,
+      `utils.py:55`, `umu_manager.py:311-312`.
+      Add `compat_tools_dir` to `fungus/constants.py` and use it everywhere.
+- [ ] **3.10** `umu_run` path is defined twice: `constants.py:31` and
+      `umu_manager.UMU_BIN_PATH` (`:30`). `umu_manager` should import from
+      `constants` (or both from `PathManager`), and `get_umu_run_path()`
+      (`umu_manager.py:34-37`) can go.
+- [ ] **3.11** `fungus/utils.py:23-30` re-exports `utils_pure` symbols "for backward
+      compatibility". Pick one import path (`utils_pure` for pure helpers, `utils`
+      for GTK-dependent) and update the 3 importers, then delete the shim.
+- [ ] **3.12** `main_window.py:1055-1065` and `settings_dialog.py:771-779` are thin
+      wrappers around `show_warning_dialog` / `set_image_shortcut_icon` /
+      `remove_shortcut`. Call the module functions directly and delete the wrappers.
+      Note `main_window.show_warning_dialog` currently shadows the imported function
+      of the same name, and `on_button_delete_clicked` uses both forms.
+
+Manual smoke for Phase 3: full pass of the Phase 0.2 checklist.
+
+---
+
+## Phase 4 — structural refactors
+
+Do these only after Phase 1 and Phase 5.1/5.2 are in.
+
+- [ ] **4.1** Make the sandbox builder pure. `game_launcher.py:373-397` mutates
+      `os.environ`, and `build_bwrap_command()` reads values back out of it
+      (`SANDBOX_ENV_KEYS` at `:278`, the `WINEPREFIX` bind at `:309`).
+      Build one explicit `env: dict[str, str]` in `start()` and pass it down;
+      `build_bwrap_command()` should not touch `os.environ` at all.
+      This also fixes the class of bug in **1.2**/**1.3**.
+- [ ] **4.2** `game_launcher.py:133-134` — the constructor installs process-wide
+      `SIGUSR1`/`SIGTERM` handlers. Move registration into `start()` or into
+      `fungus-run.py`, so tests and any future GUI use cannot clobber handlers.
+- [ ] **4.3** `run_manager.handle_command` is ~170 lines with 11 closures and the
+      `splash_container = [None]` mutable-cell hack (`:108`).
+      Extract a `_LaunchSession` class holding the splash and the callbacks.
+      Removes the private cross-module access `launcher._on_io_line(...)` (`:201`)
+      and `s._destroy` (`:125`) — expose `SplashWindow.on_process_exit()` instead.
+- [ ] **4.4** `GameLauncher.__init__` takes 11 keyword callbacks. Group them into a
+      `LauncherCallbacks` dataclass (all-`None` default) so the signature is one
+      parameter and the GTK adapter builds one object.
+- [ ] **4.5** Three overlapping process-lifecycle mechanisms: the `_watchdog_loop`
+      thread (started in `__init__`, even with no process), `_kill_children()`, and
+      `GLib.child_watch_add`. Pick one owner (the child watch) and reduce the watchdog
+      to the orphan case only, started after a successful spawn.
+- [ ] **4.6** `fungus/dispatcher.py` docstring claims it replaces scattered
+      `GLib.idle_add`, but `run_manager.py` and `splash_window.py` still call
+      `GLib.idle_add` directly. Route them through the injected dispatcher, or drop
+      the claim and delete the class in favour of plain `GLib.idle_add`.
+- [ ] **4.7** `main_window.py:915-918` constructs `Game(...)` with 12 positional
+      arguments. Use keyword arguments.
+- [ ] **4.8** `fungus/constants.py:48-50` runs `os.makedirs()` at import time, so
+      importing the package creates user directories. Move directory creation to the
+      code that needs it (`GameLibrary.__init__` already does it, `ConfigManager.save`
+      already does it).
+- [ ] **4.9** `scripts/check_handlers.py` is regex-based and only matches
+      `self.x.connect("sig", self.y)`. It misses lambdas, `GLib.idle_add`,
+      `connect_object`, and cross-module handlers, and `WIDGET_ASSIGN_RE` accepts any
+      `self.foo = ...` anywhere in the file. It currently passes trivially.
+      Either widen it (AST-based `connect` walk) or remove it and rely on pyright.
+
+---
+
+## Phase 5 — tests
+
+- [ ] **5.0** Baseline: confirm `pytest` is green in CI and record the count
+      (235 passed, 37 sandbox-only errors).
+- [ ] **5.1** Sandbox-path tests: assert the bwrap bind list follows
+      `XDG_DATA_HOME` / `XDG_CONFIG_HOME` / `XDG_RUNTIME_DIR`. This test would have
+      caught **1.2**, **1.3**, **3.9**, **3.10**.
+- [ ] **5.2** `GameLauncher.start()` / `cleanup()` / `_kill_children()` have no direct
+      tests. Cover: playtime is written under `game.gameid` even when `protonfix` is
+      set; validation failures return `LaunchHandle(None, 0)` and fire the right
+      callback; spawn error path.
+- [ ] **5.3** `fungus/shortcuts.py` has no tests. Cover `create_shortcut` /
+      `remove_shortcut` / `shortcut_exists` against a tmp `XDG_*` tree (pure part).
+- [ ] **5.4** `config_manager._read_legacy()` has no tests. Cover the old
+      `key=value` file path and the "only known keys are imported" rule.
+- [ ] **5.5** `logger` test from **1.1**.
+- [ ] **5.6** Decide the retention policy for the two migration paths
+      (`game_model.migrate_to_per_game` / `needs_migration`, and
+      `config_manager._read_legacy`). Keep the tests either way.
+
+---
+
+## Phase 6 — open decisions (need an answer before Phase 2 lands)
+
+- [ ] **6.1** `start-maximized`: wire it up (`self.maximize()` in `small_interface()` +
+      persist in `update_config_file()`) or delete the checkbox and the config key?
+- [ ] **6.2** `launch_arguments`: it is stored, edited in the Tools tab, persisted to
+      INI, and never used at launch. Apply it (as `shlex.split` prefix of the inner
+      command), or remove the field + UI + INI key (~40 LOC, INI schema change)?
+- [ ] **6.3** Settings "unsaved changes" prompt: `check_modified()` is never called.
+      Wire it to Cancel/close, or delete the tracking machinery (**2.4**)?
+- [ ] **6.4** `GameLauncher.stop()`: delete, or expose a "Stop game" menu item?
+- [ ] **6.5** `data/run.desktop.in` installs `Exec=fungus-run` with no arguments, which
+      always errors. `NoDisplay=true`, so it is dead install payload. Remove the
+      desktop file, or make it a template that shortcuts use?
+- [ ] **6.6** `fungus_backup` (`constants.py:45`) is always `False`; the branch in
+      `main_window.on_settings_dialog_response` runs `subprocess.Popen([sys.executable,
+      __file__])`, which cannot work after install. Delete the flag and the branch?
+
+---
+
+## Phase 7 — repo and packaging hygiene
+
+- [ ] **7.1** Version drift: `meson.build:3` says `1.15.5`, `.gitlab-ci.yml:7` says
+      `VERSION: 1.15.13`. Single source of truth.
+- [ ] **7.2** `apt-packages.txt` lists `gir1.2-gtk-4.0`; the code requires GTK 3
+      (`gi.require_version("Gtk", "3.0")`). Should be `gir1.2-gtk-3.0`.
+- [ ] **7.3** `README.md` dependency list (`meson ninja pygobject requests pillow
+      psutil icoextract bubblewrap`) does not mention `libcanberra` (used by
+      `dialogs.py:92` `canberra-gtk-play`) and does not match the RPM `Requires:` in
+      `fungus-launcher.spec`. Align both.
+- [ ] **7.4** `ruff.toml` sets `target-version = "py310"` while the code uses
+      `X | None` unions and `match`-free 3.10+ syntax; the RPM builds against Fedora
+      43-45 Python. Confirm the floor and set it in one place (also
+      `pyproject`/pyright `pythonVersion` if added).
+- [ ] **7.5** `fungus-launcher.spec` `%files` does not list
+      `%{_datadir}/applications/fungus-run.desktop` explicitly — it is covered by the
+      `*.desktop` glob, but see **6.5**.
+- [ ] **7.6** `AGENTS.md` is 2 lines. Extend it with the commands from "How to use
+      this file" once the plan is finished, or move them into `CONTRIBUTING.md`.
+- [ ] **7.7** When this file is finished, delete it or move it to `doc/` (note that
+      `.gitignore` currently ignores `doc/`).
+
+---
+
+## Progress log
+
+| Date | Phase/task | Branch / MR | Notes |
+|------|------------|-------------|-------|
+| 2026-10-09 | 0.1-0.3 done, 0.4-0.8 opened | [MR 49](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/49) → `dev` | Baseline recorded: 272 tests, pyright 0/0/0, ruff/signals/meson clean (CI pipeline 72137, reproduced locally). `TESTING.md` added. Dev container now runs the full suite (apt `python3-gi` + `gir1.2-gtk-3.0`, `.venv --system-site-packages`). `build-45` red for infra reasons. |
+|      |            |             |       |

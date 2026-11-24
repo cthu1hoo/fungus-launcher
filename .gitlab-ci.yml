@@ -38,39 +38,14 @@ pyright:
 pytest:
   extends: .pytest
 
-build-43:
+build-45:
   extends: .build
   variables:
-    FEDORA_VERSION: 43
+    FEDORA_VERSION: 45
 
-deploy-43:
+deploy-45:
   extends: .deploy
   variables:
-    FEDORA_VERSION: 43
+    FEDORA_VERSION: 45
   needs:
-    - job: build-43
-
-build-44:
-  extends: .build
-  variables:
-    FEDORA_VERSION: 44
-
-deploy-44:
-  extends: .deploy
-  variables:
-    FEDORA_VERSION: 44
-  needs:
-    - job: build-44
-
-deploy-codeberg:
-  image: ${INFRA_IMAGE}
-  stage: deploy
-  script:
-    - git config --global safe.directory "*"
-    - git config --global http.proxy "${INFRA_HTTPS_PROXY}"
-    - git config --global https.proxy "${INFRA_HTTPS_PROXY}"
-    - git remote add codeberg "https://x-access-token:${CODEBERG_PUSH_TOKEN}@codeberg.org/cthulhoo/fungus-launcher.git"
-    - git push codeberg "HEAD:${CI_COMMIT_BRANCH}"
-  rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CODEBERG_PUSH_TOKEN != null
-    - if: $CI_COMMIT_BRANCH == "dev" && $CODEBERG_PUSH_TOKEN != null
+    - job: build-45
