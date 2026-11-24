@@ -19,9 +19,7 @@ def get_desktop_dir():
         return str(Path.home() / 'Desktop')
 
 # ── User config / data paths ────────────────────────────────────────────
-fungus_launcher_dir = PathManager.user_config('fungus-launcher')
 icons_dir = PathManager.user_config('fungus-launcher/icons')
-config_file_path = PathManager.user_config('fungus-launcher/config.ini')
 share_dir = PathManager.user_data()
 
 app_dir = PathManager.user_data('applications')

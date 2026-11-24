@@ -5,12 +5,25 @@ from pathlib import Path
 
 from fungus.path_manager import PathManager
 
-__all__ = ["ConfigManager", "fungus_launcher_dir"]
+__all__ = ["ConfigManager", "config_dir", "config_path"]
 
 _CONFIG_SECTION = "settings"
 
-fungus_launcher_dir = PathManager.user_config('fungus-launcher')
-_config_path = Path(fungus_launcher_dir) / "config.ini"
+
+def config_dir() -> Path:
+    """Directory holding config.ini, resolved on every call.
+
+    This used to be a module-level constant, so the path was frozen at import
+    time: patching ``XDG_CONFIG_HOME`` afterwards (which is what the test
+    fixtures do) had no effect and ``ConfigManager`` read the real
+    ``~/.config/fungus-launcher/config.ini`` - CLEANUP.md 5.10.
+    """
+    return Path(PathManager.user_config("fungus-launcher"))
+
+
+def config_path() -> Path:
+    """Path of config.ini, resolved on every call."""
+    return config_dir() / "config.ini"
 
 _DEFAULTS = {
     "default-runner": "GE-Proton",
@@ -65,15 +78,17 @@ class ConfigManager:
 
     def save(self) -> None:
         """Persist the current state to disk."""
-        _config_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(_config_path, "w", encoding="utf-8") as fh:
+        path = config_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
             self._config.write(fh)
 
     # ── internal ────────────────────────────────────────────────────────
 
     def _load(self) -> None:
-        if _config_path.is_file():
-            self._read_file(_config_path)
+        path = config_path()
+        if path.is_file():
+            self._read_file(path)
 
     def _read_file(self, path: Path) -> None:
         """Read an INI file, handling legacy key=value format gracefully."""
