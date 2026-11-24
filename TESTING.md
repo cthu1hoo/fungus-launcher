@@ -57,27 +57,36 @@ inside a clean checkout, so that is fine there. **`scripts` must be in the list*
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
-**Current baseline after Phase 4: 344 passed.** Progress: 272 → 273 (0.4)
+**Current baseline after Phase 5: 382 passed, 1 skipped.** Progress: 272 → 273 (0.4)
 → 291 (1A) → 302 (1B) → 292 (2A, which deletes 10 tests for removed code) →
 296 (2B, +4 pre-launch validation tests) → 294 (3A, −2 tests for the deleted
 `get_umu_run_path()`) → 299 (3B, +5 icon extraction) → 305 (3C, +6
 validate_fields) → 305 (3D–3F, no new pytest cases: the new coverage there is
 `scripts/ui_smoke.py`) → 344 (Phase 4: +24 launch-lifecycle, +3 sandbox-builder
 purity, +3 signal-handler ownership, +4 watchdog ownership, +4 dispatcher, +1
-import-purity).
+import-purity) → 382 (Phase 5: +23 shortcuts, +17 legacy config and corrupt
+config, +3 config-path isolation).
+
+**The suite no longer touches your real `~/.config` or `~/.local/share`.** An
+autouse session fixture in `tests/conftest.py` redirects `XDG_CONFIG_HOME`,
+`XDG_DATA_HOME` and `XDG_CACHE_HOME` for the whole run. Before that, a test that
+forgot to request `tmp_config_dir` could read — and in one recorded case did
+write — your real `config.ini`.
 
 ### Import smoke check
 
 `tests/test_imports.py` discovers every `fungus/*.py` from disk and imports all
 of them in a clean subprocess against real GTK 3, with `XDG_CONFIG_HOME` /
-`XDG_DATA_HOME` / `XDG_CACHE_HOME` pointed at a tmp dir (because
-`fungus/constants.py` creates directories at import time). It runs as part of
-`pytest`; the baseline is 20 / 20.
+`XDG_DATA_HOME` / `XDG_CACHE_HOME` pointed at a tmp dir (`fungus/constants.py`
+resolves every path at import time, so the subprocess needs its own values —
+see CLEANUP.md 5.12). It runs as part of `pytest`; the baseline is 20 / 20, and
+a second test asserts that importing `fungus.constants` creates no directories
+at all.
 
 It skips only when the `gi` package is absent. If `gi` is present but the GTK 3
 typelib is not, it fails and points at `apt-packages.txt` and §1 above.
 
-### Headless UI construction smoke (optional, not part of `pytest`)
+### Headless UI construction smoke (in CI, not part of `pytest`)
 
 ```bash
 xvfb-run -a .venv/bin/python scripts/ui_smoke.py
@@ -93,8 +102,9 @@ pre-3.5 tree, where it fails on `SettingsDialog.env_list`.
 
 It points `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` at a temp dir,
 so it does not touch the developer's real config (see CLEANUP.md 5.10 for why
-that matters). `Xvfb` comes from `xvfb-run` / `xorg-x11-server-Xvfb`; CI has no
-display, so this stays a local check.
+that matters). Since CLEANUP.md 5.11 the **`ui-smoke` CI job runs it** on every
+MR, so a broken widget wiring fails CI rather than turning up on a desktop. It
+adds no `PYTHONPATH`: the script puts the repository root on `sys.path` itself.
 
 ### Configure-time substitution smoke (optional)
 
