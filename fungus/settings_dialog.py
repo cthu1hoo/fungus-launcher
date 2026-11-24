@@ -38,7 +38,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.set_icon_from_file(fungus_png)
         self.parent = parent
         self.dispatcher = dispatcher or GtkDispatcher(lambda _: None)
-        self.modified = False
 
         css_provider = Gtk.CssProvider()
         css = """
@@ -49,10 +48,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         css_provider.load_from_data(css.encode('utf-8'))
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css_provider,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER)
-
-        # Create checkbox for 'Start maximized' option
-        self.checkbox_start_maximized = Gtk.CheckButton(label="Start maximized")
-        self.checkbox_start_maximized.set_active(False)
 
         # Widgets for Game Directories list
         self.liststore_game_dirs = Gtk.ListStore(str)
@@ -394,8 +389,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.progress_umu.set_visible(False)
         self.progress_steam_runtime.set_visible(False)
 
-        self.track_modifications(self.box)
-
     def on_envar_key_press(self, widget, event):
         """Allow deleting environment variable rows via the Delete key (but not the last empty row)."""
         if event.keyval == Gdk.KEY_Delete:
@@ -719,42 +712,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         return False
 
-    def track_modifications(self, container):
-        """Recursively connect 'changed' / 'toggled' / 'modified' callbacks to detect unsaved changes."""
-        for child in container.get_children():
-            if isinstance(child, Gtk.Entry):
-                child.connect("changed", lambda w: setattr(self, "modified", True))
-            elif isinstance(child, Gtk.CheckButton):
-                child.connect("toggled", lambda w: setattr(self, "modified", True))
-            elif isinstance(child, Gtk.ComboBox):
-                child.connect("changed", lambda w: setattr(self, "modified", True))
-            elif isinstance(child, Gtk.TreeView):
-                selection = child.get_selection()
-                selection.connect("changed", lambda sel: setattr(self, "modified", True))
-            elif isinstance(child, Gtk.Container):
-                self.track_modifications(child)
-
-    def check_modified(self):
-        """Prompt the user to save unsaved changes before closing the dialog."""
-        self.track_modifications(self.box)
-        if self.modified:
-            proceed = self.show_warning_dialog2(self.parent, "Do you want to save the changes?")
-            if proceed:
-                self.update_envar_file()
-                self.update_config_file()
-                self.modified = False
-
-            else:
-                self.load_config()
-                self.modified = False
-
     def show_warning_dialog(self, parent, title):
         """Delegate to the shared warning-dialog utility."""
         return show_warning_dialog(parent, title)
-
-    def show_warning_dialog2(self, parent, title):
-        """Show a confirmation dialog (yes/no) via the shared utility."""
-        return show_warning_dialog(parent, title, confirm=True)
 
     def load_config(self):
         """Load all settings from the config file and populate the UI controls."""
@@ -762,7 +722,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.default_runner = cfg.get('default-runner', '')
         discrete_gpu = cfg.get_bool('discrete-gpu', False)
-        start_maximized = cfg.get_bool('start-maximized', False)
         show_hidden = cfg.get_bool('show-hidden', False)
         game_dirs_str = cfg.get('game-directories', '').strip()
 
@@ -775,7 +734,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.combobox_runner.set_active(index_runner)
         self.checkbox_discrete_gpu.set_active(discrete_gpu)
-        self.checkbox_start_maximized.set_active(start_maximized)
         self.checkbox_show_hidden.set_active(show_hidden)
 
         # Populate game directories liststore

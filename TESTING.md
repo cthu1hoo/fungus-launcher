@@ -55,9 +55,9 @@ inside a clean checkout, so that is fine there.
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
-**Current baseline after CLEANUP.md 2A: 292 passed.** Progress: 272 → 273 (0.4)
-→ 291 (1A) → 302 (1B) → 292 (2A, which deletes 10 tests for removed code).
-Everything else unchanged.
+**Current baseline after CLEANUP.md 2B: 296 passed.** Progress: 272 → 273 (0.4)
+→ 291 (1A) → 302 (1B) → 292 (2A, which deletes 10 tests for removed code) →
+296 (2B, +4 pre-launch validation tests). Everything else unchanged.
 
 ### Import smoke check
 
@@ -141,12 +141,13 @@ Keep a terminal open running `./build/bin/fungus-launcher -v`.
 | S18 | While a game runs, inspect the process tree | `bwrap` is the parent; the game has no network (`--unshare-net`) and cannot read `$HOME` outside the bound directories |
 | S19 | Rename `~/.config/fungus-launcher/games` and restart with an old `games.json` present | Games migrate to per-game `.ini` files, `games.json` becomes `games.json.migrated` |
 | S20 | Kill a running game with `kill <fungus-run pid>` | The whole bwrap process tree dies; playtime is saved; no orphaned processes |
+| S21 | Clear Settings → Game Directories, or move `umu-run` aside, then launch a game | A warning dialog appears ("Game Directories Not Configured" / "UMU-Launcher Not Installed") with **Open Settings** and **Cancel**; Open Settings opens Settings, Cancel aborts the launch and spawns nothing. Added by CLEANUP.md 2.3 — these checks used to be unreachable |
 
 ## 5. Behaviour that is intentional — do not "fix" it
 
 | Where | Why it looks wrong but is not |
 |-------|-------------------------------|
-| `run_manager.py:250-258` | The placeholder thread must never call `wait()`/`poll()` on the child. `GLib.child_watch_add` owns the reap; a Python `wait()` makes the child watch fire `ECHILD` and the app hangs. |
+| `run_manager.py` `handle_command` | Nothing may call `wait()`/`poll()` on the child. `GLib.child_watch_add` owns the reap; a Python `wait()` makes the child watch fire `ECHILD` and the app hangs. The placeholder thread that used to sit here was deleted in CLEANUP.md 2.11; the rule still applies. |
 | `game_launcher.py` `build_bwrap_command` | `--unshare-net` plus an explicit bind whitelist is the entire point of this fork. Widening access is a feature decision, not a bug fix. |
 | `game_launcher.py:133-134` | `signal.signal()` in the constructor is correct for `fungus-run` (a short-lived single-game process). CLEANUP.md 4.2 moves it; do not delete the handlers. |
 | `game_launcher.py:373-397` | `start()` mutates `os.environ` and `build_bwrap_command()` reads it back. Ugly, but the two halves must stay in sync until 4.1 makes the builder pure. |

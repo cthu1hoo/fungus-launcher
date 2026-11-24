@@ -55,7 +55,6 @@ class Main(Gtk.ApplicationWindow):
         self.connect("delete-event", self.on_close)
         log.info("Fungus Launcher %s", fungus_version)
 
-        self.start_maximized = False
         self.current_prefix = None
         self.games = []
         self.dispatcher = GtkDispatcher(lambda d: GLib.timeout_add(50, d.pump))
@@ -159,10 +158,8 @@ class Main(Gtk.ApplicationWindow):
         return False
 
     def load_config(self):
-        """Load start-maximized, show-hidden, and game-directories from config."""
+        """Load show-hidden and game-directories from config."""
         cfg = ConfigManager()
-
-        self.start_maximized = cfg.get_bool('start-maximized', False)
 
         self.show_hidden = cfg.get_bool('show-hidden', False)
         self.game_directories = cfg.get('game-directories', '').strip()
@@ -789,6 +786,20 @@ class Main(Gtk.ApplicationWindow):
             If True, pass ``--igpu`` to override discrete GPU and use the
             integrated GPU for this invocation only.
         """
+        # ── Pre-launch validation ────────────────────────────────────
+        # These two checks used to live in on_button_play_clicked, which was
+        # never connected to any widget, so no launch path ran them at all
+        # (CLEANUP.md 2.3).
+        blocker = self._pre_launch_blocker()
+        if blocker is not None:
+            dialog = (
+                GameDirectoriesNotConfiguredDialog(self)
+                if blocker == "game-directories"
+                else UmuLauncherNotInstalledDialog(self)
+            )
+            self._open_settings_if_accepted(dialog.result)
+            return
+
         game_directory = os.path.dirname(game.path)
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
@@ -802,41 +813,30 @@ class Main(Gtk.ApplicationWindow):
 
         GLib.child_watch_add(self.process.pid, self.on_process_exit)
 
-    def on_button_play_clicked(self, widget):
-        """Legacy entry point — delegates to _launch_game after validation."""
-        selected_children = self.flowbox.get_selected_children()
-        if not selected_children:
-            return
+    def _pre_launch_blocker(self) -> str | None:
+        """Return why a game cannot be launched right now, or ``None``.
 
-        game = selected_children[0].game
-
-        # Validate that game-directories is configured before allowing launch
+        ``"game-directories"`` when no game directories are configured (the
+        sandbox would then have nothing to bind), ``"umu-run"`` when
+        UMU-Launcher is not installed.
+        """
         if not self.game_directories:
-            response = GameDirectoriesNotConfiguredDialog(self).result
-            if response == Gtk.ResponseType.YES:
-                settings_dialog = SettingsDialog(self)
-                settings_dialog.connect(
-                    "response",
-                    self.on_settings_dialog_response,
-                    settings_dialog
-                )
-                settings_dialog.show()
-            return
-
-        # Check for UMU-Launcher before launching
+            return "game-directories"
         if not os.path.isfile(umu_run):
-            dialog = UmuLauncherNotInstalledDialog(self)
-            if dialog.result == Gtk.ResponseType.YES:
-                settings_dialog = SettingsDialog(self)
-                settings_dialog.connect(
-                    "response",
-                    self.on_settings_dialog_response,
-                    settings_dialog,
-                )
-                settings_dialog.show()
-            return
+            return "umu-run"
+        return None
 
-        self._launch_game(game)
+    def _open_settings_if_accepted(self, response: int) -> None:
+        """Open Settings when the user accepts a pre-launch warning dialog."""
+        if response != Gtk.ResponseType.YES:
+            return
+        settings_dialog = SettingsDialog(self)
+        settings_dialog.connect(
+            "response",
+            self.on_settings_dialog_response,
+            settings_dialog,
+        )
+        settings_dialog.show()
 
     # ── Dialog Response Handlers ─────────────────────────────────────────
 

@@ -507,11 +507,6 @@ class GameLauncher:
 
         return LaunchHandle(self.process, self.process.pid)
 
-    def stop(self) -> None:
-        """Gracefully terminate the running process tree."""
-        if self.process and self.process.poll() is None:
-            self._kill_children()
-
     def cleanup(self, exit_code: int = 0) -> None:
         """Kill children, save playtime, and dispatch the appropriate callback.
 
