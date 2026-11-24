@@ -1,7 +1,5 @@
 #!/usr/bin/python3
 
-import os
-import subprocess
 import sys
 import threading
 
@@ -16,9 +14,10 @@ from fungus.constants import (
     fungus_proton_manager,
 )
 from fungus.config_manager import ConfigManager
-from fungus.dialogs import show_warning_dialog
+from fungus.dialogs import show_message
 from fungus.dispatcher import GtkDispatcher
 from fungus.utils import EntryTooltipMixin, pick_folder
+from fungus.ui_helpers import EnvVarList, pad, run_blocking
 from fungus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
@@ -39,7 +38,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.set_icon_from_file(fungus_png)
         self.parent = parent
         self.dispatcher = dispatcher or GtkDispatcher(lambda _: None)
-        self.modified = False
 
         css_provider = Gtk.CssProvider()
         css = """
@@ -50,10 +48,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         css_provider.load_from_data(css.encode('utf-8'))
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css_provider,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_USER)
-
-        # Create checkbox for 'Start maximized' option
-        self.checkbox_start_maximized = Gtk.CheckButton(label="Start maximized")
-        self.checkbox_start_maximized.set_active(False)
 
         # Widgets for Game Directories list
         self.liststore_game_dirs = Gtk.ListStore(str)
@@ -94,10 +88,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.grid_game_dirs = Gtk.Grid()
         self.grid_game_dirs.set_row_spacing(10)
         self.grid_game_dirs.set_column_spacing(10)
-        self.grid_game_dirs.set_margin_start(10)
-        self.grid_game_dirs.set_margin_end(10)
-        self.grid_game_dirs.set_margin_top(10)
-        self.grid_game_dirs.set_margin_bottom(10)
+        pad(self.grid_game_dirs, top=10, start=10, end=10, bottom=10)
 
         # Widgets for runner
         self.combobox_runner = Gtk.ComboBoxText()
@@ -174,9 +165,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.label_miscellaneous = Gtk.Label(label="Miscellaneous")
         self.label_miscellaneous.set_halign(Gtk.Align.START)
-        self.label_miscellaneous.set_margin_start(10)
-        self.label_miscellaneous.set_margin_end(10)
-        #self.label_miscellaneous.set_margin_top(10)
+        pad(self.label_miscellaneous, start=10, end=10)
 
         # Create checkbox for 'Use discrete GPU' option
         self.checkbox_discrete_gpu = Gtk.CheckButton(label="Use discrete GPU")
@@ -203,34 +192,10 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 
-        self.liststore = Gtk.ListStore(str)
-        self.liststore.append([""])
-
-        treeview = Gtk.TreeView(model=self.liststore)
-        treeview.set_has_tooltip(True)
-        treeview.connect("query-tooltip", self._on_env_query_tooltip)
-        treeview.connect("key-press-event", self.on_envar_key_press)
-
-        renderer = Gtk.CellRendererText()
-        renderer.set_property("editable", True)
-        renderer.set_property("ellipsize", 3)
-        renderer.connect("edited", self.on_cell_edited, 0)
-
-        column = Gtk.TreeViewColumn("", renderer, text=0)
-        treeview.set_headers_visible(False)
-
-        treeview.append_column(column)
-
-        scrolled_window = Gtk.ScrolledWindow()
-        scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scrolled_window.set_min_content_height(130)
-        scrolled_window.add(treeview)
+        self.env_list = EnvVarList()
 
         self.box = self.get_content_area()
-        self.box.set_margin_start(0)
-        self.box.set_margin_end(0)
-        self.box.set_margin_top(0)
-        self.box.set_margin_bottom(0)
+        pad(self.box, top=0, start=0, end=0, bottom=0)
         self.box.set_halign(Gtk.Align.CENTER)
         self.box.set_valign(Gtk.Align.CENTER)
         self.box.set_vexpand(True)
@@ -242,10 +207,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         frame = Gtk.Frame()
         frame.set_label_widget(label_version)
         frame.set_label_align(0.99, 0.5)
-        frame.set_margin_start(10)
-        frame.set_margin_end(10)
-        frame.set_margin_bottom(10)
-        frame.set_margin_top(10)
+        pad(frame, top=10, start=10, end=10, bottom=10)
 
         box_main = Gtk.Grid()
         box_main.set_column_homogeneous(True)
@@ -256,43 +218,28 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_runner = Gtk.Grid()
         grid_runner.set_row_spacing(10)
         grid_runner.set_column_spacing(10)
-        grid_runner.set_margin_start(10)
-        grid_runner.set_margin_end(10)
-        grid_runner.set_margin_top(10)
-        grid_runner.set_margin_bottom(10)
+        pad(grid_runner, top=10, start=10, end=10, bottom=10)
 
         grid_umu = Gtk.Grid()
         grid_umu.set_row_spacing(6)
         grid_umu.set_column_spacing(10)
-        grid_umu.set_margin_start(10)
-        grid_umu.set_margin_end(10)
-        grid_umu.set_margin_top(10)
-        grid_umu.set_margin_bottom(10)
+        pad(grid_umu, top=10, start=10, end=10, bottom=10)
 
         grid_miscellaneous = Gtk.Grid()
         grid_miscellaneous.set_row_spacing(10)
         grid_miscellaneous.set_column_spacing(10)
-        grid_miscellaneous.set_margin_start(10)
-        grid_miscellaneous.set_margin_end(10)
-        grid_miscellaneous.set_margin_top(10)
-        grid_miscellaneous.set_margin_bottom(10)
+        pad(grid_miscellaneous, top=10, start=10, end=10, bottom=10)
 
         grid_envar = Gtk.Grid()
         grid_envar.set_row_spacing(10)
         grid_envar.set_column_spacing(10)
-        grid_envar.set_margin_start(10)
-        grid_envar.set_margin_end(10)
-        grid_envar.set_margin_top(10)
-        grid_envar.set_margin_bottom(10)
+        pad(grid_envar, top=10, start=10, end=10, bottom=10)
 
         grid_support = Gtk.Grid()
         grid_support.set_column_homogeneous(True)
         grid_support.set_row_spacing(10)
         grid_support.set_column_spacing(10)
-        grid_support.set_margin_start(10)
-        grid_support.set_margin_end(10)
-        grid_support.set_margin_top(10)
-        grid_support.set_margin_bottom(10)
+        pad(grid_support, top=10, start=10, end=10, bottom=10)
 
         self.grid_game_dirs.attach(scrolled_window_game_dirs, 0, 1, 1, 1)
         scrolled_window_game_dirs.set_hexpand(True)
@@ -329,8 +276,8 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
 
-        grid_envar.attach(scrolled_window, 0, 1, 1, 1)
-        scrolled_window.set_hexpand(True)
+        grid_envar.attach(self.env_list, 0, 1, 1, 1)
+        self.env_list.set_hexpand(True)
 
         # Wrap each logical section in a Gtk.Frame for visual grouping
         frame_game_dirs = Gtk.Frame(label="Game Directories")
@@ -374,9 +321,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         frame.add(box_main)
 
         box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        box_bottom.set_margin_start(10)
-        box_bottom.set_margin_end(10)
-        box_bottom.set_margin_bottom(10)
+        pad(box_bottom, start=10, end=10, bottom=10)
         self.button_cancel.set_hexpand(True)
         self.button_ok.set_hexpand(True)
 
@@ -395,28 +340,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.progress_umu.set_visible(False)
         self.progress_steam_runtime.set_visible(False)
 
-        self.track_modifications(self.box)
-
-    def on_envar_key_press(self, widget, event):
-        """Allow deleting environment variable rows via the Delete key (but not the last empty row)."""
-        if event.keyval == Gdk.KEY_Delete:
-            selection = widget.get_selection()
-            model, treeiter = selection.get_selected()
-
-            if not treeiter:
-                return False
-
-            path = model.get_path(treeiter)
-            index = path.get_indices()[0]
-
-            if index == len(model) - 1:
-                return True
-
-            model.remove(treeiter)
-            return True
-
-        return False
-
     def on_gamedirs_button_press(self, widget, event):
         """Show the context menu on right-click within the game directories treeview."""
         if event.button == 3:  # right-click
@@ -434,42 +357,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         if treeiter:
             model.remove(treeiter)
 
-    def get_dir_size(self, path):
-        """Calculate and format the total size of *path* (e.g. '2.5 GB')."""
-        total = 0
-        for dirpath, _, filenames in os.walk(path):
-            for f in filenames:
-                fp = os.path.join(dirpath, f)
-                if os.path.isfile(fp):
-                    total += os.path.getsize(fp)
-        for unit in ['B', 'KB', 'MB', 'GB']:
-            if total < 1024.0:
-                return f"{total:.1f} {unit}"
-            total /= 1024.0
-        return f"{total:.1f} TB"
-
-    def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        """Tooltip handler for the environment variable treeview."""
-        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore)
-
     def _on_gamedirs_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         """Tooltip handler for the game directories treeview."""
         return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore_game_dirs)
-
-    def on_cell_edited(self, widget, path, text, column_index):
-        """Update the liststore cell and normalize empty rows."""
-        self.liststore[path][column_index] = text
-        self.adjust_rows()
-
-    def adjust_rows(self):
-        """Remove empty rows from the liststore and ensure a trailing empty row."""
-        filled_rows = [row[0] for row in self.liststore if row[0].strip() != ""]
-        self.liststore.clear()
-
-        for value in filled_rows:
-            self.liststore.append([value])
-
-        self.liststore.append([""])
 
     def on_button_add_gamedir_clicked(self, widget):
         """Open a folder chooser and append the selected directory to the game directories list."""
@@ -497,11 +387,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             self.label_steam_runtime_variant.set_text("Expected: steamrt3")
             self.label_steam_runtime_variant.set_sensitive(False)
 
-    def on_entry_changed(self, widget, entry):
-        """Remove the 'required' CSS class once the entry has text."""
-        if entry.get_text():
-            entry.get_style_context().remove_class("required")
-
     def update_config_file(self):
         """Persist all settings (runner, GPU, hidden, game dirs) to the config file."""
         combobox_default_runner = self.get_default_runner()
@@ -526,44 +411,32 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def update_envar_file(self):
         """Write all non-empty environment variable rows to config.ini."""
-        if hasattr(self, "liststore"):
-            values = [row[0] for row in self.liststore if row[0].strip() != ""]
+        if hasattr(self, "env_list"):
             cfg = ConfigManager()
-            cfg.set_envars(values)
+            cfg.set_envars(self.env_list.get_values())
             cfg.save()
 
     def on_button_proton_manager_clicked(self, widget):
         """Launch the Proton Manager dialog as a blocking child window."""
-        proton_manager = fungus_proton_manager
         current_runner = self.combobox_runner.get_active_text()
 
-        def run_command():
-            process = subprocess.Popen([sys.executable, proton_manager])
-            process.wait()
+        def refresh_runners() -> None:
+            """Re-read the installed compatibility tools, keeping the selection."""
+            self.combobox_runner.remove_all()
+            self.populate_combobox_with_runners()
+            if current_runner:
+                for i, text in enumerate(self.combobox_runner.get_model()):
+                    if text[0] == current_runner:
+                        self.combobox_runner.set_active(i)
+                        break
 
-            self.dispatcher.submit(self.set_sensitive, True)
-            self.dispatcher.submit(self.parent.set_sensitive, True)
-            self.dispatcher.submit(self.blocking_window.destroy)
-
-            self.dispatcher.submit(self.combobox_runner.remove_all)
-            self.dispatcher.submit(self.populate_combobox_with_runners)
-
-            def restore_selection():
-                if current_runner:
-                    for i, text in enumerate(self.combobox_runner.get_model()):
-                        if text[0] == current_runner:
-                            self.combobox_runner.set_active(i)
-                            break
-
-            self.dispatcher.submit(restore_selection)
-
-        self.blocking_window = Gtk.Window()
-        self.blocking_window.set_transient_for(self.parent)
-        self.blocking_window.set_decorated(False)
-        self.blocking_window.set_modal(True)
-
-        command_thread = threading.Thread(target=run_command)
-        command_thread.start()
+        self.blocking_window = run_blocking(
+            self.dispatcher,
+            self.parent,
+            (self, self.parent),
+            [sys.executable, fungus_proton_manager],
+            on_finished=refresh_runners,
+        )
 
     # ── UMU-Launcher handlers ───────────────────────────────────────────
 
@@ -634,57 +507,31 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             self.button_umu_download.hide()
 
             if status == "up_to_date":
-                info_dialog = Gtk.MessageDialog(
-                    parent=self.parent,
-                    flags=Gtk.DialogFlags.MODAL,
-                    message_type=Gtk.MessageType.INFO,
-                    buttons=Gtk.ButtonsType.OK,
-                    text="UMU-Launcher is up to date",
-                )
-                info_dialog.format_secondary_text(
+                show_message(
+                    self.parent,
+                    "UMU-Launcher is up to date",
                     "The UMU-Launcher is already at the latest version.",
                 )
-                info_dialog.run()
-                info_dialog.destroy()
             elif status == "updated":
-                info_dialog = Gtk.MessageDialog(
-                    parent=self.parent,
-                    flags=Gtk.DialogFlags.MODAL,
-                    message_type=Gtk.MessageType.INFO,
-                    buttons=Gtk.ButtonsType.OK,
-                    text="UMU-Launcher updated",
-                )
-                info_dialog.format_secondary_text(
+                show_message(
+                    self.parent,
+                    "UMU-Launcher updated",
                     "The UMU-Launcher has been updated successfully.",
                 )
-                info_dialog.run()
-                info_dialog.destroy()
             elif status == "installed":
-                info_dialog = Gtk.MessageDialog(
-                    parent=self.parent,
-                    flags=Gtk.DialogFlags.MODAL,
-                    message_type=Gtk.MessageType.INFO,
-                    buttons=Gtk.ButtonsType.OK,
-                    text="UMU-Launcher installed",
-                )
-                info_dialog.format_secondary_text(
+                show_message(
+                    self.parent,
+                    "UMU-Launcher installed",
                     "The UMU-Launcher has been installed successfully.",
                 )
-                info_dialog.run()
-                info_dialog.destroy()
         else:
-            error_dialog = Gtk.MessageDialog(
-                parent=self.parent,
-                flags=Gtk.DialogFlags.MODAL,
-                message_type=Gtk.MessageType.ERROR,
-                buttons=Gtk.ButtonsType.OK,
-                text="Download failed",
-            )
-            error_dialog.format_secondary_text(
+            show_message(
+                self.parent,
+                "Download failed",
                 "Could not download UMU-Launcher. "
-                  "Please check your internet connection and try again.")
-            error_dialog.run()
-            error_dialog.destroy()
+                "Please check your internet connection and try again.",
+                message_type=Gtk.MessageType.ERROR,
+            )
 
     def on_button_steam_runtime_clicked(self, widget):
         """Trigger Steam Runtime download/update in a background thread."""
@@ -726,55 +573,14 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         if success:
             self.progress_steam_runtime.set_fraction(1.0)
         else:
-            error_dialog = Gtk.MessageDialog(
-                parent=self.parent,
-                flags=Gtk.DialogFlags.MODAL,
+            show_message(
+                self.parent,
+                "Runtime update failed",
+                message,
                 message_type=Gtk.MessageType.ERROR,
-                buttons=Gtk.ButtonsType.OK,
-                text="Runtime update failed",
             )
-            error_dialog.format_secondary_text(message)
-            error_dialog.run()
-            error_dialog.destroy()
 
         return False
-
-    def track_modifications(self, container):
-        """Recursively connect 'changed' / 'toggled' / 'modified' callbacks to detect unsaved changes."""
-        for child in container.get_children():
-            if isinstance(child, Gtk.Entry):
-                child.connect("changed", lambda w: setattr(self, "modified", True))
-            elif isinstance(child, Gtk.CheckButton):
-                child.connect("toggled", lambda w: setattr(self, "modified", True))
-            elif isinstance(child, Gtk.ComboBox):
-                child.connect("changed", lambda w: setattr(self, "modified", True))
-            elif isinstance(child, Gtk.TreeView):
-                selection = child.get_selection()
-                selection.connect("changed", lambda sel: setattr(self, "modified", True))
-            elif isinstance(child, Gtk.Container):
-                self.track_modifications(child)
-
-    def check_modified(self):
-        """Prompt the user to save unsaved changes before closing the dialog."""
-        self.track_modifications(self.box)
-        if self.modified:
-            proceed = self.show_warning_dialog2(self.parent, "Do you want to save the changes?")
-            if proceed:
-                self.update_envar_file()
-                self.update_config_file()
-                self.modified = False
-
-            else:
-                self.load_config()
-                self.modified = False
-
-    def show_warning_dialog(self, parent, title):
-        """Delegate to the shared warning-dialog utility."""
-        return show_warning_dialog(parent, title)
-
-    def show_warning_dialog2(self, parent, title):
-        """Show a confirmation dialog (yes/no) via the shared utility."""
-        return show_warning_dialog(parent, title, confirm=True)
 
     def load_config(self):
         """Load all settings from the config file and populate the UI controls."""
@@ -782,7 +588,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.default_runner = cfg.get('default-runner', '')
         discrete_gpu = cfg.get_bool('discrete-gpu', False)
-        start_maximized = cfg.get_bool('start-maximized', False)
         show_hidden = cfg.get_bool('show-hidden', False)
         game_dirs_str = cfg.get('game-directories', '').strip()
 
@@ -795,7 +600,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         self.combobox_runner.set_active(index_runner)
         self.checkbox_discrete_gpu.set_active(discrete_gpu)
-        self.checkbox_start_maximized.set_active(start_maximized)
         self.checkbox_show_hidden.set_active(show_hidden)
 
         # Populate game directories liststore
@@ -822,13 +626,5 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             self.label_steam_runtime_last.set_text("Last checked: -")
 
     def _load_liststore_from_config(self):
-        """Read global environment variable lines from config.ini and populate the liststore."""
-        self.liststore.clear()
-
-        cfg = ConfigManager()
-        lines = cfg.get_envars()
-
-        for line in lines:
-            self.liststore.append([line])
-
-        self.liststore.append([""])
+        """Read global environment variable lines from config.ini."""
+        self.env_list.set_values(ConfigManager().get_envars())

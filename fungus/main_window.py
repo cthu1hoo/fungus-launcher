@@ -10,16 +10,19 @@ import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
+from gi.repository import Gtk, Gdk, GLib  # type: ignore
 
 from fungus.config_manager import ConfigManager
 from fungus.logger import get_logger
-from fungus.shortcuts import create_shortcut, remove_shortcut, set_image_shortcut_icon
+from fungus.shortcuts import (
+    create_shortcut,
+    make_scaled_image,
+    remove_shortcut,
+    set_image_shortcut_icon,
+    shortcut_exists,
+)
 from fungus.constants import (
-    app_dir,
-    desktop_dir,
     fungus_backup,
-    fungus_launcher_dir,
     fungus_png,
     fungus_run,
     fungus_version,
@@ -29,8 +32,7 @@ from fungus.constants import (
     umu_run,
 )
 from fungus.dialogs import (
-    GameDirectoriesNotConfiguredDialog,
-    UmuLauncherNotInstalledDialog,
+    PreLaunchWarningDialog,
     show_warning_dialog,
 )
 from fungus.game_model import (
@@ -39,7 +41,8 @@ from fungus.game_model import (
 )
 from fungus.dispatcher import GtkDispatcher
 from fungus.settings_dialog import SettingsDialog
-from fungus.utils import format_title, is_safe_prefix_path
+from fungus.ui_helpers import pad
+from fungus.utils_pure import format_title, is_safe_prefix_path
 
 
 log = get_logger(__name__)
@@ -53,20 +56,13 @@ class Main(Gtk.ApplicationWindow):
         self.connect("delete-event", self.on_close)
         log.info("Fungus Launcher %s", fungus_version)
 
-        self.start_maximized = False
         self.current_prefix = None
         self.games = []
-        self.flowbox_child = None
         self.dispatcher = GtkDispatcher(lambda d: GLib.timeout_add(50, d.pump))
 
         self.last_click_time = 0
         self.last_clicked_item = None
         self.double_click_time_threshold = 400
-
-        self.processes = {}
-
-        self.working_directory = fungus_launcher_dir
-        os.chdir(self.working_directory)
 
         self.provider = Gtk.CssProvider()
         self.provider.load_from_data(b"""
@@ -152,20 +148,19 @@ class Main(Gtk.ApplicationWindow):
     # ── Lifecycle & Config ───────────────────────────────────────────────
 
     def on_close(self, *_):
-        """Handle the delete-event by quitting the application."""
+        """Handle the delete-event: stop the callback pump, then quit.
+
+        ``dispatcher.stop()`` removes the periodic GLib timeout that drains the
+        cross-thread callback queue.  Without it the source keeps running for the
+        lifetime of the process (CLEANUP.md 1.7).
+        """
+        self.dispatcher.stop()
         self.get_application().quit()
         return False
 
-    def on_destroy(self, *args):
-        """Handle the destroy signal by quitting the application."""
-        self.dispatcher.stop()
-        self.get_application().quit()
-
     def load_config(self):
-        """Load start-maximized, show-hidden, and game-directories from config."""
+        """Load show-hidden and game-directories from config."""
         cfg = ConfigManager()
-
-        self.start_maximized = cfg.get_bool('start-maximized', False)
 
         self.show_hidden = cfg.get_bool('show-hidden', False)
         self.game_directories = cfg.get('game-directories', '').strip()
@@ -188,9 +183,7 @@ class Main(Gtk.ApplicationWindow):
         self.button_add.set_can_focus(False)
         self.button_add.set_size_request(50, 50)
         self.button_add.set_image(Gtk.Image.new_from_icon_name("list-add-symbolic", Gtk.IconSize.BUTTON))
-        self.button_add.set_margin_top(10)
-        self.button_add.set_margin_start(10)
-        self.button_add.set_margin_bottom(10)
+        pad(self.button_add, top=10, start=10, bottom=10)
 
         # Create button for settings
         button_settings = Gtk.Button()
@@ -198,26 +191,19 @@ class Main(Gtk.ApplicationWindow):
         button_settings.set_can_focus(False)
         button_settings.set_size_request(50, 50)
         button_settings.set_image(Gtk.Image.new_from_icon_name("emblem-system-symbolic", Gtk.IconSize.BUTTON))
-        button_settings.set_margin_top(10)
-        button_settings.set_margin_end(10)
-        button_settings.set_margin_bottom(10)
+        pad(button_settings, top=10, end=10, bottom=10)
 
         self.entry_search = Gtk.Entry()
         self.entry_search.set_placeholder_text("Search...")
         self.entry_search.connect("changed", self.on_search_changed)
 
         self.entry_search.set_size_request(300, 50)
-        self.entry_search.set_margin_top(10)
-        self.entry_search.set_margin_start(10)
-        self.entry_search.set_margin_bottom(10)
-        self.entry_search.set_margin_end(10)
+        pad(self.entry_search, top=10, start=10, end=10, bottom=10)
 
         # Create scrolled window for game list
         scroll_box = Gtk.ScrolledWindow()
         scroll_box.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll_box.set_margin_start(10)
-        scroll_box.set_margin_top(10)
-        scroll_box.set_margin_end(10)
+        pad(scroll_box, top=10, start=10, end=10)
 
         self.flowbox = Gtk.FlowBox()
         self.flowbox.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -324,17 +310,19 @@ class Main(Gtk.ApplicationWindow):
 
                 self.menu_item_title.get_child().set_text(title)
 
-                games_data = self.library.load_all()
-                for game_data in games_data:
-                    if game_data.gameid == game.gameid:
-                        game.playtime = game_data.playtime
-                        formatted = self.format_playtime(game.playtime)
-                        if not formatted:
-                            self.menu_item_playtime.hide()
-                        else:
-                            self.menu_item_playtime.show()
-                            self.menu_item_playtime.get_child().set_text(formatted)
-                        break
+                # The playtime may have been updated on disk by a finished
+                # fungus-run process.  Read just this game instead of every
+                # .ini in the library (CLEANUP.md 1.8).
+                stored = self.library.load(game.gameid)
+                if stored is not None:
+                    game.playtime = stored.playtime
+
+                formatted = self.format_playtime(game.playtime)
+                if not formatted:
+                    self.menu_item_playtime.hide()
+                else:
+                    self.menu_item_playtime.show()
+                    self.menu_item_playtime.get_child().set_text(formatted)
 
                 if game.hidden:
                     self.menu_item_hide.get_child().set_text("Remove from hidden")
@@ -368,14 +356,12 @@ class Main(Gtk.ApplicationWindow):
                     self.current_prefix = None
 
                 # Shortcut menu items — toggle label based on existence
-                desktop_path = f"{desktop_dir}/{game.gameid}.desktop"
-                appmenu_path = f"{app_dir}/{game.gameid}.desktop"
-                if os.path.exists(desktop_path):
+                if shortcut_exists(game, "desktop"):
                     self.menu_item_desktop.get_child().set_text("Remove from Desktop")
                 else:
                     self.menu_item_desktop.get_child().set_text("Add to Desktop")
 
-                if os.path.exists(appmenu_path):
+                if shortcut_exists(game, "appmenu"):
                     self.menu_item_appmenu.get_child().set_text("Remove from App Menu")
                 else:
                     self.menu_item_appmenu.get_child().set_text("Add to App Menu")
@@ -446,35 +432,25 @@ class Main(Gtk.ApplicationWindow):
         if not os.path.isfile(game_icon):
             game_icon = fungus_png
 
-        self.flowbox_child = Gtk.FlowBoxChild()
+        child = Gtk.FlowBoxChild()
 
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(game_icon)
+        image = make_scaled_image(game_icon, 40)
 
-        scaled_pixbuf = pixbuf.scale_simple(40, 40, GdkPixbuf.InterpType.BILINEAR)
-        image = Gtk.Image.new_from_file(game_icon)
-        image.set_from_pixbuf(scaled_pixbuf)
+        pad(image, top=10, start=10, end=10, bottom=10)
 
-        image.set_margin_start(10)
-        image.set_margin_end(10)
-        image.set_margin_top(10)
-        image.set_margin_bottom(10)
-
-        game_label.set_margin_start(10)
-        game_label.set_margin_end(10)
-        game_label.set_margin_top(10)
-        game_label.set_margin_bottom(10)
+        pad(game_label, top=10, start=10, end=10, bottom=10)
 
         hbox.pack_start(image, False, False, 0)
         hbox.pack_start(game_label, False, False, 0)
 
-        self.flowbox_child.set_size_request(300, -1)
+        child.set_size_request(300, -1)
         self.flowbox.set_homogeneous(True)
-        self.flowbox_child.set_valign(Gtk.Align.START)
-        self.flowbox_child.set_halign(Gtk.Align.FILL)
+        child.set_valign(Gtk.Align.START)
+        child.set_halign(Gtk.Align.FILL)
 
-        self.flowbox_child.add(hbox)
-        self.flowbox_child.game = game
-        self.flowbox.add(self.flowbox_child)
+        child.add(hbox)
+        child.game = game
+        self.flowbox.add(child)
 
     # ── Search & Filter ──────────────────────────────────────────────────
 
@@ -644,8 +620,7 @@ class Main(Gtk.ApplicationWindow):
         if not game:
             return
 
-        desktop_path = f"{desktop_dir}/{game.gameid}.desktop"
-        if os.path.exists(desktop_path):
+        if shortcut_exists(game, "desktop"):
             remove_shortcut(game, "desktop")
         else:
             icon_final = f'{icons_dir}/{game.gameid}.ico'
@@ -663,8 +638,7 @@ class Main(Gtk.ApplicationWindow):
         if not game:
             return
 
-        appmenu_path = f"{app_dir}/{game.gameid}.desktop"
-        if os.path.exists(appmenu_path):
+        if shortcut_exists(game, "appmenu"):
             remove_shortcut(game, "appmenu")
         else:
             icon_final = f'{icons_dir}/{game.gameid}.ico'
@@ -724,7 +698,9 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.grid_launcher.set_visible(False)
             edit_game_dialog.populate_environment_from_game(game)
 
-            image = self.set_image_shortcut_icon(game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp)
+            image = set_image_shortcut_icon(
+                game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp
+            )
             edit_game_dialog.button_shortcut_icon.set_image(image)
 
             edit_game_dialog.show()
@@ -747,7 +723,7 @@ class Main(Gtk.ApplicationWindow):
                 prefix_path = os.path.expanduser(game.prefix)
 
                 if not is_safe_prefix_path(prefix_path):
-                    self.show_warning_dialog(
+                    show_warning_dialog(
                         self,
                         "Cannot delete prefix: the path is too broad and would remove important files.",
                     )
@@ -757,21 +733,25 @@ class Main(Gtk.ApplicationWindow):
                     shutil.rmtree(prefix_path)
                 except PermissionError:
                     try:
-                        os.system(f'chmod -R u+rwX "{prefix_path}"')
+                        # argv form — the path is user-supplied, so it must not
+                        # be interpolated into a shell string (CLEANUP.md 1.6).
+                        subprocess.run(
+                            ["chmod", "-R", "u+rwX", prefix_path],
+                            check=False,
+                        )
                         shutil.rmtree(prefix_path)
                     except Exception as e2:
-                        self.show_warning_dialog(
+                        show_warning_dialog(
                             self,
                             "Failed to remove prefix.",
-                            str(e2)
+                            secondary=str(e2),
                         )
                 except FileNotFoundError:
                     pass
 
                 # Remove the shortcut
-                self.remove_shortcut(game, "both")
+                remove_shortcut(game, "both")
 
-                self._deleted_gameid = game.gameid
                 self.library.delete(game.gameid)
                 self.games = [g for g in self.games if g.gameid != game.gameid]
                 self.library.save_all(self.games)
@@ -790,6 +770,15 @@ class Main(Gtk.ApplicationWindow):
             If True, pass ``--igpu`` to override discrete GPU and use the
             integrated GPU for this invocation only.
         """
+        # ── Pre-launch validation ────────────────────────────────────
+        # These two checks used to live in on_button_play_clicked, which was
+        # never connected to any widget, so no launch path ran them at all
+        # (CLEANUP.md 2.3).
+        blocker = self._pre_launch_blocker()
+        if blocker is not None:
+            self._open_settings_if_accepted(PreLaunchWarningDialog(self, blocker).result)
+            return
+
         game_directory = os.path.dirname(game.path)
         cwd = game_directory if game_directory and os.path.isdir(game_directory) else None
 
@@ -803,41 +792,30 @@ class Main(Gtk.ApplicationWindow):
 
         GLib.child_watch_add(self.process.pid, self.on_process_exit)
 
-    def on_button_play_clicked(self, widget):
-        """Legacy entry point — delegates to _launch_game after validation."""
-        selected_children = self.flowbox.get_selected_children()
-        if not selected_children:
-            return
+    def _pre_launch_blocker(self) -> str | None:
+        """Return why a game cannot be launched right now, or ``None``.
 
-        game = selected_children[0].game
-
-        # Validate that game-directories is configured before allowing launch
+        ``"game-directories"`` when no game directories are configured (the
+        sandbox would then have nothing to bind), ``"umu-run"`` when
+        UMU-Launcher is not installed.
+        """
         if not self.game_directories:
-            response = GameDirectoriesNotConfiguredDialog(self).result
-            if response == Gtk.ResponseType.YES:
-                settings_dialog = SettingsDialog(self)
-                settings_dialog.connect(
-                    "response",
-                    self.on_settings_dialog_response,
-                    settings_dialog
-                )
-                settings_dialog.show()
-            return
-
-        # Check for UMU-Launcher before launching
+            return "game-directories"
         if not os.path.isfile(umu_run):
-            dialog = UmuLauncherNotInstalledDialog(self)
-            if dialog.result == Gtk.ResponseType.YES:
-                settings_dialog = SettingsDialog(self)
-                settings_dialog.connect(
-                    "response",
-                    self.on_settings_dialog_response,
-                    settings_dialog,
-                )
-                settings_dialog.show()
-            return
+            return "umu-run"
+        return None
 
-        self._launch_game(game)
+    def _open_settings_if_accepted(self, response: int) -> None:
+        """Open Settings when the user accepts a pre-launch warning dialog."""
+        if response != Gtk.ResponseType.YES:
+            return
+        settings_dialog = SettingsDialog(self)
+        settings_dialog.connect(
+            "response",
+            self.on_settings_dialog_response,
+            settings_dialog,
+        )
+        settings_dialog.show()
 
     # ── Dialog Response Handlers ─────────────────────────────────────────
 
@@ -899,7 +877,7 @@ class Main(Gtk.ApplicationWindow):
                 log.warning("Skipping prefix init for '%s' (GAMEID or runner missing)", title)
 
             if self.library.exists(title_formatted):
-                self.show_warning_dialog(
+                show_warning_dialog(
                     add_game_dialog,
                     "%s already exists." % title,
                 )
@@ -1021,11 +999,6 @@ class Main(Gtk.ApplicationWindow):
 
         return False
 
-    # ── Dialogs (Warning, Logs) ──────────────────────────────────────────
-
-    def show_warning_dialog(self, parent, text1, text2=None):
-        """Delegate to the shared ``show_warning_dialog`` utility."""
-        return show_warning_dialog(parent, text1, secondary=text2)
 
     # ── Game Data Operations ─────────────────────────────────────────────
 
@@ -1041,25 +1014,3 @@ class Main(Gtk.ApplicationWindow):
         for game in self.games:
             if game.gameid in playtime_map:
                 game.playtime = playtime_map[game.gameid]
-
-    def save_games(self):
-        """Persist the current in-memory game list to per-game INI files."""
-        games_to_save = self.games
-        if hasattr(self, "_deleted_gameid"):
-            games_to_save = [g for g in games_to_save if g.gameid != self._deleted_gameid]
-            del self._deleted_gameid
-        self.library.save_all(games_to_save)
-
-    # ── Shortcut & Icon Helpers ──────────────────────────────────────────
-
-    def set_image_shortcut_icon(self, title, icons_path, icon_temp):
-        """Delegate to the shared shortcut icon helper."""
-        return set_image_shortcut_icon(title, icons_path, icon_temp)
-
-    def add_shortcut(self, game, shortcut_state, shortcut, icon_temp, icon_final):
-        """Delegate to the shared shortcut creation helper."""
-        create_shortcut(game, shortcut_state, shortcut, icon_temp, icon_final)
-
-    def remove_shortcut(self, game, shortcut):
-        """Delegate to the shared shortcut removal helper."""
-        remove_shortcut(game, shortcut)

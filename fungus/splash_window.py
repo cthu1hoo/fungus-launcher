@@ -15,6 +15,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, GLib  # type: ignore
 
 from fungus.constants import fungus_png
+from fungus.ui_helpers import pad
 
 
 class SplashWindow:
@@ -65,10 +66,7 @@ class SplashWindow:
         self._text_view.set_editable(False)
         self._text_view.set_cursor_visible(False)
         self._text_view.set_monospace(True)
-        self._text_view.set_margin_top(5)
-        self._text_view.set_margin_bottom(5)
-        self._text_view.set_margin_start(10)
-        self._text_view.set_margin_end(10)
+        pad(self._text_view, top=5, start=10, end=10, bottom=5)
         self._text_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
         self._text_view.get_style_context().add_class("output-view")
 

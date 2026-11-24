@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import os
 import sys
-from threading import Thread
 
 import gi  # type: ignore
 
@@ -20,7 +19,6 @@ from gi.repository import Gtk, GLib  # type: ignore
 from fungus.game_launcher import (
     GameLauncher,
     LaunchHandle,
-    load_game as _load_game,
     run_winetricks as _run_winetricks,
 )
 from fungus.splash_window import SplashWindow
@@ -31,9 +29,6 @@ from fungus.dialogs import (
 from fungus.logger import get_logger
 
 log = get_logger(__name__)
-
-# Backward-compatibility alias for tests that import FungusRun directly
-FungusRun = GameLauncher
 
 
 # ---------------------------------------------------------------------------
@@ -162,10 +157,7 @@ def handle_command(
         if s is not None and hasattr(s, 'close'):
             GLib.idle_add(s.close)
 
-    def on_process_started() -> None:
-        pass  # splash is already shown
-
-    # ── Create splash and wire it ─────────────────────────────────
+    # ── Create splash and wire it─────────────────────────────────
     splash = SplashWindow(title, _on_splash_close)
     splash.show()
     splash_container[0] = splash
@@ -184,7 +176,6 @@ def handle_command(
         on_proton_path_missing=on_proton_path_missing,
         on_spawn_error=on_spawn_error,
         on_splash_close=_on_splash_close,
-        on_process_started=on_process_started,
     )
 
     handle: LaunchHandle = launcher.start()
@@ -242,27 +233,11 @@ def handle_command(
             _on_child_exit,
         )
 
-    # ── Start process in a thread and enter the event loop ─────────
-    # The child watch handles process lifecycle entirely.  The thread
-    # is kept as a no-op placeholder; it must NOT call wait() because
-    # that would reap the child and prevent GLib's child watch from
-    # firing (glib docs: waitid ECHILD when child already reaped).
-    def run_process():
-        pass
-
-    process_thread = Thread(target=run_process, daemon=True)
-    process_thread.start()
-
+    # ── Enter the GTK event loop ──────────────────────────────────
+    # The child watch above owns the process lifecycle.  Nothing here may
+    # call wait() on the child: that would reap it and prevent GLib's child
+    # watch from firing (glib docs: waitid ECHILD when child already reaped).
     Gtk.main()
 
-    process_thread.join()
     sys.exit(0)
 
-
-# ---------------------------------------------------------------------------
-# Convenience: load a game from the library
-# ---------------------------------------------------------------------------
-
-
-def load_game(gameid: str):
-    return _load_game(gameid)

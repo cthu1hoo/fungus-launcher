@@ -6,16 +6,12 @@ import os
 import sys
 import threading
 
-IS_RPM_BUILD = "@IS_RPM_BUILD@"
-PYTHON_SITE_PACKAGES = "@PYTHON_SITE_PACKAGES@"
-
-# only for custom builds, use system paths for RPM packages
-if IS_RPM_BUILD == "true":
-    pass
-else:
+# Custom builds run from a source tree, so point sys.path at the build's
+# site-packages; RPM builds use the system paths.  This cannot move into the
+# fungus package: it has to run before fungus can be imported (CLEANUP.md 3.1).
+if "@IS_RPM_BUILD@" != "true":
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    dev_site_packages = os.path.join(base_dir, PYTHON_SITE_PACKAGES)
-    sys.path.insert(0, dev_site_packages)
+    sys.path.insert(0, os.path.join(base_dir, "@PYTHON_SITE_PACKAGES@"))
 
 import gi  # type: ignore
 
@@ -23,24 +19,20 @@ gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gtk, GLib  # type: ignore
 
+from fungus.cli import add_verbose_flag, apply_verbosity
 from fungus.dark_theme import apply_dark_theme
-from fungus.logger import get_logger, set_level
+from fungus.logger import get_logger
 from fungus.path_manager import PathManager
-import logging
+from fungus.ui_helpers import pad
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Fungus Proton Manager — download / remove Proton versions.",
     )
-    parser.add_argument("-v", "--verbose", action="store_true",
-                        help="Enable debug logging output")
+    add_verbose_flag(parser)
     args = parser.parse_args()
-
-    if args.verbose:
-        set_level(logging.DEBUG)
-    else:
-        set_level(logging.INFO)
+    apply_verbosity(args)
 
     apply_dark_theme()
     win = ProtonDownloader()
@@ -49,6 +41,7 @@ def main() -> None:
 from fungus.proton_manager import (
     DEFAULT_UPSTREAM_URLS,
     RATE_LIMITED_MSG,
+    RateLimitError,
     clear_cache,
     download_and_extract,
     fetch_all_releases,
@@ -73,10 +66,7 @@ class ProtonDownloader(Gtk.Dialog):
 
         # ── Layout ──────────────────────────────────────────────────────
         frame = Gtk.Frame()
-        frame.set_margin_start(10)
-        frame.set_margin_end(10)
-        frame.set_margin_top(10)
-        frame.set_margin_bottom(10)
+        pad(frame, top=10, start=10, end=10, bottom=10)
 
         self.content_area = self.get_content_area()
         self.content_area.set_border_width(0)
@@ -87,15 +77,11 @@ class ProtonDownloader(Gtk.Dialog):
         self.content_area.add(frame)
 
         self.progress_label = Gtk.Label(label="")
-        self.progress_label.set_margin_start(10)
-        self.progress_label.set_margin_end(10)
-        self.progress_label.set_margin_bottom(10)
+        pad(self.progress_label, start=10, end=10, bottom=10)
         self.content_area.add(self.progress_label)
 
         self.progress_bar = Gtk.ProgressBar()
-        self.progress_bar.set_margin_start(10)
-        self.progress_bar.set_margin_end(10)
-        self.progress_bar.set_margin_bottom(10)
+        pad(self.progress_bar, start=10, end=10, bottom=10)
         self.content_area.add(self.progress_bar)
 
         self.notebook = Gtk.Notebook()
@@ -116,10 +102,7 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_ge.attach(self._loading_label_ge, 0, 0, 2, 1)
         scroll_ge = Gtk.ScrolledWindow()
         scroll_ge.set_size_request(400, 400)
-        scroll_ge.set_margin_top(10)
-        scroll_ge.set_margin_bottom(10)
-        scroll_ge.set_margin_start(10)
-        scroll_ge.set_margin_end(10)
+        pad(scroll_ge, top=10, start=10, end=10, bottom=10)
         scroll_ge.add(self.grid_ge)
 
         tab_box_ge = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -142,10 +125,7 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_em.attach(self._loading_label_em, 0, 0, 2, 1)
         scroll_em = Gtk.ScrolledWindow()
         scroll_em.set_size_request(400, 400)
-        scroll_em.set_margin_top(10)
-        scroll_em.set_margin_bottom(10)
-        scroll_em.set_margin_start(10)
-        scroll_em.set_margin_end(10)
+        pad(scroll_em, top=10, start=10, end=10, bottom=10)
         scroll_em.add(self.grid_em)
 
         tab_box_em = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -169,8 +149,7 @@ class ProtonDownloader(Gtk.Dialog):
         self._refresh_button.set_tooltip_text("Refresh releases list")
         self._refresh_button.connect("clicked", self._on_refresh_clicked)
         self._refresh_button.set_sensitive(False)
-        self._refresh_button.set_margin_end(10)
-        self._refresh_button.set_margin_bottom(10)
+        pad(self._refresh_button, end=10, bottom=10)
         action_area.pack_start(self._refresh_button, False, False, 0)
         self._refresh_button.show()
 
@@ -230,8 +209,12 @@ class ProtonDownloader(Gtk.Dialog):
 
             result = GLib.idle_add(self._render_releases, ge_releases, em_releases)
             log.debug("GLib.idle_add returned: %s", result)
+        except RateLimitError as e:
+            # GitHub rate limit: show the prepared message instead of the raw
+            # exception text (CLEANUP.md 2.9).
+            log.error("Rate limited: %s", e)
+            GLib.idle_add(self._render_rate_limited)
         except Exception as e:
-            # RateLimited is caught here along with any other exception
             log.error("Exception: %s", e)
             GLib.idle_add(self._render_error, str(e))
 
@@ -356,7 +339,12 @@ class ProtonDownloader(Gtk.Dialog):
                     child.set_sensitive(True)
 
     def _gtk_events_pending(self):
-        """Pump pending GTK events; always returns True to keep pumping."""
+        """Pump pending GTK events once.
+
+        Returns ``None`` on purpose.  ``proton_manager.download_and_extract``
+        calls this between chunks; a truthy return would make its pre-extraction
+        loop spin forever.
+        """
         while Gtk.events_pending():
             Gtk.main_iteration_do(False)
 

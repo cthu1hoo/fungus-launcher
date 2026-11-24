@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -21,12 +22,12 @@ from typing import ClassVar
 
 import psutil  # type: ignore
 
-from fungus.constants import share_dir, umu_run
+from fungus.constants import COMPAT_TOOLS_SUBPATH, share_dir, umu_run
 from fungus.game_model import Game, GameLibrary
 from fungus.path_manager import PathManager
 from fungus.config_manager import ConfigManager
 from fungus.umu_manager import proton_to_steamrt_variant
-from fungus.utils import has_proton_installed, is_executable_in_whitelist
+from fungus.utils_pure import has_proton_installed, is_executable_in_whitelist
 from fungus.logger import get_logger
 
 log = get_logger(__name__)
@@ -44,6 +45,10 @@ class LaunchHandle:
     ``process`` is ``None`` when launch was skipped due to validation
     failure (missing Steam Runtime, missing Proton, spawn error).  In
     those cases the GTK adapter has already been notified via callbacks.
+
+    ``pid`` deliberately duplicates ``process.pid`` when a process exists:
+    it is ``0`` in the failure case, so callers can test ``handle.pid``
+    without first unwrapping an optional ``process``.
     """
 
     process: subprocess.Popen | None
@@ -59,6 +64,11 @@ class GameLauncher:
     """Game-launch business logic (no Gtk/Glib/D-Bus).
 
     The caller (GTK adapter) provides callbacks for UI interactions.
+
+    The sandbox built by :meth:`build_bwrap_command` is deliberately air-gapped
+    (``--unshare-net``) and only sees explicitly whitelisted bind mounts.  That
+    restriction is the reason this fork exists — see TESTING.md §5 before
+    widening it.
     """
 
     # Environment variables to pass through into the sandbox
@@ -85,16 +95,34 @@ class GameLauncher:
         ("--dev-bind", "/dev", "/dev"),
     ]
 
-    HOME_SHARED_BINDS: ClassVar[list[tuple[str, ...]]] = [
-        ("--bind", str(Path.home() / ".local" / "share" / "umu"),
-                        str(Path.home() / ".local" / "share" / "umu")),
-        ("--bind", str(Path.home() / ".local" / "share" / "Steam"),
-                        str(Path.home() / ".local" / "share" / "Steam")),
-        ("--bind", str(Path.home() / ".local" / "share" / "fungus-launcher"),
-                        str(Path.home() / ".local" / "share" / "fungus-launcher")),
-        ("--ro-bind", str(Path.home() / ".Xauthority"),
-                        str(Path.home() / ".Xauthority")),
-    ]
+    @staticmethod
+    def _existing_binds(entries: list[tuple[str, ...]]) -> list[tuple[str, ...]]:
+        """Drop bind entries whose source path does not exist.
+
+        bwrap aborts with ``Can't find source path`` instead of skipping a
+        missing source.  ``SYSTEM_RO_BINDS`` lists ``/usr/lib64``, which does not
+        exist on Debian/Ubuntu and their derivatives, so without this filter the
+        sandbox cannot start at all on those distros (CLEANUP.md 1.12).
+        """
+        return [entry for entry in entries if os.path.exists(entry[1])]
+
+    @classmethod
+    def _home_shared_binds(cls) -> list[tuple[str, ...]]:
+        """Return the bwrap entries for the per-user directories a game needs.
+
+        Paths are resolved through :class:`PathManager` so a custom
+        ``XDG_DATA_HOME`` is honoured — hardcoding ``~/.local/share`` produced
+        bind mounts that did not exist.  Absent sources are skipped: a missing
+        ``~/.Xauthority`` is normal on Wayland-only sessions, and the UMU / Steam
+        runtime directories do not exist before the first download.
+        """
+        candidates = [
+            ("--bind", PathManager.user_data("umu")),
+            ("--bind", PathManager.user_data("Steam")),
+            ("--bind", PathManager.user_data("fungus-launcher")),
+            ("--ro-bind", str(Path.home() / ".Xauthority")),
+        ]
+        return cls._existing_binds([(flag, path, path) for flag, path in candidates])
 
     def __init__(
         self,
@@ -111,7 +139,6 @@ class GameLauncher:
         on_spawn_error: Callable[[str], None] | None = None,
         on_process_fail: Callable[[int], None] | None = None,
         on_splash_close: Callable[[], None] | None = None,
-        on_process_started: Callable[[], None] | None = None,
     ):
         self.game = game
         self.igpu = igpu
@@ -127,7 +154,6 @@ class GameLauncher:
         self._on_spawn_error = on_spawn_error
         self._on_process_fail = on_process_fail
         self._on_splash_close = on_splash_close
-        self._on_process_started = on_process_started
         self.load_config()
         self._resolve_command_path()
         signal.signal(signal.SIGUSR1, self.on_sigusr1)
@@ -288,7 +314,9 @@ class GameLauncher:
             bwrap_args.extend(["--setenv", key, val])
 
         # ── Read-only system binds ──────────────────────────────────
-        bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_RO_BINDS))
+        bwrap_args.extend(
+            self._flatten_bwrap_args(self._existing_binds(self.SYSTEM_RO_BINDS))
+        )
 
         # ── GAME_DIRS bind mounts ───────────────────────────────────
         for dir_path in game_dirs:
@@ -311,7 +339,7 @@ class GameLauncher:
             bwrap_args.extend(["--bind", wineprefix, wineprefix])
 
         # ── Home shared directories ─────────────────────────────────
-        bwrap_args.extend(self._flatten_bwrap_args(self.HOME_SHARED_BINDS))
+        bwrap_args.extend(self._flatten_bwrap_args(self._home_shared_binds()))
 
         # ── Config files (read-only) ────────────────────────────────
         config_dir = Path(PathManager.user_config("fungus-launcher"))
@@ -322,9 +350,11 @@ class GameLauncher:
 
         # ── Inner command ───────────────────────────────────────────
         inner_cmd: list[str] = [umu_run, game.path]
-        # inner_cmd: list[str] = ["/bin/bash", "-c", f"{umu_run} \"{game.path}\" 2>&1 ; exit 100"]
         if game.game_arguments:
-            inner_cmd.append(game.game_arguments)
+            # Split into real argv entries — passing the whole string as one
+            # argument makes the game see "-d3d11 -fullscreen" as a single
+            # (nonsensical) parameter.
+            inner_cmd.extend(shlex.split(game.game_arguments))
 
         return bwrap_args, sandbox_env, inner_cmd
 
@@ -336,8 +366,8 @@ class GameLauncher:
         Returns ``True`` if the runtime directory exists, ``False`` otherwise.
         """
         proton_dir = self.game.runner or ""
-        steamrt_dir = os.path.expanduser(
-            f"~/.local/share/umu/{proton_to_steamrt_variant(proton_dir)}"
+        steamrt_dir = PathManager.user_data(
+            "umu", proton_to_steamrt_variant(proton_dir)
         )
         return os.path.isdir(steamrt_dir)
 
@@ -349,7 +379,7 @@ class GameLauncher:
         protonpath = self.game.runner
         if not protonpath:
             return True
-        protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
+        protonpath_path = Path(share_dir) / COMPAT_TOOLS_SUBPATH / protonpath
         return protonpath_path.is_dir()
 
     def _check_whitelist(self, exec_path: str, valid_dirs: list[str]) -> bool:
@@ -475,15 +505,7 @@ class GameLauncher:
                 self._on_spawn_error(error_msg)
             return LaunchHandle(None, 0)
 
-        if self._on_process_started:
-            self._on_process_started()
-
         return LaunchHandle(self.process, self.process.pid)
-
-    def stop(self) -> None:
-        """Gracefully terminate the running process tree."""
-        if self.process and self.process.poll() is None:
-            self._kill_children()
 
     def cleanup(self, exit_code: int = 0) -> None:
         """Kill children, save playtime, and dispatch the appropriate callback.
@@ -505,7 +527,10 @@ class GameLauncher:
         end_time = time.time()
         runtime = int(end_time - getattr(self, "start_time", end_time))
 
-        game_id = os.environ.get("GAMEID")
+        # GAMEID is "protonfix or gameid" (see start()), so it is not a
+        # reliable library key — a game with a protonfix would be looked up
+        # under the wrong id and its playtime silently lost.
+        game_id = self.game.gameid
 
         if game_id:
             try:
@@ -514,8 +539,8 @@ class GameLauncher:
                 if game:
                     game.playtime = int(game.playtime or 0) + runtime
                     library.save(game)
-            except Exception:
-                pass
+            except Exception as exc:
+                log.warning("Failed to save playtime for %r: %s", game_id, exc)
 
         if exit_code == 0:
             if self._on_process_exit:

@@ -9,13 +9,10 @@ gi.require_version('Gdk', '3.0')
 
 import os
 import shutil
-import subprocess
 import sys
-import threading
 import webbrowser
 
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
-from PIL import Image
 
 from fungus.config_manager import ConfigManager
 from fungus.logger import get_logger
@@ -28,19 +25,31 @@ from fungus.constants import (
     prefixes_dir,
 )
 from fungus.dispatcher import GtkDispatcher
+from fungus.dialogs import create_error_dialog
 
 from fungus.shortcuts import (
     set_default_icon,
+    extract_icon_from_exe,
     find_largest_resolution,
+    make_scaled_image,
 )
 from fungus.utils import (
     EntryTooltipMixin,
-    format_title,
-    is_valid_prefix_path,
     pick_folder,
     _validate_text,
 )
+from fungus.utils_pure import format_title, is_valid_prefix_path
+from fungus.ui_helpers import EnvVarList, pad, run_blocking
 
+
+
+# Which fields each entry point requires.  When "prefix" is required it is also
+# checked against is_valid_prefix_path() (CLEANUP.md 3.7).
+REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "prefix": ("title", "prefix"),
+    "path": ("title", "path"),
+    "path+prefix": ("title", "path", "prefix"),
+}
 
 
 class AddGame(EntryTooltipMixin, Gtk.Dialog):
@@ -65,10 +74,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.icon_temp = f'{self.icons_path}/icon_temp.ico'
 
         self.box = self.get_content_area()
-        self.box.set_margin_start(0)
-        self.box.set_margin_end(0)
-        self.box.set_margin_top(0)
-        self.box.set_margin_bottom(0)
+        pad(self.box, top=0, start=0, end=0, bottom=0)
         self.content_area = self.get_content_area()
         self.content_area.set_border_width(0)
         self.content_area.set_halign(Gtk.Align.CENTER)
@@ -88,82 +94,59 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_launcher = Gtk.Grid()
         self.grid_launcher.set_row_spacing(10)
         self.grid_launcher.set_column_spacing(10)
-        self.grid_launcher.set_margin_start(10)
-        self.grid_launcher.set_margin_end(10)
-        self.grid_launcher.set_margin_top(10)
+        pad(self.grid_launcher, top=10, start=10, end=10)
 
         self.grid_title = Gtk.Grid()
         self.grid_title.set_row_spacing(10)
         self.grid_title.set_column_spacing(10)
-        self.grid_title.set_margin_start(10)
-        self.grid_title.set_margin_end(10)
-        self.grid_title.set_margin_top(10)
+        pad(self.grid_title, top=10, start=10, end=10)
 
         self.grid_path = Gtk.Grid()
         self.grid_path.set_row_spacing(10)
         self.grid_path.set_column_spacing(10)
-        self.grid_path.set_margin_start(10)
-        self.grid_path.set_margin_end(10)
-        self.grid_path.set_margin_top(10)
+        pad(self.grid_path, top=10, start=10, end=10)
 
         self.grid_prefix = Gtk.Grid()
         self.grid_prefix.set_row_spacing(10)
         self.grid_prefix.set_column_spacing(10)
-        self.grid_prefix.set_margin_start(10)
-        self.grid_prefix.set_margin_end(10)
-        self.grid_prefix.set_margin_top(10)
+        pad(self.grid_prefix, top=10, start=10, end=10)
 
         self.grid_runner = Gtk.Grid()
         self.grid_runner.set_row_spacing(10)
         self.grid_runner.set_column_spacing(10)
-        self.grid_runner.set_margin_start(10)
-        self.grid_runner.set_margin_end(10)
-        self.grid_runner.set_margin_top(10)
+        pad(self.grid_runner, top=10, start=10, end=10)
 
         self.grid_shortcut_icon = Gtk.Grid(orientation=Gtk.Orientation.VERTICAL)
         self.grid_shortcut_icon.set_row_spacing(10)
         self.grid_shortcut_icon.set_column_spacing(10)
-        self.grid_shortcut_icon.set_margin_start(10)
-        self.grid_shortcut_icon.set_margin_end(10)
-        self.grid_shortcut_icon.set_margin_top(10)
-        self.grid_shortcut_icon.set_margin_bottom(5)
+        pad(self.grid_shortcut_icon, top=10, start=10, end=10, bottom=5)
 
         # Status label for background prefix initialisation
         self._prefix_status_label = Gtk.Label(label="")
         self._prefix_status_label.set_visible(False)
         self._prefix_status_label.set_halign(Gtk.Align.START)
         self._prefix_status_label.set_markup("<i>Click OK to create prefix</i>")
-        self._prefix_status_label.set_margin_start(10)
-        self._prefix_status_label.set_margin_bottom(10)
+        pad(self._prefix_status_label, start=10, bottom=10)
 
         self.grid_protonfix = Gtk.Grid()
         self.grid_protonfix.set_row_spacing(10)
         self.grid_protonfix.set_column_spacing(10)
-        self.grid_protonfix.set_margin_start(10)
-        self.grid_protonfix.set_margin_end(10)
-        self.grid_protonfix.set_margin_top(10)
+        pad(self.grid_protonfix, top=10, start=10, end=10)
 
         self.grid_launch_arguments = Gtk.Grid()
         self.grid_launch_arguments.set_row_spacing(10)
         self.grid_launch_arguments.set_column_spacing(10)
-        self.grid_launch_arguments.set_margin_start(10)
-        self.grid_launch_arguments.set_margin_end(10)
-        self.grid_launch_arguments.set_margin_top(10)
+        pad(self.grid_launch_arguments, top=10, start=10, end=10)
 
         self.grid_game_arguments = Gtk.Grid()
         self.grid_game_arguments.set_row_spacing(10)
         self.grid_game_arguments.set_column_spacing(10)
-        self.grid_game_arguments.set_margin_start(10)
-        self.grid_game_arguments.set_margin_end(10)
-        self.grid_game_arguments.set_margin_top(10)
+        pad(self.grid_game_arguments, top=10, start=10, end=10)
 
         self.grid_tools = Gtk.Grid()
         self.grid_tools.set_row_spacing(10)
         self.grid_tools.set_column_spacing(10)
-        self.grid_tools.set_margin_start(10)
-        self.grid_tools.set_margin_end(10)
-        self.grid_tools.set_margin_top(10)
-        self.grid_tools.set_margin_bottom(10)
+        pad(self.grid_tools, top=10, start=10, end=10, bottom=10)
 
         css_provider = Gtk.CssProvider()
         css = """
@@ -299,37 +282,14 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_ok.set_size_request(150, -1)
 
         # ── Environment tab widgets ───────────────────────────────────
-        self.liststore_environment = Gtk.ListStore(str)
-        self.liststore_environment.append([""])
-
-        self.treeview_environment = Gtk.TreeView(model=self.liststore_environment)
-        self.treeview_environment.set_has_tooltip(True)
-        self.treeview_environment.connect("query-tooltip", self._on_env_query_tooltip)
-        self.treeview_environment.connect("key-press-event", self.on_env_key_press)
-        renderer_env = Gtk.CellRendererText()
-        renderer_env.set_property("editable", True)
-        renderer_env.set_property("ellipsize", 3)
-        renderer_env.connect("edited", self.on_env_cell_edited)
-        column_env = Gtk.TreeViewColumn("", renderer_env, text=0)
-        self.treeview_environment.set_headers_visible(False)
-        self.treeview_environment.append_column(column_env)
-
-        scrolled_env = Gtk.ScrolledWindow()
-        scrolled_env.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scrolled_env.set_min_content_height(130)
-        scrolled_env.add(self.treeview_environment)
-
-        self._environment_vars: list[str] = []
+        self.env_list = EnvVarList()
 
         self.load_config()
 
         self.default_prefix = prefixes_dir
 
         self.notebook = Gtk.Notebook()
-        self.notebook.set_margin_start(10)
-        self.notebook.set_margin_end(10)
-        self.notebook.set_margin_top(10)
-        self.notebook.set_margin_bottom(10)
+        pad(self.notebook, top=10, start=10, end=10, bottom=10)
         # notebook.set_show_border(False)
 
         self.box.add(self.notebook)
@@ -360,7 +320,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         env_frame = Gtk.Frame()
         env_frame.set_shadow_type(Gtk.ShadowType.IN)
         env_frame.set_border_width(5)
-        env_frame.add(scrolled_env)
+        env_frame.add(self.env_list)
 
         page3.pack_start(env_frame, True, True, 0)
 
@@ -433,9 +393,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         page2.add(self.grid_tools)
 
         bottom_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        bottom_box.set_margin_start(10)
-        bottom_box.set_margin_end(10)
-        bottom_box.set_margin_bottom(10)
+        pad(bottom_box, start=10, end=10, bottom=10)
         self.button_cancel.set_hexpand(True)
         self.button_ok.set_hexpand(True)
 
@@ -529,24 +487,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             title = self.entry_title.get_text()
             title_formatted = format_title(title)
 
-            fungus_run_path = fungus_run
-
-            def run_command():
-                process = subprocess.Popen(
-                    [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", file_run],
-                )
-                process.wait()
-                self.dispatcher.submit(self.set_sensitive, True)
-                self.dispatcher.submit(self.parent_window.set_sensitive, True)
-                self.dispatcher.submit(self.blocking_window.destroy)
-
-            self.blocking_window = Gtk.Window()
-            self.blocking_window.set_transient_for(self.parent_window)
-            self.blocking_window.set_decorated(False)
-            self.blocking_window.set_modal(True)
-
-            command_thread = threading.Thread(target=run_command)
-            command_thread.start()
+            self.blocking_window = run_blocking(
+                self.dispatcher,
+                self.parent_window,
+                (self, self.parent_window),
+                [sys.executable, fungus_run, "--game", title_formatted, "--cmd", file_run],
+            )
 
         else:
             self.set_sensitive(True)
@@ -577,20 +523,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 os.makedirs(self.icon_directory)
 
             try:
-                command = f'icoextract "{path}" "{self.icon_extracted}"'
-                result = subprocess.run(command, shell=True, text=True, capture_output=True, check=False)
-
-                if result.returncode != 0:
-                    if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
-                        log.debug("The file does not contain icons.")
-                        self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-                    else:
-                        log.error("Error extracting icon: %s", result.stderr)
-                else:
-                    img = Image.open(self.icon_extracted)
-                    img.save(self.icon_converted)
-                    if os.path.isfile(self.icon_extracted):
-                        os.remove(self.icon_extracted)
+                extraction = extract_icon_from_exe(
+                    path, self.icon_extracted, self.icon_converted
+                )
+                if extraction.png_path is None and extraction.no_icons:
+                    self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
 
             except Exception as e:
                 log.error("An error occurred: %s", e)
@@ -628,96 +565,22 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         if response == Gtk.ResponseType.ACCEPT:
             file_path = filechooser.get_filename()
             if not file_path or not is_valid_image(file_path):
-                dialog_image = Gtk.Dialog(title="Fungus Launcher", transient_for=self, modal=True)
-                dialog_image.set_resizable(False)
-                dialog_image.set_icon_from_file(fungus_png)
-
-                label = Gtk.Label()
-                label.set_label("The selected file is not a valid image.")
-                label.set_halign(Gtk.Align.CENTER)
-
-                label2 = Gtk.Label()
-                label2.set_label("Please choose another one.")
-                label2.set_halign(Gtk.Align.CENTER)
-
-                button_yes = Gtk.Button(label="Ok")
-                button_yes.set_size_request(150, -1)
-                button_yes.connect("clicked", lambda x: dialog_image.response(Gtk.ResponseType.YES))
-
-                content_area = dialog_image.get_content_area()
-                content_area.set_border_width(0)
-                content_area.set_halign(Gtk.Align.CENTER)
-                content_area.set_valign(Gtk.Align.CENTER)
-                content_area.set_vexpand(True)
-                content_area.set_hexpand(True)
-
-                box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-                box_top.set_margin_start(20)
-                box_top.set_margin_end(20)
-                box_top.set_margin_top(20)
-                box_top.set_margin_bottom(20)
-
-                box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-                box_bottom.set_margin_start(10)
-                box_bottom.set_margin_end(10)
-                box_bottom.set_margin_bottom(10)
-
-                box_top.pack_start(label, True, True, 0)
-                box_top.pack_start(label2, True, True, 0)
-                box_bottom.pack_start(button_yes, True, True, 0)
-
-                content_area.add(box_top)
-                content_area.add(box_bottom)
-
-                dialog_image.show_all()
-                dialog_image.run()
-                dialog_image.destroy()
+                create_error_dialog(
+                    "Fungus Launcher",
+                    "The selected file is not a valid image.",
+                    "Please choose another one.",
+                    parent=self,
+                    modal=True,
+                )
             else:
                 shutil.copyfile(file_path, self.icon_temp)
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-                scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-                image = Gtk.Image.new_from_file(self.icon_temp)
-                image.set_from_pixbuf(scaled_pixbuf)
-                self.button_shortcut_icon.set_image(image)
+                self.button_shortcut_icon.set_image(make_scaled_image(self.icon_temp))
 
         filechooser.destroy()
 
         if os.path.isdir(self.icon_directory):
             shutil.rmtree(self.icon_directory)
         self.set_sensitive(True)
-
-    def find_largest_resolution(self, directory):
-        """Delegate to the shared largest-resolution finder."""
-        return find_largest_resolution(directory)
-
-    def update_preview(self, dialog):
-        """Show a scaled thumbnail preview in a file-chooser dialog."""
-        if file_path := dialog.get_preview_filename():
-            try:
-                # Create an image widget for the thumbnail
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file(file_path)
-
-                # Resize the thumbnail if it's too large, maintaining the aspect ratio
-                max_width = 400
-                max_height = 400
-                width = pixbuf.get_width()
-                height = pixbuf.get_height()
-
-                if width > max_width or height > max_height:
-                    # Calculate the new width and height while maintaining the aspect ratio
-                    ratio = min(max_width / width, max_height / height)
-                    new_width = int(width * ratio)
-                    new_height = int(height * ratio)
-                    pixbuf = pixbuf.scale_simple(new_width, new_height, GdkPixbuf.InterpType.BILINEAR)
-
-                image = Gtk.Image.new_from_pixbuf(pixbuf)
-                dialog.set_preview_widget(image)
-                dialog.set_preview_widget_active(True)
-                dialog.get_preview_widget().set_size_request(max_width, max_height)
-            except GLib.Error:
-                dialog.set_preview_widget_active(False)
-        else:
-            dialog.set_preview_widget_active(False)
 
     def on_button_winecfg_clicked(self, widget):
         """Launch winecfg inside the Wine prefix via fungus_run."""
@@ -731,24 +594,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         title = self.entry_title.get_text()
         title_formatted = format_title(title)
 
-        fungus_run_path = fungus_run
-
-        def run_command():
-            process = subprocess.Popen(
-                [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", "winecfg"],
-            )
-            process.wait()
-            self.dispatcher.submit(self.set_sensitive, True)
-            self.dispatcher.submit(self.parent_window.set_sensitive, True)
-            self.dispatcher.submit(self.blocking_window.destroy)
-
-        self.blocking_window = Gtk.Window()
-        self.blocking_window.set_transient_for(self.parent_window)
-        self.blocking_window.set_decorated(False)
-        self.blocking_window.set_modal(True)
-
-        command_thread = threading.Thread(target=run_command)
-        command_thread.start()
+        self.blocking_window = run_blocking(
+            self.dispatcher,
+            self.parent_window,
+            (self, self.parent_window),
+            [sys.executable, fungus_run, "--game", title_formatted, "--cmd", "winecfg"],
+        )
 
     def on_button_winetricks_clicked(self, widget):
         """Launch winetricks inside the Wine prefix via fungus_run."""
@@ -762,24 +613,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         title = self.entry_title.get_text()
         title_formatted = format_title(title)
 
-        fungus_run_path = fungus_run
-
-        def run_command():
-            process = subprocess.Popen(
-                [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", "winetricks"],
-            )
-            process.wait()
-            self.dispatcher.submit(self.set_sensitive, True)
-            self.dispatcher.submit(self.parent_window.set_sensitive, True)
-            self.dispatcher.submit(self.blocking_window.destroy)
-
-        self.blocking_window = Gtk.Window()
-        self.blocking_window.set_transient_for(self.parent_window)
-        self.blocking_window.set_decorated(False)
-        self.blocking_window.set_modal(True)
-
-        command_thread = threading.Thread(target=run_command)
-        command_thread.start()
+        self.blocking_window = run_blocking(
+            self.dispatcher,
+            self.parent_window,
+            (self, self.parent_window),
+            [sys.executable, fungus_run, "--game", title_formatted, "--cmd", "winetricks"],
+        )
 
     def on_button_pick_exe_clicked(self, widget):
         """Open a file chooser for the game executable and auto-extract an icon."""
@@ -824,32 +663,21 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 os.makedirs(self.icon_directory)
 
             try:
-                command = f'icoextract "{path}" "{self.icon_extracted}"'
-                result = subprocess.run(command, shell=True, text=True, capture_output=True, check=False)
+                extraction = extract_icon_from_exe(
+                    path, self.icon_extracted, self.icon_converted
+                )
 
-                if result.returncode != 0:
-                    if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
-                        log.debug("The file does not contain icons.")
+                if extraction.png_path is None:
+                    if extraction.no_icons:
                         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-                    else:
-                        log.error("Error extracting icon: %s", result.stderr)
                 else:
-                    img = Image.open(self.icon_extracted)
-                    img.save(self.icon_converted)
-
-                    if os.path.isfile(self.icon_extracted):
-                        os.remove(self.icon_extracted)
-
-                    largest_image = self.find_largest_resolution(self.icon_directory)
+                    largest_image = find_largest_resolution(self.icon_directory)
                     if largest_image is not None:
                         shutil.move(largest_image, os.path.expanduser(self.icon_temp))
 
-                    pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-                    scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-                    image = Gtk.Image.new_from_file(self.icon_temp)
-                    image.set_from_pixbuf(scaled_pixbuf)
-
-                    self.button_shortcut_icon.set_image(image)
+                    self.button_shortcut_icon.set_image(
+                        make_scaled_image(self.icon_temp)
+                    )
 
             except Exception as e:
                 log.error("An error occurred: %s", e)
@@ -875,76 +703,37 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def validate_fields(self, entry):
         """Validate required fields and apply 'required' CSS styling on failure.
 
-        *entry* controls which fields are checked:
-        ``"prefix"`` — title + prefix
-        ``"path"`` — title + path
-        ``"path+prefix"`` — title + path + prefix
+        *entry* selects which fields are checked — see :data:`REQUIRED_FIELDS`:
+        ``"prefix"`` — title + prefix, ``"path"`` — title + path,
+        ``"path+prefix"`` — title + path + prefix.
         """
-        # Validate the input fields for title, prefix and path
-        title = self.entry_title.get_text()
-        prefix = self.entry_prefix.get_text()
-        path = self.entry_path.get_text()
+        entries = {
+            "title": self.entry_title,
+            "prefix": self.entry_prefix,
+            "path": self.entry_path,
+        }
+        for widget in entries.values():
+            context = widget.get_style_context()
+            context.remove_class("required")
+            context.remove_class("invalid")
 
-        self.entry_title.get_style_context().remove_class("required")
-        self.entry_prefix.get_style_context().remove_class("required")
-        self.entry_prefix.get_style_context().remove_class("invalid")
-        self.entry_path.get_style_context().remove_class("required")
+        values = {name: widget.get_text() for name, widget in entries.items()}
 
-        if entry == "prefix":
-            if not title or not prefix:
-                if not title:
-                    self.entry_title.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
+        required = REQUIRED_FIELDS[entry]
+        missing = [name for name in required if not values[name]]
+        if missing:
+            for name in missing:
+                entries[name].get_style_context().add_class("required")
+            self.notebook.set_current_page(0)
+            return False
 
-                if not prefix:
-                    self.entry_prefix.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                return False
-
-            if not is_valid_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("invalid")
-                self.entry_prefix.set_tooltip_text(
-                    f"Prefix must be inside {prefixes_dir}"
-                )
-                self.notebook.set_current_page(1)
-                return False
-
-        if entry == "path":
-            if not title or not path:
-                if not title:
-                    self.entry_title.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                if not path:
-                    self.entry_path.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                return False
-
-        if entry == "path+prefix":
-            if not title or not path or not prefix:
-                if not title:
-                    self.entry_title.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                if not path:
-                    self.entry_path.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                if not prefix:
-                    self.entry_prefix.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                return False
-
-            if not is_valid_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("invalid")
-                self.entry_prefix.set_tooltip_text(
-                    f"Prefix must be inside {prefixes_dir}"
-                )
-                self.notebook.set_current_page(1)
-                return False
+        if "prefix" in required and not is_valid_prefix_path(values["prefix"]):
+            self.entry_prefix.get_style_context().add_class("invalid")
+            self.entry_prefix.set_tooltip_text(
+                f"Prefix must be inside {prefixes_dir}"
+            )
+            self.notebook.set_current_page(1)
+            return False
 
         return True
 
@@ -987,44 +776,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     # ── Environment tab handlers ─────────────────────────────────────
 
     def populate_environment_from_game(self, game):
-        """Pre-populate the environment liststore from a Game object."""
-        self.liststore_environment.clear()
-        for env_var in game.environment:
-            self.liststore_environment.append([env_var])
-        self.liststore_environment.append([""])
+        """Pre-populate the environment list from a Game object."""
+        self.env_list.set_values(game.environment)
 
     def _collect_environment_vars(self) -> list[str]:
-        """Collect non-empty rows from the environment liststore."""
-        return [row[0] for row in self.liststore_environment if row[0].strip()]
-
-    def on_env_cell_edited(self, widget, path, text):
-        """Update the liststore cell on edit and normalize empty rows."""
-        self.liststore_environment[path][0] = text
-        self._adjust_env_rows()
-
-    def _adjust_env_rows(self):
-        """Remove empty rows and ensure a trailing empty row."""
-        filled_rows = [row[0] for row in self.liststore_environment if row[0].strip() != ""]
-        self.liststore_environment.clear()
-        for value in filled_rows:
-            self.liststore_environment.append([value])
-        self.liststore_environment.append([""])
-
-    def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        """Tooltip handler for the environment variable treeview."""
-        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore_environment)
-
-    def on_env_key_press(self, widget, event):
-        """Allow deleting environment variable rows via the Delete key (but not the last empty row)."""
-        if event.keyval == Gdk.KEY_Delete:
-            selection = widget.get_selection()
-            model, treeiter = selection.get_selected()
-            if not treeiter:
-                return False
-            path = model.get_path(treeiter)
-            index = path.get_indices()[0]
-            if index == len(model) - 1:
-                return True
-            model.remove(treeiter)
-            return True
-        return False
+        """Collect non-empty rows from the environment list."""
+        return self.env_list.get_values()

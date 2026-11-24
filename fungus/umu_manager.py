@@ -15,7 +15,13 @@ from collections.abc import Callable
 
 import requests
 
+from fungus.constants import (
+    COMPAT_TOOLS_SUBPATH,
+    fungus_launcher_share_dir,
+    umu_run,
+)
 from fungus.logger import get_logger
+from fungus.path_manager import PathManager
 
 log = get_logger(__name__)
 
@@ -24,17 +30,11 @@ UMU_TAR_URL_TEMPLATE = (
 )
 UMU_VERSION_API = "https://api.github.com/repos/Open-Wine-Components/umu-launcher/releases"
 
-xdg_data_home = os.getenv("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
-UMU_INSTALL_DIR = os.path.join(xdg_data_home, "fungus-launcher")
+UMU_INSTALL_DIR = fungus_launcher_share_dir
 UMU_VERSION_FILE = os.path.join(UMU_INSTALL_DIR, "version.txt")
-UMU_BIN_PATH = os.path.join(UMU_INSTALL_DIR, "umu-run")
+# fungus.constants.umu_run is the single definition of this path (CLEANUP.md 3.10).
+UMU_BIN_PATH = str(umu_run)
 STEAMRT_CHECK_FILE = os.path.join(UMU_INSTALL_DIR, "steamrt.txt")
-
-# Path to the umu-run binary (may differ from UMU_BIN_PATH depending on deployment)
-def get_umu_run_path() -> str:
-    """Return the path to the umu-run binary."""
-    from fungus.constants import umu_run
-    return str(umu_run)
 
 
 def extract_proton_version(proton_dir: str | None) -> str | None:
@@ -308,13 +308,12 @@ def update_steam_runtime(
     Returns:
         A tuple ``(success, message)``.
     """
-    share_dir = os.getenv("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
-    proton_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
+    proton_path = Path(PathManager.user_data(COMPAT_TOOLS_SUBPATH)) / protonpath
 
     if not proton_path.is_dir():
         return (False, f"Proton path not found: {protonpath}")
 
-    umu_run_path = get_umu_run_path()
+    umu_run_path = UMU_BIN_PATH
     cmd = [umu_run_path, "wineprefixcreate", "/usr/bin/true"]
     env = os.environ.copy()
     env["GAMEID"] = "umu-update-handshake"

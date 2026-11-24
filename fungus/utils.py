@@ -18,17 +18,6 @@ from fungus.logger import get_logger
 
 log = get_logger(__name__)
 
-# Re-export pure utilities so existing imports from fungus.utils continue
-# to work without breaking.
-from fungus.utils_pure import (  # noqa: F401
-    format_title,
-    has_proton_installed,
-    is_executable_in_whitelist,
-    is_safe_prefix_path,
-    is_valid_prefix_path,
-    _resolve_runner_to_directory,
-)
-
 
 def _validate_text(entry):
     """Remove non-Latin alphabetic characters from a GTK Entry widget."""
@@ -50,9 +39,9 @@ def populate_combobox_with_runners(combobox):
     sorts them by natural version ordering (newest first), and sets the
     first item as active.  The cell renderer is configured for ellipsiation.
     """
-    from fungus.constants import share_dir
+    from fungus.constants import COMPAT_TOOLS_SUBPATH, share_dir
 
-    runner_path = f'{share_dir}/Steam/compatibilitytools.d/'
+    runner_path = f'{share_dir}/{COMPAT_TOOLS_SUBPATH}/'
     versions = []
 
     try:
