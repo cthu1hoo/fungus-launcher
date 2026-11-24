@@ -38,30 +38,6 @@ pyright:
 pytest:
   extends: .pytest
 
-build-43:
-  extends: .build
-  variables:
-    FEDORA_VERSION: 43
-
-deploy-43:
-  extends: .deploy
-  variables:
-    FEDORA_VERSION: 43
-  needs:
-    - job: build-43
-
-build-44:
-  extends: .build
-  variables:
-    FEDORA_VERSION: 44
-
-deploy-44:
-  extends: .deploy
-  variables:
-    FEDORA_VERSION: 44
-  needs:
-    - job: build-44
-
 build-45:
   extends: .build
   variables:
