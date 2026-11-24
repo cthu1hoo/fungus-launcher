@@ -28,6 +28,7 @@ import platform
 import re
 import shutil
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 
@@ -76,6 +77,15 @@ class RateLimited(Exception):
 # ---------------------------------------------------------------------------
 
 CACHE_TTL = 3600  # 1 hour
+
+# Upper bound on GitHub pagination.  Without it a repository with many releases
+# is walked page by page forever (CLEANUP.md 1.10).
+MAX_RELEASE_PAGES = 5
+
+# Connect/read timeout for the GitHub API.  The release download uses a longer
+# read timeout because archives are hundreds of megabytes.
+API_TIMEOUT = 15
+DOWNLOAD_TIMEOUT = 60
 
 
 def get_cache_dir():
@@ -137,24 +147,27 @@ def _fetch_with_cache(url, cache_dir=None):
 def fetch_releases(url):
     """Fetch and filter releases from a GitHub API URL.
 
-    Returns a list of release dicts.
+    Returns a list of release dicts.  Pagination is capped at
+    :data:`MAX_RELEASE_PAGES`; malformed entries and releases without a
+    ``tag_name`` are skipped rather than raising.
     """
-    page = 1
     releases = []
     seen_tags = set()
 
-    while True:
+    for page in range(1, MAX_RELEASE_PAGES + 1):
         response = requests.get(
-            url, params={"page": page, "per_page": 100}, timeout=15,
+            url, params={"page": page, "per_page": 100}, timeout=API_TIMEOUT,
         )
         if response.status_code == 200:
             page_releases = response.json()
             if not page_releases:
                 break
             releases.extend(page_releases)
-            page += 1
         elif response.status_code == 403:
-            body = response.json()
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
             if isinstance(body, dict) and "rate limit" in body.get(
                 "message", ""
             ).lower():
@@ -162,12 +175,17 @@ def fetch_releases(url):
             break
         else:
             break
+    else:
+        log.info("Stopped paginating %s after %d pages", url, MAX_RELEASE_PAGES)
 
     log.info("Fetched %d raw releases from %s", len(releases), url)
 
     filtered = []
     for release in releases:
-        tag_name = release["tag_name"]
+        tag_name = release.get("tag_name")
+        if not tag_name:
+            log.debug("Skipping release without a tag_name: %r", release)
+            continue
         if tag_name in seen_tags:
             continue
         seen_tags.add(tag_name)
@@ -198,7 +216,7 @@ def fetch_releases(url):
 
         assets = release.get("assets", [])
         has_valid_asset = any(
-            asset["name"].endswith((".tar.gz", ".tar.xz"))
+            asset.get("name", "").endswith((".tar.gz", ".tar.xz"))
             for asset in assets
         )
         if not has_valid_asset:
@@ -389,42 +407,49 @@ def download_and_extract(
     if not os.path.exists(STEAM_COMPATIBILITY_PATH):
         os.makedirs(STEAM_COMPATIBILITY_PATH)
 
-    response = requests.get(url, stream=True)
-    total_size = int(response.headers.get("content-length", 0))
-    downloaded_size = 0
-
-    tar_file_path = os.path.join(os.getcwd(), filename)
-    with open(tar_file_path, "wb") as file:
-        for data in response.iter_content(1024):
-            file.write(data)
-            downloaded_size += len(data)
-            progress = downloaded_size / total_size if total_size > 0 else 0
-            if progress_callback:
-                progress_callback(int(progress * 100))
-            if progress_value_callback:
-                progress_value_callback(progress)
-            if pending_callback:
-                pending_callback()
-        file.flush()
-        os.fsync(file.fileno())
-
-    # Extraction
-    if message_callback:
-        message_callback(f"Extracting {display_tag_name}...")
-    if progress_callback:
-        progress_callback(0)
-    if progress_value_callback:
-        progress_value_callback(0.0)
-    if button_update_callback:
-        button_update_callback("Extracting...")
-
-    while pending_callback and pending_callback():
-        time.sleep(0.01)
-
-    mode = "r:xz" if tar_file_path.endswith(".tar.xz") else "r:gz"
-    temp_dir = None  # cleaned up on failure
+    # The archive lands in a private staging directory, not os.getcwd(): a
+    # failed or interrupted download used to leave a several-hundred-megabyte
+    # tarball in whatever directory the Proton Manager was started from
+    # (CLEANUP.md 1.9).
+    staging_dir = tempfile.mkdtemp(prefix=f"fungus-proton-{tag_name}-")
+    tar_file_path = os.path.join(staging_dir, os.path.basename(filename))
+    temp_dir = None  # extraction target, cleaned up below
 
     try:
+        response = requests.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT)
+        total_size = int(response.headers.get("content-length", 0))
+        downloaded_size = 0
+
+        with open(tar_file_path, "wb") as file:
+            for data in response.iter_content(1024):
+                file.write(data)
+                downloaded_size += len(data)
+                progress = downloaded_size / total_size if total_size > 0 else 0
+                if progress_callback:
+                    progress_callback(int(progress * 100))
+                if progress_value_callback:
+                    progress_value_callback(progress)
+                if pending_callback:
+                    pending_callback()
+            file.flush()
+            os.fsync(file.fileno())
+
+        # Extraction
+        if message_callback:
+            message_callback(f"Extracting {display_tag_name}...")
+        if progress_callback:
+            progress_callback(0)
+        if progress_value_callback:
+            progress_value_callback(0.0)
+        if button_update_callback:
+            button_update_callback("Extracting...")
+
+        # Let the UI repaint once before the (blocking) extraction starts.
+        if pending_callback:
+            pending_callback()
+
+        mode = "r:xz" if tar_file_path.endswith(".tar.xz") else "r:gz"
+
         with tarfile.open(tar_file_path, mode) as tar:
             total_members = len(tar.getmembers())
             extracted_members = 0
@@ -459,8 +484,7 @@ def download_and_extract(
                 shutil.move(extracted_dir, STEAM_COMPATIBILITY_PATH)
 
             shutil.rmtree(temp_dir)
-
-        os.remove(tar_file_path)
+            temp_dir = None
 
         if button_update_callback:
             button_update_callback("Remove")
@@ -473,17 +497,13 @@ def download_and_extract(
             message_callback("Error during extraction")
         if button_update_callback:
             button_update_callback("Download")
-        # Clean up temp files on failure
-        try:
-            os.remove(tar_file_path)
-        except OSError:
-            pass
         if temp_dir:
             try:
                 shutil.rmtree(temp_dir)
             except OSError:
                 pass
     finally:
+        shutil.rmtree(staging_dir, ignore_errors=True)
         if button_enable_callback:
             button_enable_callback()
 

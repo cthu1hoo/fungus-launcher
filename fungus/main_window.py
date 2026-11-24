@@ -152,14 +152,15 @@ class Main(Gtk.ApplicationWindow):
     # ── Lifecycle & Config ───────────────────────────────────────────────
 
     def on_close(self, *_):
-        """Handle the delete-event by quitting the application."""
-        self.get_application().quit()
-        return False
+        """Handle the delete-event: stop the callback pump, then quit.
 
-    def on_destroy(self, *args):
-        """Handle the destroy signal by quitting the application."""
+        ``dispatcher.stop()`` removes the periodic GLib timeout that drains the
+        cross-thread callback queue.  Without it the source keeps running for the
+        lifetime of the process (CLEANUP.md 1.7).
+        """
         self.dispatcher.stop()
         self.get_application().quit()
+        return False
 
     def load_config(self):
         """Load start-maximized, show-hidden, and game-directories from config."""
@@ -324,17 +325,19 @@ class Main(Gtk.ApplicationWindow):
 
                 self.menu_item_title.get_child().set_text(title)
 
-                games_data = self.library.load_all()
-                for game_data in games_data:
-                    if game_data.gameid == game.gameid:
-                        game.playtime = game_data.playtime
-                        formatted = self.format_playtime(game.playtime)
-                        if not formatted:
-                            self.menu_item_playtime.hide()
-                        else:
-                            self.menu_item_playtime.show()
-                            self.menu_item_playtime.get_child().set_text(formatted)
-                        break
+                # The playtime may have been updated on disk by a finished
+                # fungus-run process.  Read just this game instead of every
+                # .ini in the library (CLEANUP.md 1.8).
+                stored = self.library.load(game.gameid)
+                if stored is not None:
+                    game.playtime = stored.playtime
+
+                formatted = self.format_playtime(game.playtime)
+                if not formatted:
+                    self.menu_item_playtime.hide()
+                else:
+                    self.menu_item_playtime.show()
+                    self.menu_item_playtime.get_child().set_text(formatted)
 
                 if game.hidden:
                     self.menu_item_hide.get_child().set_text("Remove from hidden")
@@ -757,7 +760,12 @@ class Main(Gtk.ApplicationWindow):
                     shutil.rmtree(prefix_path)
                 except PermissionError:
                     try:
-                        os.system(f'chmod -R u+rwX "{prefix_path}"')
+                        # argv form — the path is user-supplied, so it must not
+                        # be interpolated into a shell string (CLEANUP.md 1.6).
+                        subprocess.run(
+                            ["chmod", "-R", "u+rwX", prefix_path],
+                            check=False,
+                        )
                         shutil.rmtree(prefix_path)
                     except Exception as e2:
                         self.show_warning_dialog(

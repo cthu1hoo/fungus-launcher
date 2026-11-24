@@ -93,8 +93,8 @@ template) is left open and is not ours to fix. See the notes under each task.
 
 Low risk, no API change, no behaviour change for the default setup.
 
-Split into **1A** (launch path: 1.1–1.5 + 5.1) and **1B** (UI and Proton
-Manager: 1.6–1.11) so each MR stays reviewable.
+Split into **1A** (launch path: 1.1–1.5 + 5.1) and **1B** (UI, Proton Manager and
+the remaining sandbox binds: 1.6–1.12). **Both are complete.**
 
 - [x] **1.1** `fungus/logger.py:48-68` — `get_logger()` attaches the shared handler to
       whichever logger is created first instead of to the root logger.
@@ -131,40 +131,63 @@ Manager: 1.6–1.11) so each MR stays reviewable.
       Covered by `tests/test_sandbox_paths.py` (splitting and quoting); the existing
       `test_run_manager.py::test_game_arguments_appended` still passes unchanged.
       The dead `# inner_cmd = ["/bin/bash", "-c", ...]` comment next to it was removed.
-- [ ] **1.6** `fungus/main_window.py:760` — `os.system(f'chmod -R u+rwX "{prefix_path}"')`
-      interpolates a user path into a shell string.
-      Fix: `subprocess.run(["chmod", "-R", "u+rwX", prefix_path], check=False)`.
-- [ ] **1.7** `fungus/main_window.py:159-162` — `on_destroy` is never connected, so
-      `dispatcher.stop()` never runs and the 50 ms pump timeout lives for the session.
-      Fix: connect `destroy` in `__init__`, or call `dispatcher.stop()` from `on_close`.
-- [ ] **1.8** `fungus/main_window.py:327` — `on_item_right_click` calls
-      `self.library.load_all()` (reads every game INI per right-click) just to find one
-      playtime. Fix: `self.library.load(game.gameid)`.
-- [ ] **1.9** `fungus/proton_manager.py:396` — the release archive is written to
-      `os.getcwd()`; a killed process leaves a tarball behind.
-      Fix: `tempfile.TemporaryDirectory()` (mirror what `umu_manager.download_umu_run`
-      already does).
-- [ ] **1.10** `fungus/proton_manager.py:137-175` — `fetch_releases()` paginates with no
-      cap and indexes `release["tag_name"]` unguarded (`:170`).
-      Fix: cap pages (e.g. 5), use `release.get("tag_name")`, skip malformed entries.
-- [ ] **1.11** `fungus/add_game_dialog.py:581,828` — `subprocess.run(f'icoextract "..."',
-      shell=True)` with interpolated paths. Fix: argv form, no `shell=True`.
-      (Fold into **3.3** if the icon helper is extracted first.)
-- [ ] **1.12** Found while fixing 1.2: `SYSTEM_RO_BINDS` binds `/usr/lib64` and
-      `/usr/bin` unconditionally. bwrap aborts on a missing source, so the sandbox
-      cannot start on a distro without `/usr/lib64` (Debian/Ubuntu, and any dev
-      build made there). Apply the same existence filter used by
-      `GameLauncher._home_shared_binds()`, or make the list distro-aware.
+- [x] **1.6** `fungus/main_window.py:760` — `os.system(f'chmod -R u+rwX "{prefix_path}"')`
+      interpolated a user path into a shell string. Now
+      `subprocess.run(["chmod", "-R", "u+rwX", prefix_path], check=False)`.
+- [x] **1.7** `fungus/main_window.py:159-162` — `on_destroy` was never connected, so
+      `dispatcher.stop()` never ran and the 50 ms pump timeout lived for the whole
+      session. Chose the `on_close` route: `on_close` now calls
+      `self.dispatcher.stop()` before quitting, and `on_destroy` is deleted. This
+      also completes the `on_destroy` bullet of **2.3**.
+- [x] **1.8** `fungus/main_window.py:327` — `on_item_right_click` called
+      `self.library.load_all()` (one INI read per game, per right-click) to find a
+      single playtime. Now `self.library.load(game.gameid)`.
+- [x] **1.9** `fungus/proton_manager.py:396` — the release archive was written to
+      `os.getcwd()`; a killed or failed download left a several-hundred-megabyte
+      tarball in whatever directory the Proton Manager was started from. Now staged
+      in a `tempfile.mkdtemp()` directory that is removed in a `finally`. The
+      download also moved inside the `try` (a connection error used to escape the
+      function entirely) and gained a 60 s socket timeout — the request previously
+      had none and could hang forever. Covered by
+      `tests/test_proton_manager.py::TestDownloadAndExtract`.
+- [x] **1.10** `fungus/proton_manager.py:137-175` — `fetch_releases()` paginated with
+      no cap and indexed `release["tag_name"]` unguarded. Now capped at
+      `MAX_RELEASE_PAGES = 5`, releases without a `tag_name` and assets without a
+      `name` are skipped, and a non-JSON 403 body no longer raises. Covered by
+      `tests/test_proton_manager.py::TestFetchReleasesHardening`.
+- [x] **1.11** `fungus/add_game_dialog.py:581,828` — `subprocess.run(f'icoextract "..."',
+      shell=True)` with interpolated paths. Both call sites now use argv form.
+      **3.3** still applies (the two blocks remain near-duplicates).
+- [x] **1.12** `SYSTEM_RO_BINDS` bound `/usr/lib64` and `/usr/bin` unconditionally.
+      bwrap 0.12.0 aborts with `Can't find source path` rather than skipping a
+      missing source, so the sandbox could not start at all on a distro without
+      `/usr/lib64` (Debian, Ubuntu — i.e. any dev build made in this container).
+      Added `GameLauncher._existing_binds()`, applied to `SYSTEM_RO_BINDS` and
+      reused by `_home_shared_binds()`. Covered by
+      `tests/test_sandbox_paths.py::TestSystemBindExistence`.
+
+Also fixed while in the area: `fungus-proton-manager.py:_gtk_events_pending` claimed
+in its docstring to "always return True to keep pumping" while returning `None`.
+Returning `True` would have spun `download_and_extract`'s pre-extraction loop
+forever, so the loop was replaced with a single explicit pump call and the
+docstring corrected.
+
+**Not covered by tests:** 1.6, 1.7, 1.8 and 1.11 are UI code that the suite still
+does not execute (only `tests/test_imports.py` imports those modules). They need
+smoke items **S6, S7, S13, S15, S16** and a normal app shutdown.
 
 Manual smoke for Phase 1: launch a game with a protonfix set (check playtime is
 recorded), launch with multi-word game arguments, delete a game with a prefix,
 run the Proton Manager download.
 
+**1A verified on a real desktop** (RPM build, 2026-11-24): game launches
+normally — S1, S2, S3, S20 pass.
+
 For 1A the sandbox was additionally smoke-tested by hand: the generated bwrap
 argv was executed with `--proc` removed (this container cannot mount proc) and
 the sandbox started with `/usr` read-only, the custom-`XDG_DATA_HOME` `Steam`
-directory, `/tmp` and `/dev` all present. Items S1–S3, S20 still need a real
-desktop run.
+directory, `/tmp` and `/dev` all present. **1B still needs a desktop run:**
+S6, S7, S13, S15, S16 plus a normal app shutdown.
 
 ---
 
@@ -185,7 +208,7 @@ references outside its own definition.
         is the only place they exist;
       - `save_games` (`:1045`) and the `self._deleted_gameid` bookkeeping (`:774`);
       - `add_shortcut` (`:1059`);
-      - `on_destroy` (`:159`) if **1.7** chose the `on_close` route;
+      - ~~`on_destroy` (`:159`)~~ — already removed by **1.7**;
       - `self.processes = {}` (`:66`);
       - `self.flowbox_child` as an instance attribute (`:59,449-477`) — make it local
         to `add_item_list`.
@@ -409,4 +432,6 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
 | 2026-10-09 | 0.1-0.3 done, 0.4-0.8 opened | [MR 49](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/49) → `dev` | Baseline recorded: 272 tests, pyright 0/0/0, ruff/signals/meson clean (CI pipeline 72137, reproduced locally). `TESTING.md` added. Dev container now runs the full suite (apt `python3-gi` + `gir1.2-gtk-3.0`, `.venv --system-site-packages`). `build-45` red for infra reasons. |
 | 2026-11-24 | 0.4, 0.5, 7.2 done; 0.6 resolved | [MR 50](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/50) → `dev` | `tests/test_imports.py` imports all 20 modules for real in a subprocess; `apt-packages.txt` now installs `gir1.2-gtk-3.0`. CI proof: job 155422 installed the GTK 3 typelib, collected 273 items and ran `tests/test_imports.py` (not skipped) — 273 passed. Fedora 45 mirror 404 was transient. |
 | 2026-11-24 | 1.1-1.5, 5.1, 5.5 done; 1.12 opened | [MR 51](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/51) → `dev` | Launch-path fixes: root logger handler, `PathManager`-based home binds (plus skipping missing sources — bwrap aborts on them), `PathManager` Steam Runtime path, playtime under `game.gameid`, `shlex.split` game arguments. New `test_sandbox_paths.py` / `test_logger.py` / `test_playtime.py`; 14 of 18 fail against the old code. CI job shows 291 passed. **Needs a real desktop smoke run (S1, S2, S3, S20).** |
+| 2026-11-24 | 1A smoke-tested on a real desktop | — | RPM build, game launches normally: S1, S2, S3, S20 pass. |
+| 2026-11-24 | 1.6-1.12 done | [MR 52](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/52) → `dev` | chmod argv, callback pump stopped on close (`on_destroy` deleted), single-game playtime read, Proton archive staged in a temp dir + download timeout + error handling, pagination cap and malformed-entry guards, icoextract argv, `_existing_binds()` for `/usr/lib64`. 10 new tests, 8 fail against the old code. CI: 302 passed. **Needs a desktop run: S6, S7, S13, S15, S16 + clean shutdown.** |
 |      |            |             |       |

@@ -193,3 +193,44 @@ class TestSteamRuntimeCheck:
         (xdg_tree["home"] / ".local" / "share" / "umu" / "steamrt4").mkdir(parents=True)
 
         assert launcher._check_steam_runtime() is False
+
+
+class TestSystemBindExistence:
+    """CLEANUP.md 1.12 — bwrap aborts on a missing bind source.
+
+    ``SYSTEM_RO_BINDS`` lists ``/usr/lib64``, which does not exist on
+    Debian/Ubuntu and derivatives, so the sandbox could not start there at all.
+    """
+
+    def test_existing_binds_drops_missing_sources(self):
+        entries = [
+            ("--ro-bind", "/usr", "/usr"),
+            ("--ro-bind", "/definitely-not-here", "/lib64"),
+        ]
+
+        assert GameLauncher._existing_binds(entries) == [("--ro-bind", "/usr", "/usr")]
+
+    def test_missing_system_bind_is_absent_from_the_command(self, launcher, game, monkeypatch):
+        monkeypatch.setattr(
+            GameLauncher,
+            "SYSTEM_RO_BINDS",
+            [
+                ("--ro-bind", "/usr", "/usr"),
+                ("--ro-bind", "/definitely-not-here", "/lib64"),
+            ],
+        )
+
+        args, _env, _cmd = launcher.build_bwrap_command(game, [], {}, {})
+        binds = _binds(args)
+
+        assert ("--ro-bind", "/definitely-not-here", "/lib64") not in binds
+        assert ("--ro-bind", "/usr", "/usr") in binds
+
+    def test_default_system_binds_are_all_present_on_this_host(self, launcher, game):
+        """Guards the filter itself: every default bind must survive here."""
+        args, _env, _cmd = launcher.build_bwrap_command(game, [], {}, {})
+        sources = _bound_sources(args)
+
+        assert "/usr" in sources
+        assert "/etc" in sources
+        assert "/tmp" in sources
