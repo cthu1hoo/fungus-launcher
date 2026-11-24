@@ -93,6 +93,27 @@ so it does not touch the developer's real config (see CLEANUP.md 5.10 for why
 that matters). `Xvfb` comes from `xvfb-run` / `xorg-x11-server-Xvfb`; CI has no
 display, so this stays a local check.
 
+### Configure-time substitution smoke (optional)
+
+```bash
+.venv/bin/pip install meson ninja
+PATH="$PWD/.venv/bin:$PATH" meson setup /tmp/meson-probe .
+head -14 /tmp/meson-probe/fungus-launcher
+```
+
+The three entry points are `configure_file` inputs, so `@IS_RPM_BUILD@` and
+`@PYTHON_SITE_PACKAGES@` are replaced at build time and never appear in the
+source that `pytest` sees. After touching that bootstrap, confirm the generated
+files substitute correctly and that no `@…@` placeholder survives:
+
+```bash
+grep -n '@[A-Z_]*@' /tmp/meson-probe/fungus-launcher /tmp/meson-probe/fungus-run \
+    /tmp/meson-probe/fungus-proton-manager
+```
+
+`ninja` must be on `PATH`, not just in the venv, or `meson setup` fails with
+"Could not detect Ninja".
+
 ## 3. What the automated checks do **not** cover
 
 - `main_window`, `settings_dialog`, `add_game_dialog`, `dialogs`,
