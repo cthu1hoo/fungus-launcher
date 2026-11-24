@@ -781,6 +781,6 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         """Pre-populate the environment list from a Game object."""
         self.env_list.set_values(game.environment)
 
-    def _collect_environment_vars(self) -> list[str]:
+    def collect_environment_vars(self) -> list[str]:
         """Collect non-empty rows from the environment list."""
         return self.env_list.get_values()
