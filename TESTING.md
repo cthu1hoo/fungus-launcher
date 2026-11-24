@@ -50,8 +50,9 @@ inside a clean checkout, so that is fine there.
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
-**Current baseline after CLEANUP.md 0.4: 273 passed** (the extra test is
-`tests/test_imports.py`), verified in CI job 155422. Everything else unchanged.
+**Current baseline after CLEANUP.md 1A: 291 passed** (`tests/test_imports.py`,
+`tests/test_sandbox_paths.py`, `tests/test_logger.py`, `tests/test_playtime.py`).
+After 0.4 it was 273. Everything else unchanged.
 
 ### Import smoke check
 
@@ -76,7 +77,7 @@ typelib is not, it fails and points at `apt-packages.txt` and §1 above.
   suite fails.
 - Nothing launches the real `bwrap` command. The sandbox is only asserted
   against a constructed argument list.
-- No coverage of `GameLauncher.start()`, `cleanup()`, `_kill_children()`.
+- No coverage of `GameLauncher.start()` or `_kill_children()`.
   Tracked as CLEANUP.md 5.2.
 
 So: **run the manual checklist in section 4 for any change that touches
@@ -84,6 +85,31 @@ So: **run the manual checklist in section 4 for any change that touches
 `_window.py` / `_dialog.py`.**
 
 ## 4. Manual smoke checklist
+
+### Optional: running the real sandbox locally
+
+`apt-get install bubblewrap` lets you execute the generated argv directly, which
+is the fastest way to check a bind change:
+
+```sh
+.venv/bin/python -c "
+import os, subprocess
+from fungus.game_launcher import GameLauncher
+from fungus.game_model import Game
+gl = GameLauncher(Game(gameid='smoke', path='/bin/true', prefix='/tmp/pref'))
+args, env, inner = gl.build_bwrap_command(gl.game, ['/tmp'], {}, {})
+print(subprocess.run(args + ['/usr/bin/env','sh','-c','echo ok'],
+                     capture_output=True, text=True, check=False).stderr)
+"
+```
+
+Inside the dev container bwrap fails for environmental reasons rather than code
+ones — typically `Can't mount proc on /proc: Operation not permitted` (nested
+containers cannot mount proc, drop the `--proc /proc` pair from the argv to
+smoke-test the rest), or `Can't find source path …: Permission denied` when the
+container cannot read the real `$HOME`. Both are noise; a real failure looks
+like `Can't find source path <path>: No such file or directory`, which is what
+CLEANUP.md 1.2 prevents.
 
 Setup: a machine with a Wine prefix and one working Proton + UMU Steam Runtime.
 Keep a terminal open running `./build/bin/fungus-launcher -v`.
