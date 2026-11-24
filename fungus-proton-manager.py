@@ -49,6 +49,7 @@ def main() -> None:
 from fungus.proton_manager import (
     DEFAULT_UPSTREAM_URLS,
     RATE_LIMITED_MSG,
+    RateLimitError,
     clear_cache,
     download_and_extract,
     fetch_all_releases,
@@ -230,8 +231,12 @@ class ProtonDownloader(Gtk.Dialog):
 
             result = GLib.idle_add(self._render_releases, ge_releases, em_releases)
             log.debug("GLib.idle_add returned: %s", result)
+        except RateLimitError as e:
+            # GitHub rate limit: show the prepared message instead of the raw
+            # exception text (CLEANUP.md 2.9).
+            log.error("Rate limited: %s", e)
+            GLib.idle_add(self._render_rate_limited)
         except Exception as e:
-            # RateLimitError (and everything else) lands here
             log.error("Exception: %s", e)
             GLib.idle_add(self._render_error, str(e))
 
