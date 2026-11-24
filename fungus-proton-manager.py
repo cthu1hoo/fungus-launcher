@@ -26,6 +26,7 @@ from gi.repository import Gtk, GLib  # type: ignore
 from fungus.dark_theme import apply_dark_theme
 from fungus.logger import get_logger, set_level
 from fungus.path_manager import PathManager
+from fungus.ui_helpers import pad
 import logging
 
 
@@ -74,10 +75,7 @@ class ProtonDownloader(Gtk.Dialog):
 
         # ── Layout ──────────────────────────────────────────────────────
         frame = Gtk.Frame()
-        frame.set_margin_start(10)
-        frame.set_margin_end(10)
-        frame.set_margin_top(10)
-        frame.set_margin_bottom(10)
+        pad(frame, top=10, start=10, end=10, bottom=10)
 
         self.content_area = self.get_content_area()
         self.content_area.set_border_width(0)
@@ -88,15 +86,11 @@ class ProtonDownloader(Gtk.Dialog):
         self.content_area.add(frame)
 
         self.progress_label = Gtk.Label(label="")
-        self.progress_label.set_margin_start(10)
-        self.progress_label.set_margin_end(10)
-        self.progress_label.set_margin_bottom(10)
+        pad(self.progress_label, start=10, end=10, bottom=10)
         self.content_area.add(self.progress_label)
 
         self.progress_bar = Gtk.ProgressBar()
-        self.progress_bar.set_margin_start(10)
-        self.progress_bar.set_margin_end(10)
-        self.progress_bar.set_margin_bottom(10)
+        pad(self.progress_bar, start=10, end=10, bottom=10)
         self.content_area.add(self.progress_bar)
 
         self.notebook = Gtk.Notebook()
@@ -117,10 +111,7 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_ge.attach(self._loading_label_ge, 0, 0, 2, 1)
         scroll_ge = Gtk.ScrolledWindow()
         scroll_ge.set_size_request(400, 400)
-        scroll_ge.set_margin_top(10)
-        scroll_ge.set_margin_bottom(10)
-        scroll_ge.set_margin_start(10)
-        scroll_ge.set_margin_end(10)
+        pad(scroll_ge, top=10, start=10, end=10, bottom=10)
         scroll_ge.add(self.grid_ge)
 
         tab_box_ge = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -143,10 +134,7 @@ class ProtonDownloader(Gtk.Dialog):
         self.grid_em.attach(self._loading_label_em, 0, 0, 2, 1)
         scroll_em = Gtk.ScrolledWindow()
         scroll_em.set_size_request(400, 400)
-        scroll_em.set_margin_top(10)
-        scroll_em.set_margin_bottom(10)
-        scroll_em.set_margin_start(10)
-        scroll_em.set_margin_end(10)
+        pad(scroll_em, top=10, start=10, end=10, bottom=10)
         scroll_em.add(self.grid_em)
 
         tab_box_em = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -170,8 +158,7 @@ class ProtonDownloader(Gtk.Dialog):
         self._refresh_button.set_tooltip_text("Refresh releases list")
         self._refresh_button.connect("clicked", self._on_refresh_clicked)
         self._refresh_button.set_sensitive(False)
-        self._refresh_button.set_margin_end(10)
-        self._refresh_button.set_margin_bottom(10)
+        pad(self._refresh_button, end=10, bottom=10)
         action_area.pack_start(self._refresh_button, False, False, 0)
         self._refresh_button.show()
 

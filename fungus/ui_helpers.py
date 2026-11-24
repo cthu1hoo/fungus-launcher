@@ -163,3 +163,16 @@ class EnvVarList(Gtk.ScrolledWindow):
             tooltip.set_text(value)
             return True
         return False
+
+
+def pad(widget, *, top: int = 0, start: int = 0, end: int = 0, bottom: int = 0) -> None:
+    """Set a widget's four margins in one call (CLEANUP.md 3.8).
+
+    The layout code used to spell the same group out two to four lines at a
+    time — 141 ``set_margin_*`` calls, almost all of them ``10``.  Unset sides
+    keep GTK's default of ``0``.
+    """
+    widget.set_margin_top(top)
+    widget.set_margin_start(start)
+    widget.set_margin_end(end)
+    widget.set_margin_bottom(bottom)

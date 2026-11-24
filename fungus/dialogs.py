@@ -7,6 +7,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk # type: ignore
 
 from fungus.constants import fungus_png
+from fungus.ui_helpers import pad
 
 
 def show_warning_dialog(
@@ -227,10 +228,7 @@ def create_error_dialog(
     content_area.set_hexpand(True)
 
     box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-    box_top.set_margin_start(20)
-    box_top.set_margin_end(20)
-    box_top.set_margin_top(20)
-    box_top.set_margin_bottom(20)
+    pad(box_top, top=20, start=20, end=20, bottom=20)
 
     label = Gtk.Label(label=primary)
     label.set_halign(Gtk.Align.CENTER)
@@ -260,9 +258,7 @@ def create_error_dialog(
     button_ok.connect("clicked", lambda w: dialog.response(Gtk.ResponseType.OK))
 
     box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-    box_bottom.set_margin_start(10)
-    box_bottom.set_margin_end(10)
-    box_bottom.set_margin_bottom(10)
+    pad(box_bottom, start=10, end=10, bottom=10)
     box_bottom.pack_start(button_ok, True, True, 0)
 
     content_area.add(box_top)

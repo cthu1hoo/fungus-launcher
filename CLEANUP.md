@@ -378,41 +378,16 @@ GTK 4 if that typelib were installed. Both versions are now pinned.
         keyword arguments — the hand-built one had both and the shared helper had
         neither.
 
-- [ ] **3.8** Margin boilerplate — 95 `set_margin_*` calls
-      (`add_game_dialog.py` 52, `settings_dialog.py` 43, `main_window.py` 21).
-      Add `fungus/ui_helpers.py: pad(widget, top=…, start=…, end=…, bottom=…)`.
-      Also collapse the repeated "grid with row/column spacing + margins" setup.
-- [x] **3.9** `Steam/compatibilitytools.d` was spelled in 5 places. `constants.py`
-      now defines **`COMPAT_TOOLS_SUBPATH = "Steam/compatibilitytools.d"`** and every
-      caller joins it to its own base (`proton_manager`, `utils_pure`, `utils`,
-      `game_launcher`, `umu_manager`).
-      **Deliberate deviation from the plan:** it is a *fragment*, not a resolved
-      `compat_tools_dir` path. `PathManager.user_data()` reads `XDG_DATA_HOME` at call
-      time and several tests patch `fungus.constants.share_dir` or the environment
-      after import; an import-time absolute path would freeze the value and silently
-      break them.
-- [x] **3.10** `umu_run` had two definitions: `constants.py` and
-      `umu_manager.UMU_BIN_PATH`, the latter rebuilt from its own
-      `os.getenv("XDG_DATA_HOME")`. `umu_manager` now imports the single definition
-      (`UMU_BIN_PATH = str(umu_run)`) and derives `UMU_INSTALL_DIR` from
-      `constants.fungus_launcher_share_dir`. `get_umu_run_path()` — a function whose
-      whole body was `return str(constants.umu_run)` — is deleted, along with its two
-      tests; 11 test patches moved to `UMU_BIN_PATH`. `update_steam_runtime()` now
-      builds the Proton path with `PathManager.user_data(COMPAT_TOOLS_SUBPATH)`, which
-      reads `XDG_DATA_HOME` at call time exactly like the hand-rolled `os.getenv` it
-      replaces.
-- [x] **3.11** Deleted the `fungus/utils.py` re-export shim. The three importers that
-      wanted pure helpers (`add_game_dialog`, `game_launcher`, `main_window`) now
-      import from `fungus.utils_pure`; nothing imported the re-exported names from
-      `fungus.utils` any other way, and the test suite already used `utils_pure`.
-- [x] **3.12** Deleted the wrappers. `settings_dialog.show_warning_dialog` was
-      **fully dead** — no `self.` call existed. In `main_window`, the
-      `show_warning_dialog` method *shadowed the imported function of the same name*,
-      and `set_image_shortcut_icon` / `remove_shortcut` did the same; all three are
-      gone and the four call sites call the module functions directly (the two
-      positional `text2` arguments became the explicit `secondary=` keyword).
-      The now-empty "Dialogs (Warning, Logs)" and "Shortcut & Icon Helpers" section
-      headers went with them.
+- [x] **3.8** Margin boilerplate — **141** `set_margin_*` calls (the original estimate of
+      95 was low), almost always in groups of two to four on one widget with the same
+      value. `pad(widget, top=…, start=…, end=…, bottom=…)` in `fungus/ui_helpers.py`
+      replaces 134 of them with 39 calls; the 7 left are single-sided and stay.
+      Equivalence is **measured, not eyeballed**: a script walked the widget tree of
+      `Main`, `SettingsDialog` and `AddGame` under Xvfb and printed all four margins of
+      every node — 167 nodes, byte-identical before and after. Separately, the 134
+      removed calls map 1:1 onto 134 keyword arguments in the new calls, so no margin
+      was dropped or overwritten.
+      Also removed a commented-out `#self.label_miscellaneous.set_margin_top(10)`.
 
 Manual smoke for Phase 3: full pass of the Phase 0.2 checklist.
 
@@ -561,4 +536,5 @@ does not get re-litigated.
 | 2026-11-24 | 3B dialogs and icon extraction | [MR 56](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/56) → `dev` | 3.3 `extract_icon_from_exe()` replaces two ~35-line copies; returns an `IconExtraction` NamedTuple so the "no icons" vs "icoextract failed" distinction (which decides whether the preview resets) survives. 3.6 the two pre-launch dialogs became one `PreLaunchWarningDialog(parent, blocker)` + a text table keyed by the same blocker strings; five raw `Gtk.MessageDialog`s in `settings_dialog` now call `dialogs.show_message()`; the 44-line hand-built dialog in `add_game_dialog` is a 7-line `create_error_dialog()` call — the helper gained `parent` and `modal` so transience and modality are unchanged. Bonus: `shortcuts.py` imported Gtk/GdkPixbuf without `gi.require_version`. 5 new tests, 299 passed. |
 | 2026-11-24 | 3C subprocess helper + validate_fields | [MR 57](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/57) → `dev` | 3.2 four copies of "run a subprocess in a thread behind an invisible modal blocker" now call `run_blocking()` in the new `fungus/ui_helpers.py`; the helper creates the blocker before starting the thread, which the four copies did not (latent race if the child exited immediately). 3.7 `validate_fields()` is table-driven over `REQUIRED_FIELDS`; 6 new tests pass against both the old and new implementations, so parity is proven rather than asserted. Production −77 LOC. 305 passed. |
 | 2026-11-24 | 3D environment list widget | [MR 58](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/58) → `dev` | 3.5 the two private environment-variable liststores collapse into `EnvVarList` in `fungus/ui_helpers.py`; both dialogs now expose `env_list` and eight handlers plus two widget attributes are gone. Added `scripts/ui_smoke.py`: builds `SettingsDialog`, `AddGame` and `Main` under Xvfb and asserts the wiring `pytest` cannot reach (no display there). Found **5.10** while writing it — `ConfigManager` binds its path at import time, so the `tmp_config_dir` fixture does not isolate it. 305 passed. |
+| 2026-11-24 | 3E margin boilerplate | [MR 59](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/59) → `dev` | 3.8 `pad()` in `fungus/ui_helpers.py` replaces 134 of the 141 `set_margin_*` calls with 39 calls across six files. Proven equivalent: a widget-tree margin dump of `Main`, `SettingsDialog` and `AddGame` under Xvfb is byte-identical (167 nodes), and the 134 removed calls map 1:1 onto the new keyword arguments. 305 passed. |
 |      |            |             |       |
