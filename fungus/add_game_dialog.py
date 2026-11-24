@@ -15,7 +15,6 @@ import threading
 import webbrowser
 
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
-from PIL import Image
 
 from fungus.config_manager import ConfigManager
 from fungus.logger import get_logger
@@ -28,9 +27,11 @@ from fungus.constants import (
     prefixes_dir,
 )
 from fungus.dispatcher import GtkDispatcher
+from fungus.dialogs import create_error_dialog
 
 from fungus.shortcuts import (
     set_default_icon,
+    extract_icon_from_exe,
     find_largest_resolution,
     make_scaled_image,
 )
@@ -575,24 +576,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 os.makedirs(self.icon_directory)
 
             try:
-                # argv form — the exe path is user-supplied and must not be
-                # interpolated into a shell string (CLEANUP.md 1.11).
-                result = subprocess.run(
-                    ["icoextract", path, self.icon_extracted],
-                    text=True, capture_output=True, check=False,
+                extraction = extract_icon_from_exe(
+                    path, self.icon_extracted, self.icon_converted
                 )
-
-                if result.returncode != 0:
-                    if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
-                        log.debug("The file does not contain icons.")
-                        self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-                    else:
-                        log.error("Error extracting icon: %s", result.stderr)
-                else:
-                    img = Image.open(self.icon_extracted)
-                    img.save(self.icon_converted)
-                    if os.path.isfile(self.icon_extracted):
-                        os.remove(self.icon_extracted)
+                if extraction.png_path is None and extraction.no_icons:
+                    self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
 
             except Exception as e:
                 log.error("An error occurred: %s", e)
@@ -630,50 +618,13 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         if response == Gtk.ResponseType.ACCEPT:
             file_path = filechooser.get_filename()
             if not file_path or not is_valid_image(file_path):
-                dialog_image = Gtk.Dialog(title="Fungus Launcher", transient_for=self, modal=True)
-                dialog_image.set_resizable(False)
-                dialog_image.set_icon_from_file(fungus_png)
-
-                label = Gtk.Label()
-                label.set_label("The selected file is not a valid image.")
-                label.set_halign(Gtk.Align.CENTER)
-
-                label2 = Gtk.Label()
-                label2.set_label("Please choose another one.")
-                label2.set_halign(Gtk.Align.CENTER)
-
-                button_yes = Gtk.Button(label="Ok")
-                button_yes.set_size_request(150, -1)
-                button_yes.connect("clicked", lambda x: dialog_image.response(Gtk.ResponseType.YES))
-
-                content_area = dialog_image.get_content_area()
-                content_area.set_border_width(0)
-                content_area.set_halign(Gtk.Align.CENTER)
-                content_area.set_valign(Gtk.Align.CENTER)
-                content_area.set_vexpand(True)
-                content_area.set_hexpand(True)
-
-                box_top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-                box_top.set_margin_start(20)
-                box_top.set_margin_end(20)
-                box_top.set_margin_top(20)
-                box_top.set_margin_bottom(20)
-
-                box_bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-                box_bottom.set_margin_start(10)
-                box_bottom.set_margin_end(10)
-                box_bottom.set_margin_bottom(10)
-
-                box_top.pack_start(label, True, True, 0)
-                box_top.pack_start(label2, True, True, 0)
-                box_bottom.pack_start(button_yes, True, True, 0)
-
-                content_area.add(box_top)
-                content_area.add(box_bottom)
-
-                dialog_image.show_all()
-                dialog_image.run()
-                dialog_image.destroy()
+                create_error_dialog(
+                    "Fungus Launcher",
+                    "The selected file is not a valid image.",
+                    "Please choose another one.",
+                    parent=self,
+                    modal=True,
+                )
             else:
                 shutil.copyfile(file_path, self.icon_temp)
                 self.button_shortcut_icon.set_image(make_scaled_image(self.icon_temp))
@@ -789,25 +740,14 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 os.makedirs(self.icon_directory)
 
             try:
-                # argv form — see CLEANUP.md 1.11.
-                result = subprocess.run(
-                    ["icoextract", path, self.icon_extracted],
-                    text=True, capture_output=True, check=False,
+                extraction = extract_icon_from_exe(
+                    path, self.icon_extracted, self.icon_converted
                 )
 
-                if result.returncode != 0:
-                    if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
-                        log.debug("The file does not contain icons.")
+                if extraction.png_path is None:
+                    if extraction.no_icons:
                         self.button_shortcut_icon.set_image(self.set_image_shortcut_icon())
-                    else:
-                        log.error("Error extracting icon: %s", result.stderr)
                 else:
-                    img = Image.open(self.icon_extracted)
-                    img.save(self.icon_converted)
-
-                    if os.path.isfile(self.icon_extracted):
-                        os.remove(self.icon_extracted)
-
                     largest_image = find_largest_resolution(self.icon_directory)
                     if largest_image is not None:
                         shutil.move(largest_image, os.path.expanduser(self.icon_temp))

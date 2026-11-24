@@ -319,10 +319,18 @@ helper (3.2), **3D** the environment list widget and `validate_fields` (3.5, 3.7
       `add_game_dialog.py:492-548` (`on_button_run_clicked`), `:722-751` (winecfg),
       `:753-782` (winetricks), `settings_dialog.py:535-575` (proton manager).
       Extract one helper, e.g. `run_blocking(parent, cmd, on_finished)`.
-- [ ] **3.3** Icon extraction via `icoextract` — 2 copies (~35 LOC each) at
-      `add_game_dialog.py:578-600` and `:825-850`. Extract
-      `extract_icon_from_exe(path) -> str | None` into `fungus/shortcuts.py`.
-      Fold **1.11** in here.
+- [x] **3.3** Icon extraction — `extract_icon_from_exe(exe_path, ico_dest, png_dest)`
+      in `fungus/shortcuts.py` replaces both ~35-line copies in `add_game_dialog`.
+      It returns an `IconExtraction` NamedTuple `(png_path, no_icons)` because the
+      caller resets its preview **only** when the executable has no icons
+      (`NoIconsAvailableError` / `PEFormatError`), not when `icoextract` genuinely
+      failed — a plain `str | None` would have merged those two cases.
+      `subprocess` and `PIL.Image` moved into `shortcuts.py`; `add_game_dialog` no
+      longer imports PIL. Covered by `tests/test_icon_extraction.py` (5 tests,
+      including that the path is passed as an argv entry — the **1.11** guarantee).
+Also fixed while in `shortcuts.py`: it imported `Gtk` and `GdkPixbuf` **without ever
+calling `gi.require_version`**, which emitted a `PyGIWarning` and would have loaded
+GTK 4 if that typelib were installed. Both versions are now pinned.
 - [x] **3.4** Scaled icon widget — added `make_scaled_image(path, size=50)` to
       `fungus/shortcuts.py` and replaced all five copies (`shortcuts.py` ×2,
       `add_game_dialog.py` ×2, `main_window.py` ×1 at size 40). `GdkPixbuf` became an
@@ -334,13 +342,21 @@ helper (3.2), **3D** the environment list widget and `validate_fields` (3.5, 3.7
       `on_env_key_press`, `_on_env_query_tooltip`) — ~60 duplicated LOC.
       Extract `EnvVarListWidget` (a small `Gtk.ScrolledWindow` subclass with
       `get_values()` / `set_values()`).
-- [ ] **3.6** Dialogs:
-      - `dialogs.py:96-140` `GameDirectoriesNotConfiguredDialog` and
-        `:143-172` `UmuLauncherNotInstalledDialog` differ only in text → one class;
-      - `settings_dialog.py:637-672` builds three identical `Gtk.MessageDialog`s in
-        `_on_umu_download_done` → one `show_info(parent, text, secondary)` helper;
-      - `add_game_dialog.py:631-673` hand-builds a 40-line dialog that
-        `dialogs.create_error_dialog()` already provides.
+- [x] **3.6** Dialogs:
+      - `GameDirectoriesNotConfiguredDialog` and `UmuLauncherNotInstalledDialog` are
+        now one `PreLaunchWarningDialog(parent, blocker)` plus a
+        `PRE_LAUNCH_WARNINGS` text table keyed by the **same strings**
+        `_pre_launch_blocker()` returns, so the blocker and its message live side by
+        side;
+      - `settings_dialog` built five raw `Gtk.MessageDialog`s (three INFO in
+        `_on_umu_download_done`, two ERROR) — all five now call
+        `dialogs.show_message(parent, text, secondary, message_type=…)`;
+      - the 44-line hand-built dialog in `add_game_dialog` is now a 7-line
+        `create_error_dialog(...)` call. To do that without changing behaviour,
+        `create_error_dialog` gained **`parent`** (transient parent) and **`modal`**
+        keyword arguments — the hand-built one had both and the shared helper had
+        neither.
+
 - [ ] **3.7** `add_game_dialog.py:875-950` — `validate_fields()` has three branches with
       the same body. Make it table-driven over the required field names.
 - [ ] **3.8** Margin boilerplate — 95 `set_margin_*` calls
@@ -510,4 +526,5 @@ does not get re-litigated.
 | 2026-11-24 | 2A dead code removed | [MR 53](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/53) → `dev` | 2.1, 2.2, 2.3 (partial), 2.4 (partial), 2.5, 2.6, 2.7, 2.8, 2.11, 2.12, 2.13, 2.15. Production −235 LOC, tests −10. Verified with an AST scan: no Glade files exist, so an unconnected handler is unreachable. 292 passed (302 − 10), ruff clean, pyright 0/0/0. **Found:** `on_button_play_clicked` is connected to nothing, so both pre-launch validation dialogs are unreachable — see the 2.3 note. |
 | 2026-11-24 | 2B: decided items done | [MR 54](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/54) → `dev` | Decisions: **A** for 2.3 and 2.9, **B** (delete) for 2.4, 2.10, 2.14. Pre-launch checks moved into `_launch_game()` via `_pre_launch_blocker()` — they had been unreachable, so this is the one Phase 2 item that changes what a user sees. `_render_rate_limited()` wired to `RateLimitError`. Deleted `check_modified`/`track_modifications`/`show_warning_dialog2`/`self.modified`, `GameLauncher.stop()`, and `start-maximized` (its Settings checkbox was created but never packed, so it was invisible). 4 new tests in `test_pre_launch_validation.py`. 296 passed. **Needs S1 and S21 on a desktop.** |
 | 2026-11-24 | 3A paths and small helpers | [MR 55](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/55) → `dev` | 3.4 `make_scaled_image()` (5 copies), 3.9 `COMPAT_TOOLS_SUBPATH` (5 spellings; kept as a fragment so runtime `share_dir`/`XDG_DATA_HOME` patching keeps working), 3.10 single `umu_run` definition + `get_umu_run_path()` deleted, 3.11 `utils.py` re-export shim deleted, 3.12 wrapper methods deleted — `settings_dialog.show_warning_dialog` was fully dead and `main_window`'s three wrappers shadowed the functions they wrapped. 294 passed (−2 deleted `get_umu_run_path` tests), ruff clean, pyright 0/0/0. |
+| 2026-11-24 | 3B dialogs and icon extraction | [MR 56](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/56) → `dev` | 3.3 `extract_icon_from_exe()` replaces two ~35-line copies; returns an `IconExtraction` NamedTuple so the "no icons" vs "icoextract failed" distinction (which decides whether the preview resets) survives. 3.6 the two pre-launch dialogs became one `PreLaunchWarningDialog(parent, blocker)` + a text table keyed by the same blocker strings; five raw `Gtk.MessageDialog`s in `settings_dialog` now call `dialogs.show_message()`; the 44-line hand-built dialog in `add_game_dialog` is a 7-line `create_error_dialog()` call — the helper gained `parent` and `modal` so transience and modality are unchanged. Bonus: `shortcuts.py` imported Gtk/GdkPixbuf without `gi.require_version`. 5 new tests, 299 passed. |
 |      |            |             |       |
