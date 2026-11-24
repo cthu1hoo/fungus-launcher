@@ -305,7 +305,7 @@ Biggest LOC win, mechanical, no behaviour change.
 
 Split into tranches: **3A** paths and small helpers (3.4, 3.9, 3.10, 3.11, 3.12),
 **3B** dialogs and icon extraction (3.3, 3.6), **3C** the blocking-subprocess
-helper (3.2), **3D** the environment list widget and `validate_fields` (3.5, 3.7),
+helper and `validate_fields` (3.2, 3.7), **3D** the environment list widget (3.5),
 **3E** margins (3.8), **3F** entry-point bootstrap (3.1).
 
 - [ ] **3.1** Entry-point bootstrap. `fungus-launcher.py:7-16`, `fungus-run.py:7-16`,
@@ -315,10 +315,26 @@ helper (3.2), **3D** the environment list widget and `validate_fields` (3.5, 3.7
       meson substitute into one shared file. Also collapse the duplicated
       `-v/--verbose` + `set_level()` preamble in all three.
       Update `meson.build`, `fungus/meson.build`, `scripts/check_meson_py_files.py`.
-- [ ] **3.2** "Run a subprocess in a thread behind a blocking window" — 4 copies:
-      `add_game_dialog.py:492-548` (`on_button_run_clicked`), `:722-751` (winecfg),
-      `:753-782` (winetricks), `settings_dialog.py:535-575` (proton manager).
-      Extract one helper, e.g. `run_blocking(parent, cmd, on_finished)`.
+- [x] **3.2** "Run a subprocess in a thread behind a blocking window" — four copies
+      (`add_game_dialog`: run / winecfg / winetricks, `settings_dialog`: Proton
+      Manager) now call `run_blocking(dispatcher, blocker_parent, widgets, cmd,
+      on_finished)` in the new **`fungus/ui_helpers.py`**. The helper creates the
+      blocker *before* starting the thread; all four copies assigned
+      `self.blocking_window` **after** `Thread.start()`, so a child that exited
+      immediately could reach the attribute before it existed. The thread stays
+      non-daemon, as it was.
+      Not covered by tests — it constructs a `Gtk.Window`, which needs a display.
+      Smoke: **S14** (Winecfg / Winetricks) and **S15** (Tools → Run), plus the
+      Proton Manager button re-enabling and the runner list refreshing after it
+      closes.
+- [x] **3.7** `validate_fields()` — the three branches with the same body are now a
+      module-level `REQUIRED_FIELDS` table plus one loop. Behaviour is **proven
+      identical**: `tests/test_validate_fields.py` (6 tests, run against a stub
+      `self` because the method only touches `get_text()`, `get_style_context()` and
+      `notebook.set_current_page`) passes against both the old three-branch code and
+      the table-driven version. It pins the detail that *every* missing field gets the
+      `required` class, not just the first, and that `"path"` mode ignores the prefix
+      entirely.
 - [x] **3.3** Icon extraction — `extract_icon_from_exe(exe_path, ico_dest, png_dest)`
       in `fungus/shortcuts.py` replaces both ~35-line copies in `add_game_dialog`.
       It returns an `IconExtraction` NamedTuple `(png_path, no_icons)` because the
@@ -357,8 +373,6 @@ GTK 4 if that typelib were installed. Both versions are now pinned.
         keyword arguments — the hand-built one had both and the shared helper had
         neither.
 
-- [ ] **3.7** `add_game_dialog.py:875-950` — `validate_fields()` has three branches with
-      the same body. Make it table-driven over the required field names.
 - [ ] **3.8** Margin boilerplate — 95 `set_margin_*` calls
       (`add_game_dialog.py` 52, `settings_dialog.py` 43, `main_window.py` 21).
       Add `fungus/ui_helpers.py: pad(widget, top=…, start=…, end=…, bottom=…)`.
@@ -527,4 +541,5 @@ does not get re-litigated.
 | 2026-11-24 | 2B: decided items done | [MR 54](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/54) → `dev` | Decisions: **A** for 2.3 and 2.9, **B** (delete) for 2.4, 2.10, 2.14. Pre-launch checks moved into `_launch_game()` via `_pre_launch_blocker()` — they had been unreachable, so this is the one Phase 2 item that changes what a user sees. `_render_rate_limited()` wired to `RateLimitError`. Deleted `check_modified`/`track_modifications`/`show_warning_dialog2`/`self.modified`, `GameLauncher.stop()`, and `start-maximized` (its Settings checkbox was created but never packed, so it was invisible). 4 new tests in `test_pre_launch_validation.py`. 296 passed. **Needs S1 and S21 on a desktop.** |
 | 2026-11-24 | 3A paths and small helpers | [MR 55](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/55) → `dev` | 3.4 `make_scaled_image()` (5 copies), 3.9 `COMPAT_TOOLS_SUBPATH` (5 spellings; kept as a fragment so runtime `share_dir`/`XDG_DATA_HOME` patching keeps working), 3.10 single `umu_run` definition + `get_umu_run_path()` deleted, 3.11 `utils.py` re-export shim deleted, 3.12 wrapper methods deleted — `settings_dialog.show_warning_dialog` was fully dead and `main_window`'s three wrappers shadowed the functions they wrapped. 294 passed (−2 deleted `get_umu_run_path` tests), ruff clean, pyright 0/0/0. |
 | 2026-11-24 | 3B dialogs and icon extraction | [MR 56](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/56) → `dev` | 3.3 `extract_icon_from_exe()` replaces two ~35-line copies; returns an `IconExtraction` NamedTuple so the "no icons" vs "icoextract failed" distinction (which decides whether the preview resets) survives. 3.6 the two pre-launch dialogs became one `PreLaunchWarningDialog(parent, blocker)` + a text table keyed by the same blocker strings; five raw `Gtk.MessageDialog`s in `settings_dialog` now call `dialogs.show_message()`; the 44-line hand-built dialog in `add_game_dialog` is a 7-line `create_error_dialog()` call — the helper gained `parent` and `modal` so transience and modality are unchanged. Bonus: `shortcuts.py` imported Gtk/GdkPixbuf without `gi.require_version`. 5 new tests, 299 passed. |
+| 2026-11-24 | 3C subprocess helper + validate_fields | [MR 57](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/57) → `dev` | 3.2 four copies of "run a subprocess in a thread behind an invisible modal blocker" now call `run_blocking()` in the new `fungus/ui_helpers.py`; the helper creates the blocker before starting the thread, which the four copies did not (latent race if the child exited immediately). 3.7 `validate_fields()` is table-driven over `REQUIRED_FIELDS`; 6 new tests pass against both the old and new implementations, so parity is proven rather than asserted. Production −77 LOC. 305 passed. |
 |      |            |             |       |

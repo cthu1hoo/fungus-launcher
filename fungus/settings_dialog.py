@@ -1,6 +1,5 @@
 #!/usr/bin/python3
 
-import subprocess
 import sys
 import threading
 
@@ -18,6 +17,7 @@ from fungus.config_manager import ConfigManager
 from fungus.dialogs import show_message
 from fungus.dispatcher import GtkDispatcher
 from fungus.utils import EntryTooltipMixin, pick_folder
+from fungus.ui_helpers import run_blocking
 from fungus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
@@ -507,36 +507,25 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def on_button_proton_manager_clicked(self, widget):
         """Launch the Proton Manager dialog as a blocking child window."""
-        proton_manager = fungus_proton_manager
         current_runner = self.combobox_runner.get_active_text()
 
-        def run_command():
-            process = subprocess.Popen([sys.executable, proton_manager])
-            process.wait()
+        def refresh_runners() -> None:
+            """Re-read the installed compatibility tools, keeping the selection."""
+            self.combobox_runner.remove_all()
+            self.populate_combobox_with_runners()
+            if current_runner:
+                for i, text in enumerate(self.combobox_runner.get_model()):
+                    if text[0] == current_runner:
+                        self.combobox_runner.set_active(i)
+                        break
 
-            self.dispatcher.submit(self.set_sensitive, True)
-            self.dispatcher.submit(self.parent.set_sensitive, True)
-            self.dispatcher.submit(self.blocking_window.destroy)
-
-            self.dispatcher.submit(self.combobox_runner.remove_all)
-            self.dispatcher.submit(self.populate_combobox_with_runners)
-
-            def restore_selection():
-                if current_runner:
-                    for i, text in enumerate(self.combobox_runner.get_model()):
-                        if text[0] == current_runner:
-                            self.combobox_runner.set_active(i)
-                            break
-
-            self.dispatcher.submit(restore_selection)
-
-        self.blocking_window = Gtk.Window()
-        self.blocking_window.set_transient_for(self.parent)
-        self.blocking_window.set_decorated(False)
-        self.blocking_window.set_modal(True)
-
-        command_thread = threading.Thread(target=run_command)
-        command_thread.start()
+        self.blocking_window = run_blocking(
+            self.dispatcher,
+            self.parent,
+            (self, self.parent),
+            [sys.executable, fungus_proton_manager],
+            on_finished=refresh_runners,
+        )
 
     # ── UMU-Launcher handlers ───────────────────────────────────────────
 

@@ -9,9 +9,7 @@ gi.require_version('Gdk', '3.0')
 
 import os
 import shutil
-import subprocess
 import sys
-import threading
 import webbrowser
 
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
@@ -41,7 +39,17 @@ from fungus.utils import (
     _validate_text,
 )
 from fungus.utils_pure import format_title, is_valid_prefix_path
+from fungus.ui_helpers import run_blocking
 
+
+
+# Which fields each entry point requires.  When "prefix" is required it is also
+# checked against is_valid_prefix_path() (CLEANUP.md 3.7).
+REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "prefix": ("title", "prefix"),
+    "path": ("title", "path"),
+    "path+prefix": ("title", "path", "prefix"),
+}
 
 
 class AddGame(EntryTooltipMixin, Gtk.Dialog):
@@ -528,24 +536,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             title = self.entry_title.get_text()
             title_formatted = format_title(title)
 
-            fungus_run_path = fungus_run
-
-            def run_command():
-                process = subprocess.Popen(
-                    [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", file_run],
-                )
-                process.wait()
-                self.dispatcher.submit(self.set_sensitive, True)
-                self.dispatcher.submit(self.parent_window.set_sensitive, True)
-                self.dispatcher.submit(self.blocking_window.destroy)
-
-            self.blocking_window = Gtk.Window()
-            self.blocking_window.set_transient_for(self.parent_window)
-            self.blocking_window.set_decorated(False)
-            self.blocking_window.set_modal(True)
-
-            command_thread = threading.Thread(target=run_command)
-            command_thread.start()
+            self.blocking_window = run_blocking(
+                self.dispatcher,
+                self.parent_window,
+                (self, self.parent_window),
+                [sys.executable, fungus_run, "--game", title_formatted, "--cmd", file_run],
+            )
 
         else:
             self.set_sensitive(True)
@@ -647,24 +643,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         title = self.entry_title.get_text()
         title_formatted = format_title(title)
 
-        fungus_run_path = fungus_run
-
-        def run_command():
-            process = subprocess.Popen(
-                [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", "winecfg"],
-            )
-            process.wait()
-            self.dispatcher.submit(self.set_sensitive, True)
-            self.dispatcher.submit(self.parent_window.set_sensitive, True)
-            self.dispatcher.submit(self.blocking_window.destroy)
-
-        self.blocking_window = Gtk.Window()
-        self.blocking_window.set_transient_for(self.parent_window)
-        self.blocking_window.set_decorated(False)
-        self.blocking_window.set_modal(True)
-
-        command_thread = threading.Thread(target=run_command)
-        command_thread.start()
+        self.blocking_window = run_blocking(
+            self.dispatcher,
+            self.parent_window,
+            (self, self.parent_window),
+            [sys.executable, fungus_run, "--game", title_formatted, "--cmd", "winecfg"],
+        )
 
     def on_button_winetricks_clicked(self, widget):
         """Launch winetricks inside the Wine prefix via fungus_run."""
@@ -678,24 +662,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         title = self.entry_title.get_text()
         title_formatted = format_title(title)
 
-        fungus_run_path = fungus_run
-
-        def run_command():
-            process = subprocess.Popen(
-                [sys.executable, fungus_run_path, "--game", title_formatted, "--cmd", "winetricks"],
-            )
-            process.wait()
-            self.dispatcher.submit(self.set_sensitive, True)
-            self.dispatcher.submit(self.parent_window.set_sensitive, True)
-            self.dispatcher.submit(self.blocking_window.destroy)
-
-        self.blocking_window = Gtk.Window()
-        self.blocking_window.set_transient_for(self.parent_window)
-        self.blocking_window.set_decorated(False)
-        self.blocking_window.set_modal(True)
-
-        command_thread = threading.Thread(target=run_command)
-        command_thread.start()
+        self.blocking_window = run_blocking(
+            self.dispatcher,
+            self.parent_window,
+            (self, self.parent_window),
+            [sys.executable, fungus_run, "--game", title_formatted, "--cmd", "winetricks"],
+        )
 
     def on_button_pick_exe_clicked(self, widget):
         """Open a file chooser for the game executable and auto-extract an icon."""
@@ -780,76 +752,37 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     def validate_fields(self, entry):
         """Validate required fields and apply 'required' CSS styling on failure.
 
-        *entry* controls which fields are checked:
-        ``"prefix"`` — title + prefix
-        ``"path"`` — title + path
-        ``"path+prefix"`` — title + path + prefix
+        *entry* selects which fields are checked — see :data:`REQUIRED_FIELDS`:
+        ``"prefix"`` — title + prefix, ``"path"`` — title + path,
+        ``"path+prefix"`` — title + path + prefix.
         """
-        # Validate the input fields for title, prefix and path
-        title = self.entry_title.get_text()
-        prefix = self.entry_prefix.get_text()
-        path = self.entry_path.get_text()
+        entries = {
+            "title": self.entry_title,
+            "prefix": self.entry_prefix,
+            "path": self.entry_path,
+        }
+        for widget in entries.values():
+            context = widget.get_style_context()
+            context.remove_class("required")
+            context.remove_class("invalid")
 
-        self.entry_title.get_style_context().remove_class("required")
-        self.entry_prefix.get_style_context().remove_class("required")
-        self.entry_prefix.get_style_context().remove_class("invalid")
-        self.entry_path.get_style_context().remove_class("required")
+        values = {name: widget.get_text() for name, widget in entries.items()}
 
-        if entry == "prefix":
-            if not title or not prefix:
-                if not title:
-                    self.entry_title.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
+        required = REQUIRED_FIELDS[entry]
+        missing = [name for name in required if not values[name]]
+        if missing:
+            for name in missing:
+                entries[name].get_style_context().add_class("required")
+            self.notebook.set_current_page(0)
+            return False
 
-                if not prefix:
-                    self.entry_prefix.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                return False
-
-            if not is_valid_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("invalid")
-                self.entry_prefix.set_tooltip_text(
-                    f"Prefix must be inside {prefixes_dir}"
-                )
-                self.notebook.set_current_page(1)
-                return False
-
-        if entry == "path":
-            if not title or not path:
-                if not title:
-                    self.entry_title.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                if not path:
-                    self.entry_path.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                return False
-
-        if entry == "path+prefix":
-            if not title or not path or not prefix:
-                if not title:
-                    self.entry_title.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                if not path:
-                    self.entry_path.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                if not prefix:
-                    self.entry_prefix.get_style_context().add_class("required")
-                    self.notebook.set_current_page(0)
-
-                return False
-
-            if not is_valid_prefix_path(prefix):
-                self.entry_prefix.get_style_context().add_class("invalid")
-                self.entry_prefix.set_tooltip_text(
-                    f"Prefix must be inside {prefixes_dir}"
-                )
-                self.notebook.set_current_page(1)
-                return False
+        if "prefix" in required and not is_valid_prefix_path(values["prefix"]):
+            self.entry_prefix.get_style_context().add_class("invalid")
+            self.entry_prefix.set_tooltip_text(
+                f"Prefix must be inside {prefixes_dir}"
+            )
+            self.notebook.set_current_page(1)
+            return False
 
         return True
 
