@@ -29,7 +29,8 @@ Re-check them with `grep -n` before editing.
 
 ## Phase 0 — baseline
 
-Status: **done**, see the notes under each task.
+Status: **complete**. Only **0.8** (cosmetic CI artifact warnings from the shared
+template) is left open and is not ours to fix. See the notes under each task.
 
 - [x] **0.1** CI coverage confirmed. `.gitlab-ci.yml` wires `ruff`, `signals`
       (`check_handlers.py`), `meson-modules`, `pyright` and `pytest`, all in the
@@ -383,4 +384,5 @@ Do these only after Phase 1 and Phase 5.1/5.2 are in.
 | Date | Phase/task | Branch / MR | Notes |
 |------|------------|-------------|-------|
 | 2026-10-09 | 0.1-0.3 done, 0.4-0.8 opened | [MR 49](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/49) → `dev` | Baseline recorded: 272 tests, pyright 0/0/0, ruff/signals/meson clean (CI pipeline 72137, reproduced locally). `TESTING.md` added. Dev container now runs the full suite (apt `python3-gi` + `gir1.2-gtk-3.0`, `.venv --system-site-packages`). `build-45` red for infra reasons. |
+| 2026-11-24 | 0.4, 0.5, 7.2 done; 0.6 resolved | [MR 50](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/50) → `dev` | `tests/test_imports.py` imports all 20 modules for real in a subprocess; `apt-packages.txt` now installs `gir1.2-gtk-3.0`. CI proof: job 155422 installed the GTK 3 typelib, collected 273 items and ran `tests/test_imports.py` (not skipped) — 273 passed. Fedora 45 mirror 404 was transient. |
 |      |            |             |       |

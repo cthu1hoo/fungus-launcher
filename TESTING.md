@@ -50,6 +50,9 @@ inside a clean checkout, so that is fine there.
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
+**Current baseline after CLEANUP.md 0.4: 273 passed** (the extra test is
+`tests/test_imports.py`), verified in CI job 155422. Everything else unchanged.
+
 ### Import smoke check
 
 `tests/test_imports.py` discovers every `fungus/*.py` from disk and imports all
