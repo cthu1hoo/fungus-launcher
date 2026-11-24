@@ -61,7 +61,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.set_resizable(False)
         self.set_modal(True)
         self.parent_window = parent
-        self.dispatcher = dispatcher or GtkDispatcher(lambda _: None)
+        # A dialog built without a dispatcher still needs one that actually runs
+        # its queue; the old `lambda _: None` pump silently dropped every submit().
+        self.dispatcher = dispatcher or GtkDispatcher(lambda d: GLib.timeout_add(50, d.pump))
         self.set_icon_from_file(fungus_png)
         self.icon_directory = f"{icons_dir}/icon_temp/"
 

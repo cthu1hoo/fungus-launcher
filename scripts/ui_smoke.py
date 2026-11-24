@@ -90,7 +90,10 @@ def main() -> int:
     settings = SettingsDialog(parent)
     settings.env_list.set_values(["X=1", "Y=2"])
     assert settings.env_list.get_values() == ["X=1", "Y=2"]
-    print("SettingsDialog: built, env_list wired")
+    assert settings.dispatcher._pump_id is not None, (
+        "a dialog built without a dispatcher still needs one that runs its queue"
+    )
+    print("SettingsDialog: built, env_list wired, fallback dispatcher pumps")
 
     add_game = AddGame(parent, "")
     add_game.env_list.set_values(["Q=1"])
@@ -99,7 +102,8 @@ def main() -> int:
         "an empty title/path/prefix must fail validation"
     )
     assert add_game.entry_title.get_style_context().has_class("required")
-    print("AddGame: built, env_list and validate_fields ok")
+    assert add_game.dispatcher._pump_id is not None
+    print("AddGame: built, env_list, validate_fields and dispatcher ok")
 
     window = Main(app)
     assert window._pre_launch_blocker() in (None, "game-directories", "umu-run")

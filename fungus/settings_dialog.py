@@ -5,7 +5,7 @@ import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, Pango # type: ignore
+from gi.repository import Gtk, Gdk, Pango, GLib # type: ignore
 
 from fungus.constants import (
     fungus_version,
@@ -37,7 +37,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.set_resizable(False)
         self.set_icon_from_file(fungus_png)
         self.parent = parent
-        self.dispatcher = dispatcher or GtkDispatcher(lambda _: None)
+        # A dialog built without a dispatcher still needs one that actually runs
+        # its queue; the old `lambda _: None` pump silently dropped every submit().
+        self.dispatcher = dispatcher or GtkDispatcher(lambda d: GLib.timeout_add(50, d.pump))
 
         css_provider = Gtk.CssProvider()
         css = """
