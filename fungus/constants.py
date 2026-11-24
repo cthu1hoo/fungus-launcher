@@ -1,6 +1,5 @@
 #!/usr/bin/python3
 
-import os
 import subprocess
 
 from pathlib import Path
@@ -50,7 +49,9 @@ COMPAT_TOOLS_SUBPATH = "Steam/compatibilitytools.d"
 fungus_backup = False
 
 
-# ── Ensure required directories exist ───────────────────────────────────
-os.makedirs(fungus_launcher_share_dir, exist_ok=True)
-os.makedirs(fungus_launcher_dir, exist_ok=True)
-os.makedirs(prefixes_dir, exist_ok=True)
+# No directory creation here.  Importing this module used to mkdir the config,
+# data and prefixes trees as a side effect, which meant every tool that merely
+# imported a constant (a test, a future CLI) wrote into the user's home.  Each
+# consumer creates what it writes into: GameLibrary.__init__ (games),
+# ConfigManager.save (config.ini), umu_manager (share dir), proton_manager
+# (compat tools), AddGame (icons), main_window (a prefix) — CLEANUP.md 4.8.
