@@ -28,6 +28,7 @@ py.install_sources(
   'settings_dialog.py',
   'shortcuts.py',
   'splash_window.py',
+  'ui_helpers.py',
   'umu_manager.py',
   'utils.py',
   'utils_pure.py',

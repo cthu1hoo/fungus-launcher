@@ -58,7 +58,7 @@ Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 **Current baseline after CLEANUP.md 3B: 299 passed.** Progress: 272 → 273 (0.4)
 → 291 (1A) → 302 (1B) → 292 (2A, which deletes 10 tests for removed code) →
 296 (2B, +4 pre-launch validation tests) → 294 (3A, −2 tests for the deleted
-`get_umu_run_path()`) → 299 (3B, +5 icon-extraction tests). Everything else
+`get_umu_run_path()`) → 305 (3C, +6 validate_fields tests). Everything else
 unchanged.
 
 ### Import smoke check
