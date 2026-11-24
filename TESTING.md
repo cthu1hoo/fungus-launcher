@@ -34,13 +34,15 @@ Run all five after every change:
 .venv/bin/ruff check .
 .venv/bin/python -m pytest
 npx --registry=https://nexus.fakecake.org/repository/npm pyright \
-    --pythonpath .venv/bin/python fungus tests fungus-launcher.py fungus-run.py fungus-proton-manager.py
+    --pythonpath .venv/bin/python fungus tests scripts fungus-launcher.py fungus-run.py fungus-proton-manager.py
 python3 scripts/check_handlers.py
 python3 scripts/check_meson_py_files.py
 ```
 
 Do not run bare `pyright .` locally: it also walks `.venv/`. CI runs `pyright .`
-inside a clean checkout, so that is fine there.
+inside a clean checkout, so that is fine there. **`scripts` must be in the list**
+— CI checks it, and omitting it let two errors in `scripts/ui_smoke.py` reach CI
+(pipeline 73122).
 
 ### Recorded baseline — `master` @ `be750d4`, 2026-10-09
 
