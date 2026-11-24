@@ -34,6 +34,33 @@ log = get_logger(__name__)
 
 
 # ---------------------------------------------------------------------------
+# UI callbacks
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class LauncherCallbacks:
+    """The UI hooks ``GameLauncher`` needs, as one object (CLEANUP.md 4.4).
+
+    ``__init__`` used to take ten keyword callbacks, which made the signature
+    longer than the constructor body and forced the GTK adapter to pass a dozen
+    named arguments.  Every field defaults to ``None``: a caller with no UI (a
+    test, or ``fungus-run`` before the splash exists) simply omits it.
+    """
+
+    on_output_line: Callable[[str, bool], None] | None = None
+    on_error: Callable[[str], None] | None = None
+    on_process_exit: Callable[[], None] | None = None
+    on_sandbox_warning: Callable[[str, list[str]], None] | None = None
+    on_steam_runtime_missing: Callable[[], None] | None = None
+    on_proton_missing: Callable[[], None] | None = None
+    on_proton_path_missing: Callable[[str], None] | None = None
+    on_spawn_error: Callable[[str], None] | None = None
+    on_process_fail: Callable[[int], None] | None = None
+    on_splash_close: Callable[[], None] | None = None
+
+
+# ---------------------------------------------------------------------------
 # Return type for launch
 # ---------------------------------------------------------------------------
 
@@ -128,32 +155,13 @@ class GameLauncher:
         self,
         game: Game,
         igpu: bool = False,
-        *,
-        on_output_line: Callable[[str, bool], None] | None = None,
-        on_error: Callable[[str], None] | None = None,
-        on_process_exit: Callable[[], None] | None = None,
-        on_sandbox_warning: Callable[[str, list[str]], None] | None = None,
-        on_steam_runtime_missing: Callable[[], None] | None = None,
-        on_proton_missing: Callable[[], None] | None = None,
-        on_proton_path_missing: Callable[[str], None] | None = None,
-        on_spawn_error: Callable[[str], None] | None = None,
-        on_process_fail: Callable[[int], None] | None = None,
-        on_splash_close: Callable[[], None] | None = None,
+        callbacks: LauncherCallbacks | None = None,
     ):
         self.game = game
         self.igpu = igpu
         self.process: subprocess.Popen | None = None
         self._cleanup_event = Event()
-        self._on_output_line = on_output_line
-        self._on_error = on_error
-        self._on_process_exit = on_process_exit
-        self._on_sandbox_warning = on_sandbox_warning
-        self._on_steam_runtime_missing = on_steam_runtime_missing
-        self._on_proton_missing = on_proton_missing
-        self._on_proton_path_missing = on_proton_path_missing
-        self._on_spawn_error = on_spawn_error
-        self._on_process_fail = on_process_fail
-        self._on_splash_close = on_splash_close
+        self._cb = callbacks or LauncherCallbacks()
         self.load_config()
         self._resolve_command_path()
         self._watchdog_thread = Thread(target=self._watchdog_loop, daemon=True)
@@ -447,25 +455,25 @@ class GameLauncher:
 
         # ── Validation ──────────────────────────────────────────────
         if not self._check_steam_runtime():
-            if self._on_splash_close:
-                self._on_splash_close()
-            if self._on_steam_runtime_missing:
-                self._on_steam_runtime_missing()
+            if self._cb.on_splash_close:
+                self._cb.on_splash_close()
+            if self._cb.on_steam_runtime_missing:
+                self._cb.on_steam_runtime_missing()
             return LaunchHandle(None, 0)
 
         proton_dir = self.game.runner or ""
         if proton_dir and not self._check_proton_path():
             if not has_proton_installed():
-                if self._on_splash_close:
-                    self._on_splash_close()
-                if self._on_proton_missing:
-                    self._on_proton_missing()
+                if self._cb.on_splash_close:
+                    self._cb.on_splash_close()
+                if self._cb.on_proton_missing:
+                    self._cb.on_proton_missing()
                 return LaunchHandle(None, 0)
 
-            if self._on_splash_close:
-                self._on_splash_close()
-            if self._on_proton_path_missing:
-                self._on_proton_path_missing(proton_dir)
+            if self._cb.on_splash_close:
+                self._cb.on_splash_close()
+            if self._cb.on_proton_path_missing:
+                self._cb.on_proton_path_missing(proton_dir)
             return LaunchHandle(None, 0)
 
         # ── Load global env ─────────────────────────────────────────
@@ -488,8 +496,8 @@ class GameLauncher:
 
         log.debug("sandbox-check: exec_path=%r", exec_path)
         if exec_path and valid_dirs and not self._check_whitelist(exec_path, valid_dirs):
-            if self._on_sandbox_warning:
-                self._on_sandbox_warning(exec_path, valid_dirs)
+            if self._cb.on_sandbox_warning:
+                self._cb.on_sandbox_warning(exec_path, valid_dirs)
 
         bwrap_cmd, sandbox_env, inner_cmd = self.build_bwrap_command(
             self.game, valid_dirs, global_env, per_game_env, launcher_env,
@@ -521,8 +529,8 @@ class GameLauncher:
                 f"Failed to start game runner: {exc}\n"
                 f"Command: {' '.join(full_cmd[:5])}..."
             )
-            if self._on_spawn_error:
-                self._on_spawn_error(error_msg)
+            if self._cb.on_spawn_error:
+                self._cb.on_spawn_error(error_msg)
             return LaunchHandle(None, 0)
 
         return LaunchHandle(self.process, self.process.pid)
@@ -563,12 +571,12 @@ class GameLauncher:
                 log.warning("Failed to save playtime for %r: %s", game_id, exc)
 
         if exit_code == 0:
-            if self._on_process_exit:
-                self._on_process_exit()
+            if self._cb.on_process_exit:
+                self._cb.on_process_exit()
         else:
             log.warning("Process exited with code %d", exit_code)
-            if self._on_process_fail:
-                self._on_process_fail(exit_code)
+            if self._cb.on_process_fail:
+                self._cb.on_process_fail(exit_code)
 
     # ── Watchdog ──────────────────────────────────────────────────────
 
@@ -670,14 +678,14 @@ class GameLauncher:
         # log.debug("_on_io_line: [%s] %s", "err" if is_stderr else "out", clean_line)
 
         # Dispatch to callback
-        if self._on_output_line:
-            self._on_output_line(clean_line, is_stderr)
+        if self._cb.on_output_line:
+            self._cb.on_output_line(clean_line, is_stderr)
 
         # Check for game-running signals — signal the adapter to close.
         if self._detect_game_running(clean_line):
-            if self._on_splash_close:
+            if self._cb.on_splash_close:
                 log.debug("invoking splash-close callback")
-                self._on_splash_close()
+                self._cb.on_splash_close()
 
         log.info("%s", line.rstrip())
 

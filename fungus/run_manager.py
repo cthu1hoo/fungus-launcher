@@ -18,6 +18,7 @@ from gi.repository import Gtk, GLib  # type: ignore
 
 from fungus.game_launcher import (
     GameLauncher,
+    LauncherCallbacks,
     LaunchHandle,
     install_signal_handlers,
     run_winetricks as _run_winetricks,
@@ -167,16 +168,18 @@ def handle_command(
     launcher = GameLauncher(
         game,
         igpu=igpu,
-        on_output_line=on_output_line,
-        on_error=on_error,
-        on_process_exit=on_process_exit,
-        on_process_fail=on_process_fail,
-        on_sandbox_warning=on_sandbox_warning,
-        on_steam_runtime_missing=on_steam_runtime_missing,
-        on_proton_missing=on_proton_missing,
-        on_proton_path_missing=on_proton_path_missing,
-        on_spawn_error=on_spawn_error,
-        on_splash_close=_on_splash_close,
+        callbacks=LauncherCallbacks(
+            on_output_line=on_output_line,
+            on_error=on_error,
+            on_process_exit=on_process_exit,
+            on_process_fail=on_process_fail,
+            on_sandbox_warning=on_sandbox_warning,
+            on_steam_runtime_missing=on_steam_runtime_missing,
+            on_proton_missing=on_proton_missing,
+            on_proton_path_missing=on_proton_path_missing,
+            on_spawn_error=on_spawn_error,
+            on_splash_close=_on_splash_close,
+        ),
     )
 
     # This process (fungus-run) owns the game process, so it is the right place

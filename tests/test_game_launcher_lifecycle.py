@@ -90,14 +90,17 @@ class Recorder:
 
 
 def make_launcher(game, **callbacks):
-    """Build a GameLauncher with ConfigManager stubbed out."""
-    from fungus.game_launcher import GameLauncher
+    """Build a GameLauncher with ConfigManager stubbed out.
+
+    *callbacks* are keyword names of :class:`LauncherCallbacks`.
+    """
+    from fungus.game_launcher import GameLauncher, LauncherCallbacks
 
     cfg = MagicMock()
     cfg.get_bool.return_value = False
     cfg.get.return_value = ""
     with patch("fungus.game_launcher.ConfigManager", return_value=cfg):
-        return GameLauncher(game, igpu=False, **callbacks)
+        return GameLauncher(game, igpu=False, callbacks=LauncherCallbacks(**callbacks))
 
 
 def launch(game, *, runtime_ok=True, proton_ok=True, popen_error=None, **callbacks):
