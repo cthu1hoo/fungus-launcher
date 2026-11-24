@@ -39,7 +39,7 @@ from fungus.utils import (
     _validate_text,
 )
 from fungus.utils_pure import format_title, is_valid_prefix_path
-from fungus.ui_helpers import run_blocking
+from fungus.ui_helpers import EnvVarList, run_blocking
 
 
 
@@ -308,25 +308,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_ok.set_size_request(150, -1)
 
         # ── Environment tab widgets ───────────────────────────────────
-        self.liststore_environment = Gtk.ListStore(str)
-        self.liststore_environment.append([""])
-
-        self.treeview_environment = Gtk.TreeView(model=self.liststore_environment)
-        self.treeview_environment.set_has_tooltip(True)
-        self.treeview_environment.connect("query-tooltip", self._on_env_query_tooltip)
-        self.treeview_environment.connect("key-press-event", self.on_env_key_press)
-        renderer_env = Gtk.CellRendererText()
-        renderer_env.set_property("editable", True)
-        renderer_env.set_property("ellipsize", 3)
-        renderer_env.connect("edited", self.on_env_cell_edited)
-        column_env = Gtk.TreeViewColumn("", renderer_env, text=0)
-        self.treeview_environment.set_headers_visible(False)
-        self.treeview_environment.append_column(column_env)
-
-        scrolled_env = Gtk.ScrolledWindow()
-        scrolled_env.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scrolled_env.set_min_content_height(130)
-        scrolled_env.add(self.treeview_environment)
+        self.env_list = EnvVarList()
 
         self.load_config()
 
@@ -367,7 +349,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         env_frame = Gtk.Frame()
         env_frame.set_shadow_type(Gtk.ShadowType.IN)
         env_frame.set_border_width(5)
-        env_frame.add(scrolled_env)
+        env_frame.add(self.env_list)
 
         page3.pack_start(env_frame, True, True, 0)
 
@@ -825,44 +807,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
     # ── Environment tab handlers ─────────────────────────────────────
 
     def populate_environment_from_game(self, game):
-        """Pre-populate the environment liststore from a Game object."""
-        self.liststore_environment.clear()
-        for env_var in game.environment:
-            self.liststore_environment.append([env_var])
-        self.liststore_environment.append([""])
+        """Pre-populate the environment list from a Game object."""
+        self.env_list.set_values(game.environment)
 
     def _collect_environment_vars(self) -> list[str]:
-        """Collect non-empty rows from the environment liststore."""
-        return [row[0] for row in self.liststore_environment if row[0].strip()]
-
-    def on_env_cell_edited(self, widget, path, text):
-        """Update the liststore cell on edit and normalize empty rows."""
-        self.liststore_environment[path][0] = text
-        self._adjust_env_rows()
-
-    def _adjust_env_rows(self):
-        """Remove empty rows and ensure a trailing empty row."""
-        filled_rows = [row[0] for row in self.liststore_environment if row[0].strip() != ""]
-        self.liststore_environment.clear()
-        for value in filled_rows:
-            self.liststore_environment.append([value])
-        self.liststore_environment.append([""])
-
-    def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        """Tooltip handler for the environment variable treeview."""
-        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore_environment)
-
-    def on_env_key_press(self, widget, event):
-        """Allow deleting environment variable rows via the Delete key (but not the last empty row)."""
-        if event.keyval == Gdk.KEY_Delete:
-            selection = widget.get_selection()
-            model, treeiter = selection.get_selected()
-            if not treeiter:
-                return False
-            path = model.get_path(treeiter)
-            index = path.get_indices()[0]
-            if index == len(model) - 1:
-                return True
-            model.remove(treeiter)
-            return True
-        return False
+        """Collect non-empty rows from the environment list."""
+        return self.env_list.get_values()

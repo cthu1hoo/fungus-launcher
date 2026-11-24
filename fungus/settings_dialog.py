@@ -17,7 +17,7 @@ from fungus.config_manager import ConfigManager
 from fungus.dialogs import show_message
 from fungus.dispatcher import GtkDispatcher
 from fungus.utils import EntryTooltipMixin, pick_folder
-from fungus.ui_helpers import run_blocking
+from fungus.ui_helpers import EnvVarList, run_blocking
 from fungus.umu_manager import (
     check_and_install_if_needed,
     get_installed_umu_version,
@@ -197,28 +197,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.button_ok.connect("clicked", lambda widget: self.response(Gtk.ResponseType.OK))
         self.button_ok.set_size_request(150, -1)
 
-        self.liststore = Gtk.ListStore(str)
-        self.liststore.append([""])
-
-        treeview = Gtk.TreeView(model=self.liststore)
-        treeview.set_has_tooltip(True)
-        treeview.connect("query-tooltip", self._on_env_query_tooltip)
-        treeview.connect("key-press-event", self.on_envar_key_press)
-
-        renderer = Gtk.CellRendererText()
-        renderer.set_property("editable", True)
-        renderer.set_property("ellipsize", 3)
-        renderer.connect("edited", self.on_cell_edited, 0)
-
-        column = Gtk.TreeViewColumn("", renderer, text=0)
-        treeview.set_headers_visible(False)
-
-        treeview.append_column(column)
-
-        scrolled_window = Gtk.ScrolledWindow()
-        scrolled_window.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scrolled_window.set_min_content_height(130)
-        scrolled_window.add(treeview)
+        self.env_list = EnvVarList()
 
         self.box = self.get_content_area()
         self.box.set_margin_start(0)
@@ -323,8 +302,8 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
 
-        grid_envar.attach(scrolled_window, 0, 1, 1, 1)
-        scrolled_window.set_hexpand(True)
+        grid_envar.attach(self.env_list, 0, 1, 1, 1)
+        self.env_list.set_hexpand(True)
 
         # Wrap each logical section in a Gtk.Frame for visual grouping
         frame_game_dirs = Gtk.Frame(label="Game Directories")
@@ -389,26 +368,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.progress_umu.set_visible(False)
         self.progress_steam_runtime.set_visible(False)
 
-    def on_envar_key_press(self, widget, event):
-        """Allow deleting environment variable rows via the Delete key (but not the last empty row)."""
-        if event.keyval == Gdk.KEY_Delete:
-            selection = widget.get_selection()
-            model, treeiter = selection.get_selected()
-
-            if not treeiter:
-                return False
-
-            path = model.get_path(treeiter)
-            index = path.get_indices()[0]
-
-            if index == len(model) - 1:
-                return True
-
-            model.remove(treeiter)
-            return True
-
-        return False
-
     def on_gamedirs_button_press(self, widget, event):
         """Show the context menu on right-click within the game directories treeview."""
         if event.button == 3:  # right-click
@@ -426,28 +385,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         if treeiter:
             model.remove(treeiter)
 
-    def _on_env_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
-        """Tooltip handler for the environment variable treeview."""
-        return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore)
-
     def _on_gamedirs_query_tooltip(self, widget, x, y, keyboard_mode, tooltip):
         """Tooltip handler for the game directories treeview."""
         return self.on_list_query_tooltip(widget, x, y, keyboard_mode, tooltip, self.liststore_game_dirs)
-
-    def on_cell_edited(self, widget, path, text, column_index):
-        """Update the liststore cell and normalize empty rows."""
-        self.liststore[path][column_index] = text
-        self.adjust_rows()
-
-    def adjust_rows(self):
-        """Remove empty rows from the liststore and ensure a trailing empty row."""
-        filled_rows = [row[0] for row in self.liststore if row[0].strip() != ""]
-        self.liststore.clear()
-
-        for value in filled_rows:
-            self.liststore.append([value])
-
-        self.liststore.append([""])
 
     def on_button_add_gamedir_clicked(self, widget):
         """Open a folder chooser and append the selected directory to the game directories list."""
@@ -499,10 +439,9 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
     def update_envar_file(self):
         """Write all non-empty environment variable rows to config.ini."""
-        if hasattr(self, "liststore"):
-            values = [row[0] for row in self.liststore if row[0].strip() != ""]
+        if hasattr(self, "env_list"):
             cfg = ConfigManager()
-            cfg.set_envars(values)
+            cfg.set_envars(self.env_list.get_values())
             cfg.save()
 
     def on_button_proton_manager_clicked(self, widget):
@@ -715,13 +654,5 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             self.label_steam_runtime_last.set_text("Last checked: -")
 
     def _load_liststore_from_config(self):
-        """Read global environment variable lines from config.ini and populate the liststore."""
-        self.liststore.clear()
-
-        cfg = ConfigManager()
-        lines = cfg.get_envars()
-
-        for line in lines:
-            self.liststore.append([line])
-
-        self.liststore.append([""])
+        """Read global environment variable lines from config.ini."""
+        self.env_list.set_values(ConfigManager().get_envars())
