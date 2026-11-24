@@ -343,13 +343,38 @@ class TestBuildBwrapCommand:
         assert "--new-session" in bwrap_args
 
     def test_umu_env_vars_set(self, fungus_run):
-        """GAMEID, WINEPREFIX, PROTONPATH should be in sandbox_env."""
+        """GAMEID, WINEPREFIX, PROTONPATH should be in sandbox_env.
+
+        4.1 moved the decision out of the builder: ``start()`` computes these in
+        ``_build_launcher_env()`` and hands them in, so the builder is a pure
+        function of its arguments instead of reading ``os.environ``.
+        """
         _, sandbox_env, _ = fungus_run.build_bwrap_command(
-            fungus_run.game, [], None,
+            fungus_run.game, [], None, None, fungus_run._build_launcher_env(),
         )
         assert sandbox_env["GAMEID"] == "umu-1234"
         assert sandbox_env["WINEPREFIX"] == fungus_run.game.prefix
         assert sandbox_env["PROTONPATH"] == "GE-Proton9-11"
+
+    def test_host_env_is_injectable(self, fungus_run):
+        """Pass-through keys come from host_env, so the builder needs no globals."""
+        _, sandbox_env, _ = fungus_run.build_bwrap_command(
+            fungus_run.game, [], None, None, {},
+            host_env={"WINEDLLOVERRIDES": "injected"},
+        )
+        assert sandbox_env["WINEDLLOVERRIDES"] == "injected"
+
+    def test_wineprefix_bind_follows_the_env_dict(self, fungus_run):
+        """The WINEPREFIX bind used to be read back out of os.environ."""
+        bwrap_args, _, _ = fungus_run.build_bwrap_command(
+            fungus_run.game, [], None, None, {"WINEPREFIX": "/tmp/pfx-under-test"},
+        )
+        triples = {
+            tuple(bwrap_args[i:i + 3])
+            for i, arg in enumerate(bwrap_args)
+            if arg == "--bind"
+        }
+        assert ("--bind", "/tmp/pfx-under-test", "/tmp/pfx-under-test") in triples
 
     def test_inner_command_contains_umu_run_and_game_path(self, fungus_run):
         from fungus.constants import umu_run

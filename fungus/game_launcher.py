@@ -14,7 +14,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Thread, Event
@@ -264,8 +264,17 @@ class GameLauncher:
         game_dirs: list[str] | None = None,
         global_env: dict[str, str] | None = None,
         per_game_env: dict[str, str] | None = None,
+        launcher_env: dict[str, str] | None = None,
+        *,
+        host_env: Mapping[str, str] | None = None,
     ) -> tuple[list[str], dict[str, str], list[str]]:
         """Construct the bwrap sandbox and inner command.
+
+        *launcher_env* carries the values the launcher itself decides (GPU
+        offload, ``GAMEID``, ``WINEPREFIX``, ``PROTONPATH``, UMU switches) — see
+        :meth:`_build_launcher_env`.  *host_env* is the environment to inherit
+        pass-through keys from and defaults to ``os.environ``; it is a parameter
+        so the builder can be exercised without mutating process state.
 
         Returns ``(bwrap_args, sandbox_env, inner_cmd)``.
         """
@@ -277,6 +286,9 @@ class GameLauncher:
             global_env = {}
         if per_game_env is None:
             per_game_env = {}
+        if launcher_env is None:
+            launcher_env = {}
+        env_source: Mapping[str, str] = os.environ if host_env is None else host_env
 
         bwrap_args: list[str] = []
         sandbox_env: dict[str, str] = {}
@@ -293,37 +305,35 @@ class GameLauncher:
             "--new-session",
         ])
 
-        # ── Environment variables from env file (base layer) ────────
+        # ── Environment variables from config (base layer) ─────────
         if global_env:
             sandbox_env.update(global_env)
 
         # ── Per-game environment (override layer) ──────────────────
         sandbox_env.update(per_game_env)
 
-        # ── Environment variables to pass through (highest layer) ──
+        # ── Pass-through variables inherited from the host ─────────
         for key in self.SANDBOX_ENV_KEYS:
             if key not in sandbox_env:
-                sandbox_env[key] = os.environ.get(key, "")
+                sandbox_env[key] = env_source.get(key, "")
 
-        # ── UMU-Launcher environment variables ──────────────────────
-        sandbox_env["GAMEID"] = game.protonfix or game.gameid or ""
-        sandbox_env["WINEPREFIX"] = game.prefix or ""
-        sandbox_env["PROTONPATH"] = game.runner
+        # ── Launcher decisions (highest layer) ─────────────────────
+        sandbox_env.update(launcher_env)
 
         for key, val in sandbox_env.items():
             bwrap_args.extend(["--setenv", key, val])
 
-        # ── Read-only system binds ──────────────────────────────────
+        # ── Read-only system binds ─────────────────────────────────
         bwrap_args.extend(
             self._flatten_bwrap_args(self._existing_binds(self.SYSTEM_RO_BINDS))
         )
 
-        # ── GAME_DIRS bind mounts ───────────────────────────────────
+        # ── GAME_DIRS bind mounts ──────────────────────────────────
         for dir_path in game_dirs:
             bwrap_args.extend(["--bind", dir_path, dir_path])
 
-        # ── Writable / shared binds ─────────────────────────────────
-        xdg_runtime = os.environ.get("XDG_RUNTIME_DIR", "")
+        # ── Writable / shared binds ────────────────────────────────
+        xdg_runtime = env_source.get("XDG_RUNTIME_DIR", "")
         if xdg_runtime:
             bwrap_args.extend(["--bind", xdg_runtime, xdg_runtime])
             bwrap_args.extend([
@@ -331,10 +341,10 @@ class GameLauncher:
                 os.path.join(xdg_runtime, "ssh-agent.socket"),
             ])
 
-        # ── System writable / special mounts ────────────────────────
+        # ── System writable / special mounts ───────────────────────
         bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_BINDS))
 
-        wineprefix = os.environ.get("WINEPREFIX", "")
+        wineprefix = sandbox_env.get("WINEPREFIX", "")
         if wineprefix:
             bwrap_args.extend(["--bind", wineprefix, wineprefix])
 
@@ -392,39 +402,50 @@ class GameLauncher:
 
     # ── Process lifecycle ─────────────────────────────────────────────
 
-    def start(self) -> LaunchHandle:
-        """Validate environment, build bwrap command, and start the process.
+    def _build_launcher_env(self) -> dict[str, str]:
+        """Return the environment values the launcher decides for this game.
 
-        Returns a ``LaunchHandle`` for the GTK adapter to attach watches.
+        These used to be written into ``os.environ`` by :meth:`start()` and then
+        read back out by :meth:`build_bwrap_command`.  That made one launch leak
+        into the next inside the same process, and made the sandbox builder
+        depend on global state it did not own (CLEANUP.md 4.1, the bug class of
+        1.2 / 1.3).
         """
-        # ── GPU / env vars ──────────────────────────────────────────
-        use_discrete = self.discrete_gpu and not self.igpu
-        if use_discrete:
-            os.environ["DRI_PRIME"] = "1"
-            os.environ["__NV_PRIME_RENDER_OFFLOAD"] = "1"
-            os.environ["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
-            os.environ["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
+        env: dict[str, str] = {}
 
-        # ── UMU-Launcher environment variables ──────────────────────
-        proton_dir = self.game.runner or ""
+        # ── GPU selection ───────────────────────────────────────────
+        if self.discrete_gpu and not self.igpu:
+            env["DRI_PRIME"] = "1"
+            env["__NV_PRIME_RENDER_OFFLOAD"] = "1"
+            env["__VK_LAYER_NV_OPTIMUS"] = "NVIDIA_only"
+            env["__GLX_VENDOR_LIBRARY_NAME"] = "nvidia"
 
-        os.environ["GAMEID"] = self.game.protonfix or self.game.gameid or ""
-        os.environ["WINEPREFIX"] = self.game.prefix or ""
-        if proton_dir:
-            os.environ["PROTONPATH"] = proton_dir
+        # ── UMU-Launcher variables ──────────────────────────────────
+        gameid = self.game.protonfix or self.game.gameid or ""
+        env["GAMEID"] = gameid
+        env["WINEPREFIX"] = self.game.prefix or ""
+        if self.game.runner:
+            env["PROTONPATH"] = self.game.runner
 
-        self.start_time = time.time()
-        os.environ["UMU_RUNTIME_UPDATE"] = "0"
+        env["UMU_RUNTIME_UPDATE"] = "0"
 
         if logging.root.level <= logging.DEBUG:
-            os.environ["UMU_LOG"] = "debug"
-            os.environ["PROTON_LOG"] = "1"
+            env["UMU_LOG"] = "debug"
+            env["PROTON_LOG"] = "1"
 
-        if (
-            "umu" not in os.environ.get("GAMEID", "")
-            and not (os.environ.get("GAMEID", "").isnumeric())
-        ):
-            os.environ["PROTONFIXES_DISABLE"] = "1"
+        if "umu" not in gameid and not gameid.isnumeric():
+            env["PROTONFIXES_DISABLE"] = "1"
+
+        return env
+
+    def start(self) -> LaunchHandle:
+        """Validate the environment, build the bwrap command, and spawn.
+
+        Returns a ``LaunchHandle`` for the GTK adapter to attach watches to.
+        """
+        launcher_env = self._build_launcher_env()
+
+        self.start_time = time.time()
 
         # ── Validation ──────────────────────────────────────────────
         if not self._check_steam_runtime():
@@ -434,6 +455,7 @@ class GameLauncher:
                 self._on_steam_runtime_missing()
             return LaunchHandle(None, 0)
 
+        proton_dir = self.game.runner or ""
         if proton_dir and not self._check_proton_path():
             if not has_proton_installed():
                 if self._on_splash_close:
@@ -449,7 +471,7 @@ class GameLauncher:
             return LaunchHandle(None, 0)
 
         # ── Load global env ─────────────────────────────────────────
-        self.global_env = self.load_global_env()
+        global_env = self.load_global_env()
 
         # ── Build per-game environment ──────────────────────────────
         per_game_env = self._build_per_game_env()
@@ -459,7 +481,7 @@ class GameLauncher:
         if self.game_directories:
             valid_dirs = [d.strip() for d in self.game_directories.split(",") if os.path.isdir(d.strip())]
 
-        prefix = os.environ.get("WINEPREFIX", "")
+        prefix = launcher_env["WINEPREFIX"]
         if prefix and os.path.isdir(prefix):
             valid_dirs.append(prefix)
 
@@ -472,14 +494,14 @@ class GameLauncher:
                 self._on_sandbox_warning(exec_path, valid_dirs)
 
         bwrap_cmd, sandbox_env, inner_cmd = self.build_bwrap_command(
-            self.game, valid_dirs, self.global_env, per_game_env,
+            self.game, valid_dirs, global_env, per_game_env, launcher_env,
         )
 
         log.info(f"final bwrap command: {bwrap_cmd}")
         log.info(f"sandbox environment: {sandbox_env}")
 
         # ── Launch ──────────────────────────────────────────────────
-        run_env = os.environ.copy()
+        run_env = dict(os.environ)
         run_env.update(sandbox_env)
 
         full_cmd = self._build_inhibit_prefix(self.game.gameid) + bwrap_cmd + inner_cmd

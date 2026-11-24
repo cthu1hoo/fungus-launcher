@@ -239,6 +239,13 @@ class TestStartEnvironment:
         assert env["UMU_LOG"] == "debug"
         assert env["PROTON_LOG"] == "1"
 
+    def test_start_does_not_mutate_the_process_environment(self, game):
+        """4.1: the launcher keeps its decisions in a dict, not in os.environ."""
+        before = dict(os.environ)
+        launch(game)
+        leaked = {k: v for k, v in os.environ.items() if before.get(k) != v}
+        assert leaked == {}, f"start() leaked {leaked} into os.environ"
+
     def test_global_and_per_game_env_reach_the_sandbox(self, game):
         game.environment = ["CUSTOM_VAR=from-game", "OVERRIDE=2"]
         launcher = make_launcher(game)
