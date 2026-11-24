@@ -651,9 +651,12 @@ class GameLauncher:
 
     # ── Output processing ─────────────────────────────────────────────
 
-    def _on_io_line(self, raw: str, is_stderr: bool = False) -> None:
-        """Process a single output line (called from the GTK adapter via
-        GLib I/O watches).
+    def feed_output_line(self, raw: str, is_stderr: bool = False) -> None:
+        """Process a single output line.
+
+        Public entry point for the GTK adapter's GLib I/O watches; it used to be
+        ``_on_io_line``, which made the adapter reach into a private method
+        (CLEANUP.md 4.3).
 
         Parameters
         ----------
@@ -675,7 +678,7 @@ class GameLauncher:
         if not clean_line:
             return
 
-        # log.debug("_on_io_line: [%s] %s", "err" if is_stderr else "out", clean_line)
+        # log.debug("feed_output_line: [%s] %s", "err" if is_stderr else "out", clean_line)
 
         # Dispatch to callback
         if self._cb.on_output_line:

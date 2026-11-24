@@ -167,15 +167,18 @@ class SplashWindow:
         if self._window is not None:
             self._window.hide()
 
-    def _destroy(self) -> None:
+    def on_process_exit(self) -> None:
         """Destroy the splash window and invoke the close callback.
 
         Called during final cleanup (process exit).  The callback is
         cleared after the first invocation to prevent an infinite loop.
+        This is the public entry point the GTK adapter calls; it used to be
+        ``_destroy``, which made the adapter reach into a private method
+        (CLEANUP.md 4.3).
         """
         if self._window is not None:
             self._window.destroy()  # type: ignore[union-attr]
-        # Clear the callback so repeated _destroy() calls are no-ops.
+        # Clear the callback so repeated calls are no-ops.
         self._on_close()
         self._on_close = lambda: None
 

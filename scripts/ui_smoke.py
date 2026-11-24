@@ -63,6 +63,7 @@ def main() -> int:
     import fungus.main_window as mw_mod
     import fungus.settings_dialog as sd_mod
     import fungus.shortcuts as shortcuts_mod
+    import fungus.splash_window as splash_mod
     from fungus.add_game_dialog import AddGame
     from fungus.app import FungusApp
     from fungus.main_window import Main
@@ -73,7 +74,7 @@ def main() -> int:
     _write_placeholder_icon(icon)
     # The packaged icon is not installed in a dev checkout, and every window
     # calls set_icon_from_file(fungus_png).
-    for module in (sd_mod, ag_mod, mw_mod, dialogs_mod, shortcuts_mod):
+    for module in (sd_mod, ag_mod, mw_mod, dialogs_mod, shortcuts_mod, splash_mod):
         setattr(module, "fungus_png", str(icon))
 
     env = EnvVarList()
@@ -103,6 +104,25 @@ def main() -> int:
     window = Main(app)
     assert window._pre_launch_blocker() in (None, "game-directories", "umu-run")
     print("Main: built, _pre_launch_blocker ok")
+
+    # The launch session: splash window + the ten UI callbacks + the watches.
+    from fungus.game_model import Game
+    from fungus.run_manager import _LaunchSession
+
+    session = _LaunchSession(Game(gameid="smoke", title="Smoke", path="/bin/true"))
+    bundle = session.callbacks()
+    hooks = [
+        bundle.on_output_line, bundle.on_error, bundle.on_process_exit,
+        bundle.on_process_fail, bundle.on_sandbox_warning,
+        bundle.on_steam_runtime_missing, bundle.on_proton_missing,
+        bundle.on_proton_path_missing, bundle.on_spawn_error,
+        bundle.on_splash_close,
+    ]
+    assert all(callable(hook) for hook in hooks), "every callback must be bound"
+    session.on_output_line("fsync: enabled", False)
+    session.on_process_fail(1)
+    session.close_splash()
+    print("_LaunchSession: splash built, ten callbacks bound")
 
     print("ALL UI CONSTRUCTION OK")
     return 0
