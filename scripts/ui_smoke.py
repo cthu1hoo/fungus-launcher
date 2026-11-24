@@ -28,7 +28,7 @@ import gi
 
 gi.require_version("Gtk", "3.0")
 
-from gi.repository import Gtk
+from gi.repository import Gtk  # type: ignore
 
 
 def _write_placeholder_icon(path: pathlib.Path) -> None:
@@ -74,7 +74,7 @@ def main() -> int:
     # The packaged icon is not installed in a dev checkout, and every window
     # calls set_icon_from_file(fungus_png).
     for module in (sd_mod, ag_mod, mw_mod, dialogs_mod, shortcuts_mod):
-        module.fungus_png = str(icon)
+        setattr(module, "fungus_png", str(icon))
 
     env = EnvVarList()
     env.set_values(["A=1", "", "B=2"])
