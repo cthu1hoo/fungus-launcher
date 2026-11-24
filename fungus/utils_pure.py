@@ -91,9 +91,9 @@ def is_safe_prefix_path(
 
 def has_proton_installed() -> bool:
     """Check whether any proton/compatibility tool directories exist on disk."""
-    from fungus.constants import share_dir
+    from fungus.constants import COMPAT_TOOLS_SUBPATH, share_dir
 
-    compat_path = Path(share_dir) / "Steam/compatibilitytools.d"
+    compat_path = Path(share_dir) / COMPAT_TOOLS_SUBPATH
     if not compat_path.exists():
         return False
 

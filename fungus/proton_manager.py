@@ -34,6 +34,7 @@ from pathlib import Path
 import requests
 
 from fungus.logger import get_logger
+from fungus.constants import COMPAT_TOOLS_SUBPATH
 from fungus.path_manager import PathManager
 
 log = get_logger(__name__)
@@ -42,7 +43,7 @@ log = get_logger(__name__)
 # Constants
 # ---------------------------------------------------------------------------
 
-STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data("Steam/compatibilitytools.d"))
+STEAM_COMPATIBILITY_PATH = Path(PathManager.user_data(COMPAT_TOOLS_SUBPATH))
 MACHINE_ARCH = platform.machine().lower()  # e.g. "x86_64", "aarch64"
 
 DEFAULT_UPSTREAM_URLS = [

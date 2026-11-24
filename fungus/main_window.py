@@ -10,12 +10,13 @@ import threading
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GdkPixbuf, GLib # type: ignore
+from gi.repository import Gtk, Gdk, GLib  # type: ignore
 
 from fungus.config_manager import ConfigManager
 from fungus.logger import get_logger
 from fungus.shortcuts import (
     create_shortcut,
+    make_scaled_image,
     remove_shortcut,
     set_image_shortcut_icon,
     shortcut_exists,
@@ -41,7 +42,7 @@ from fungus.game_model import (
 )
 from fungus.dispatcher import GtkDispatcher
 from fungus.settings_dialog import SettingsDialog
-from fungus.utils import format_title, is_safe_prefix_path
+from fungus.utils_pure import format_title, is_safe_prefix_path
 
 
 log = get_logger(__name__)
@@ -442,11 +443,7 @@ class Main(Gtk.ApplicationWindow):
 
         child = Gtk.FlowBoxChild()
 
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file(game_icon)
-
-        scaled_pixbuf = pixbuf.scale_simple(40, 40, GdkPixbuf.InterpType.BILINEAR)
-        image = Gtk.Image.new_from_file(game_icon)
-        image.set_from_pixbuf(scaled_pixbuf)
+        image = make_scaled_image(game_icon, 40)
 
         image.set_margin_start(10)
         image.set_margin_end(10)
@@ -716,7 +713,9 @@ class Main(Gtk.ApplicationWindow):
             edit_game_dialog.grid_launcher.set_visible(False)
             edit_game_dialog.populate_environment_from_game(game)
 
-            image = self.set_image_shortcut_icon(game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp)
+            image = set_image_shortcut_icon(
+                game.title, edit_game_dialog.icons_path, edit_game_dialog.icon_temp
+            )
             edit_game_dialog.button_shortcut_icon.set_image(image)
 
             edit_game_dialog.show()
@@ -739,7 +738,7 @@ class Main(Gtk.ApplicationWindow):
                 prefix_path = os.path.expanduser(game.prefix)
 
                 if not is_safe_prefix_path(prefix_path):
-                    self.show_warning_dialog(
+                    show_warning_dialog(
                         self,
                         "Cannot delete prefix: the path is too broad and would remove important files.",
                     )
@@ -757,16 +756,16 @@ class Main(Gtk.ApplicationWindow):
                         )
                         shutil.rmtree(prefix_path)
                     except Exception as e2:
-                        self.show_warning_dialog(
+                        show_warning_dialog(
                             self,
                             "Failed to remove prefix.",
-                            str(e2)
+                            secondary=str(e2),
                         )
                 except FileNotFoundError:
                     pass
 
                 # Remove the shortcut
-                self.remove_shortcut(game, "both")
+                remove_shortcut(game, "both")
 
                 self.library.delete(game.gameid)
                 self.games = [g for g in self.games if g.gameid != game.gameid]
@@ -898,7 +897,7 @@ class Main(Gtk.ApplicationWindow):
                 log.warning("Skipping prefix init for '%s' (GAMEID or runner missing)", title)
 
             if self.library.exists(title_formatted):
-                self.show_warning_dialog(
+                show_warning_dialog(
                     add_game_dialog,
                     "%s already exists." % title,
                 )
@@ -1020,11 +1019,6 @@ class Main(Gtk.ApplicationWindow):
 
         return False
 
-    # ── Dialogs (Warning, Logs) ──────────────────────────────────────────
-
-    def show_warning_dialog(self, parent, text1, text2=None):
-        """Delegate to the shared ``show_warning_dialog`` utility."""
-        return show_warning_dialog(parent, text1, secondary=text2)
 
     # ── Game Data Operations ─────────────────────────────────────────────
 
@@ -1040,13 +1034,3 @@ class Main(Gtk.ApplicationWindow):
         for game in self.games:
             if game.gameid in playtime_map:
                 game.playtime = playtime_map[game.gameid]
-
-    # ── Shortcut & Icon Helpers ──────────────────────────────────────────
-
-    def set_image_shortcut_icon(self, title, icons_path, icon_temp):
-        """Delegate to the shared shortcut icon helper."""
-        return set_image_shortcut_icon(title, icons_path, icon_temp)
-
-    def remove_shortcut(self, game, shortcut):
-        """Delegate to the shared shortcut removal helper."""
-        remove_shortcut(game, shortcut)

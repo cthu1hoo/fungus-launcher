@@ -6,7 +6,6 @@ import re
 import subprocess
 import tarfile
 import tempfile
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -85,29 +84,6 @@ def fake_proton_path(umu_install_dir):
 
     with patch.dict(os.environ, {"XDG_DATA_HOME": str(umu_install_dir)}):
         yield share_dir
-
-
-# ---------------------------------------------------------------------------
-# Test get_umu_run_path
-# ---------------------------------------------------------------------------
-
-
-class TestGetUmuRunPath:
-    def test_returns_path_from_constants(self):
-        """get_umu_run_path should return the umu_run path from constants."""
-        from fungus.umu_manager import get_umu_run_path
-
-        with patch("fungus.constants.umu_run", Path("/custom/path/umu-run")):
-            result = get_umu_run_path()
-            assert result == "/custom/path/umu-run"
-
-    def test_returns_string(self):
-        """The result should be a string, not a Path object."""
-        from fungus.umu_manager import get_umu_run_path
-
-        with patch("fungus.constants.umu_run", Path("/some/path")):
-            result = get_umu_run_path()
-            assert isinstance(result, str)
 
 
 # ---------------------------------------------------------------------------
@@ -631,7 +607,7 @@ class TestCheckAndInstallIfNeeded:
 class TestUpdateSteamRuntime:
     def test_returns_error_when_proton_path_not_found(self):
         """Should return an error when the Proton directory does not exist."""
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             from fungus.umu_manager import update_steam_runtime
 
             result = update_steam_runtime("Proton-9.0")
@@ -647,7 +623,7 @@ class TestUpdateSteamRuntime:
         mock_proc.wait.return_value = 0
         mock_proc.returncode = 0
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -671,7 +647,7 @@ class TestUpdateSteamRuntime:
         mock_proc.wait.return_value = 0
         mock_proc.returncode = 0
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -690,7 +666,7 @@ class TestUpdateSteamRuntime:
         mock_proc.wait.return_value = 0
         mock_proc.returncode = 0
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -709,7 +685,7 @@ class TestUpdateSteamRuntime:
         mock_proc.wait.return_value = 0
         mock_proc.returncode = 0
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -728,7 +704,7 @@ class TestUpdateSteamRuntime:
         mock_proc.wait.return_value = 0
         mock_proc.returncode = 0
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -746,7 +722,7 @@ class TestUpdateSteamRuntime:
 
         callback = MagicMock()
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -765,7 +741,7 @@ class TestUpdateSteamRuntime:
 
         on_success = MagicMock()
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -787,7 +763,7 @@ class TestUpdateSteamRuntime:
 
         on_success = MagicMock()
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -807,7 +783,7 @@ class TestUpdateSteamRuntime:
         mock_proc.wait.return_value = 1
         mock_proc.returncode = 1
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -819,7 +795,7 @@ class TestUpdateSteamRuntime:
         """Should return (False, str(e)) when subprocess.Popen raises an exception."""
         (fake_proton_path / "Proton-9.0").mkdir(parents=True, exist_ok=True)
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", side_effect=FileNotFoundError("bwrap not found")):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -835,7 +811,7 @@ class TestUpdateSteamRuntime:
         mock_proc.stdout = None
         mock_proc.wait.return_value = 0
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -851,7 +827,7 @@ class TestUpdateSteamRuntime:
         mock_proc.wait.return_value = 0
         mock_proc.returncode = 0
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 
@@ -870,7 +846,7 @@ class TestUpdateSteamRuntime:
         mock_proc.wait.return_value = 0
         mock_proc.returncode = 0
 
-        with patch("fungus.umu_manager.get_umu_run_path", return_value="/fake/umu-run"):
+        with patch("fungus.umu_manager.UMU_BIN_PATH", "/fake/umu-run"):
             with patch("subprocess.Popen", return_value=mock_proc):
                 from fungus.umu_manager import update_steam_runtime
 

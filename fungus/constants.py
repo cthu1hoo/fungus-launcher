@@ -41,6 +41,11 @@ fungus_launcher_share_dir = PathManager.user_data('fungus-launcher')
 # ── Computed paths ─────────────────────────────────────────────────────
 desktop_dir = get_desktop_dir()
 
+# Steam's compatibility-tool directory, as a fragment relative to the XDG data
+# dir.  Deliberately not a resolved absolute path: several callers (and tests)
+# resolve it against a patched ``share_dir`` at call time (CLEANUP.md 3.9).
+COMPAT_TOOLS_SUBPATH = "Steam/compatibilitytools.d"
+
 # ── Flags & defaults ────────────────────────────────────────────────────
 fungus_backup = False
 

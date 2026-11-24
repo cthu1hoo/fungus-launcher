@@ -303,6 +303,11 @@ Manual smoke for Phase 2: add / edit / delete a game, open Settings, launch a ga
 
 Biggest LOC win, mechanical, no behaviour change.
 
+Split into tranches: **3A** paths and small helpers (3.4, 3.9, 3.10, 3.11, 3.12),
+**3B** dialogs and icon extraction (3.3, 3.6), **3C** the blocking-subprocess
+helper (3.2), **3D** the environment list widget and `validate_fields` (3.5, 3.7),
+**3E** margins (3.8), **3F** entry-point bootstrap (3.1).
+
 - [ ] **3.1** Entry-point bootstrap. `fungus-launcher.py:7-16`, `fungus-run.py:7-16`,
       `fungus-proton-manager.py:9-18` carry an identical
       `IS_RPM_BUILD` / `PYTHON_SITE_PACKAGES` / `sys.path.insert` block.
@@ -318,10 +323,10 @@ Biggest LOC win, mechanical, no behaviour change.
       `add_game_dialog.py:578-600` and `:825-850`. Extract
       `extract_icon_from_exe(path) -> str | None` into `fungus/shortcuts.py`.
       Fold **1.11** in here.
-- [ ] **3.4** Scaled icon widget — 6 copies of `new_from_file` + `scale_simple` +
-      `set_from_pixbuf`: `shortcuts.py:220-224`, `:244-248`,
-      `add_game_dialog.py:677-680`, `:847-850`, `main_window.py:451-455`.
-      Extract `make_scaled_image(path, size) -> Gtk.Image`.
+- [x] **3.4** Scaled icon widget — added `make_scaled_image(path, size=50)` to
+      `fungus/shortcuts.py` and replaced all five copies (`shortcuts.py` ×2,
+      `add_game_dialog.py` ×2, `main_window.py` ×1 at size 40). `GdkPixbuf` became an
+      unused import in `main_window` and went.
 - [ ] **3.5** Environment-variable liststore is implemented twice:
       `settings_dialog.py` (`liststore`, `adjust_rows`, `on_cell_edited`,
       `on_envar_key_press`, `_on_env_query_tooltip`) and `add_game_dialog.py`
@@ -342,22 +347,37 @@ Biggest LOC win, mechanical, no behaviour change.
       (`add_game_dialog.py` 52, `settings_dialog.py` 43, `main_window.py` 21).
       Add `fungus/ui_helpers.py: pad(widget, top=…, start=…, end=…, bottom=…)`.
       Also collapse the repeated "grid with row/column spacing + margins" setup.
-- [ ] **3.9** `Steam/compatibilitytools.d` is spelled in 5 places:
-      `proton_manager.py:45`, `game_launcher.py:352`, `utils_pure.py:101,140`,
-      `utils.py:55`, `umu_manager.py:311-312`.
-      Add `compat_tools_dir` to `fungus/constants.py` and use it everywhere.
-- [ ] **3.10** `umu_run` path is defined twice: `constants.py:31` and
-      `umu_manager.UMU_BIN_PATH` (`:30`). `umu_manager` should import from
-      `constants` (or both from `PathManager`), and `get_umu_run_path()`
-      (`umu_manager.py:34-37`) can go.
-- [ ] **3.11** `fungus/utils.py:23-30` re-exports `utils_pure` symbols "for backward
-      compatibility". Pick one import path (`utils_pure` for pure helpers, `utils`
-      for GTK-dependent) and update the 3 importers, then delete the shim.
-- [ ] **3.12** `main_window.py:1055-1065` and `settings_dialog.py:771-779` are thin
-      wrappers around `show_warning_dialog` / `set_image_shortcut_icon` /
-      `remove_shortcut`. Call the module functions directly and delete the wrappers.
-      Note `main_window.show_warning_dialog` currently shadows the imported function
-      of the same name, and `on_button_delete_clicked` uses both forms.
+- [x] **3.9** `Steam/compatibilitytools.d` was spelled in 5 places. `constants.py`
+      now defines **`COMPAT_TOOLS_SUBPATH = "Steam/compatibilitytools.d"`** and every
+      caller joins it to its own base (`proton_manager`, `utils_pure`, `utils`,
+      `game_launcher`, `umu_manager`).
+      **Deliberate deviation from the plan:** it is a *fragment*, not a resolved
+      `compat_tools_dir` path. `PathManager.user_data()` reads `XDG_DATA_HOME` at call
+      time and several tests patch `fungus.constants.share_dir` or the environment
+      after import; an import-time absolute path would freeze the value and silently
+      break them.
+- [x] **3.10** `umu_run` had two definitions: `constants.py` and
+      `umu_manager.UMU_BIN_PATH`, the latter rebuilt from its own
+      `os.getenv("XDG_DATA_HOME")`. `umu_manager` now imports the single definition
+      (`UMU_BIN_PATH = str(umu_run)`) and derives `UMU_INSTALL_DIR` from
+      `constants.fungus_launcher_share_dir`. `get_umu_run_path()` — a function whose
+      whole body was `return str(constants.umu_run)` — is deleted, along with its two
+      tests; 11 test patches moved to `UMU_BIN_PATH`. `update_steam_runtime()` now
+      builds the Proton path with `PathManager.user_data(COMPAT_TOOLS_SUBPATH)`, which
+      reads `XDG_DATA_HOME` at call time exactly like the hand-rolled `os.getenv` it
+      replaces.
+- [x] **3.11** Deleted the `fungus/utils.py` re-export shim. The three importers that
+      wanted pure helpers (`add_game_dialog`, `game_launcher`, `main_window`) now
+      import from `fungus.utils_pure`; nothing imported the re-exported names from
+      `fungus.utils` any other way, and the test suite already used `utils_pure`.
+- [x] **3.12** Deleted the wrappers. `settings_dialog.show_warning_dialog` was
+      **fully dead** — no `self.` call existed. In `main_window`, the
+      `show_warning_dialog` method *shadowed the imported function of the same name*,
+      and `set_image_shortcut_icon` / `remove_shortcut` did the same; all three are
+      gone and the four call sites call the module functions directly (the two
+      positional `text2` arguments became the explicit `secondary=` keyword).
+      The now-empty "Dialogs (Warning, Logs)" and "Shortcut & Icon Helpers" section
+      headers went with them.
 
 Manual smoke for Phase 3: full pass of the Phase 0.2 checklist.
 
@@ -489,4 +509,5 @@ does not get re-litigated.
 | 2026-11-24 | 1.6-1.12 done | [MR 52](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/52) → `dev` | chmod argv, callback pump stopped on close (`on_destroy` deleted), single-game playtime read, Proton archive staged in a temp dir + download timeout + error handling, pagination cap and malformed-entry guards, icoextract argv, `_existing_binds()` for `/usr/lib64`. 10 new tests, 8 fail against the old code. CI: 302 passed. **Needs a desktop run: S6, S7, S13, S15, S16 + clean shutdown.** |
 | 2026-11-24 | 2A dead code removed | [MR 53](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/53) → `dev` | 2.1, 2.2, 2.3 (partial), 2.4 (partial), 2.5, 2.6, 2.7, 2.8, 2.11, 2.12, 2.13, 2.15. Production −235 LOC, tests −10. Verified with an AST scan: no Glade files exist, so an unconnected handler is unreachable. 292 passed (302 − 10), ruff clean, pyright 0/0/0. **Found:** `on_button_play_clicked` is connected to nothing, so both pre-launch validation dialogs are unreachable — see the 2.3 note. |
 | 2026-11-24 | 2B: decided items done | [MR 54](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/54) → `dev` | Decisions: **A** for 2.3 and 2.9, **B** (delete) for 2.4, 2.10, 2.14. Pre-launch checks moved into `_launch_game()` via `_pre_launch_blocker()` — they had been unreachable, so this is the one Phase 2 item that changes what a user sees. `_render_rate_limited()` wired to `RateLimitError`. Deleted `check_modified`/`track_modifications`/`show_warning_dialog2`/`self.modified`, `GameLauncher.stop()`, and `start-maximized` (its Settings checkbox was created but never packed, so it was invisible). 4 new tests in `test_pre_launch_validation.py`. 296 passed. **Needs S1 and S21 on a desktop.** |
+| 2026-11-24 | 3A paths and small helpers | [MR 55](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/55) → `dev` | 3.4 `make_scaled_image()` (5 copies), 3.9 `COMPAT_TOOLS_SUBPATH` (5 spellings; kept as a fragment so runtime `share_dir`/`XDG_DATA_HOME` patching keeps working), 3.10 single `umu_run` definition + `get_umu_run_path()` deleted, 3.11 `utils.py` re-export shim deleted, 3.12 wrapper methods deleted — `settings_dialog.show_warning_dialog` was fully dead and `main_window`'s three wrappers shadowed the functions they wrapped. 294 passed (−2 deleted `get_umu_run_path` tests), ruff clean, pyright 0/0/0. |
 |      |            |             |       |
