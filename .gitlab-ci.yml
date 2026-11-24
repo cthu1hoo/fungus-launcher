@@ -32,6 +32,19 @@ meson-modules:
   script:
     - python scripts/check_meson_py_files.py
 
+ui-smoke:
+  # 5.11: builds the real GTK windows and dialogs under a virtual display.
+  # pytest cannot construct a single widget without one, so everything this job
+  # checks would otherwise only be caught by hand on a desktop.
+  extends: .ruff
+  before_script:
+    - apt-get update
+    - xargs -a apt-packages.txt apt-get install -y --no-install-recommends
+    - apt-get install -y --no-install-recommends xvfb xauth
+    - pip3 install -r requirements.txt
+  script:
+    - xvfb-run -a python scripts/ui_smoke.py
+
 pyright:
   extends: .pyright
 

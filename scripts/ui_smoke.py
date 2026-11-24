@@ -12,7 +12,8 @@ Run it with::
     xvfb-run -a .venv/bin/python scripts/ui_smoke.py
 
 Exit code 0 means every window built.  This is **not** part of ``pytest``: it
-needs a display, and CI has none.
+needs a display.  The ``ui-smoke`` CI job runs it under Xvfb (CLEANUP.md 5.11);
+locally, use the command above.
 """
 
 from __future__ import annotations
@@ -23,6 +24,11 @@ import struct
 import sys
 import tempfile
 import zlib
+
+# Running this file puts scripts/ on sys.path, not the repository root.
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 import gi
 

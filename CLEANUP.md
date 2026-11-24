@@ -476,6 +476,10 @@ by stashing the source change and re-running, not by assumption.
 
 ## Phase 5 — tests
 
+**Complete except 5.6**, which is a decision rather than a task. Landed as MR 63,
+one commit per item. Both new-coverage items produced a real fix, which is the
+argument for writing the tests.
+
 - [ ] **5.0** Baseline: confirm `pytest` is green in CI and record the count
       (235 passed, 37 sandbox-only errors).
 - [x] **5.1** Sandbox-path tests: assert the bwrap bind list follows
@@ -486,15 +490,26 @@ by stashing the source change and re-running, not by assumption.
       tests. Cover: playtime is written under `game.gameid` even when `protonfix` is
       set (done — `tests/test_playtime.py`); validation failures return
       `LaunchHandle(None, 0)` and fire the right callback; spawn error path.
-- [ ] **5.3** `fungus/shortcuts.py` has no tests. Cover `create_shortcut` /
-      `remove_shortcut` / `shortcut_exists` against a tmp `XDG_*` tree (pure part).
-- [ ] **5.4** `config_manager._read_legacy()` has no tests. Cover the old
-      `key=value` file path and the "only known keys are imported" rule.
+- [x] **5.3** `fungus/shortcuts.py` has no tests. 23 tests in
+      `tests/test_shortcuts.py` for the three `.desktop` helpers and
+      `find_largest_resolution` — pure filesystem work despite living in a
+      GTK-dependent module, so they need no display. **Found:**
+      `create_shortcut(game, True, "both", ...)` wrote nothing — the docstring
+      lists `"both"`, `remove_shortcut` and `shortcut_exists` handle it, only the
+      create path matched neither branch. Latent (no caller passes `"both"`
+      there), fixed and pinned by a test that fails against the old code.
+- [x] **5.4** `config_manager._read_legacy()` had two tests; it now has eleven,
+      including the trigger (a file `configparser` rejects, i.e. no section
+      header) and the fact that a valid INI file never reaches it. **Found:** a
+      `config.ini` with a non-UTF-8 byte raised an unhandled `UnicodeDecodeError`
+      out of `ConfigManager()`, which is constructed during startup — the
+      launcher would not start. `_read_file` / `_read_legacy` now log and keep
+      the defaults.
 - [x] **5.5** `logger` test from **1.1** — landed with 1A as `tests/test_logger.py`.
 - [ ] **5.6** Decide the retention policy for the two migration paths
       (`game_model.migrate_to_per_game` / `needs_migration`, and
       `config_manager._read_legacy`). Keep the tests either way.
-- [ ] **5.10** Test isolation: `fungus/config_manager.py:13` binds
+- [x] **5.10** Test isolation: `fungus/config_manager.py:13` used to bind
       `_config_path = Path(fungus_launcher_dir) / "config.ini"` **at import time**, so the
       `tmp_config_dir` fixture in `tests/conftest.py` (which patches `XDG_CONFIG_HOME`)
       has no effect on it.
@@ -503,10 +518,35 @@ by stashing the source change and re-running, not by assumption.
       that file usually has no `environment` key. Demonstrated: a scratch script that
       wrote `X=1`, `Y=2` into the real config made that test fail with no code change.
       Either patch `_config_path` in the fixture or resolve the path per call.
-- [ ] **5.11** CI has no display, so no widget is constructed anywhere in the suite.
-      Consider an Xvfb job (`xorg-x11-server-Xvfb` + `xvfb-run`) running
-      `scripts/ui_smoke.py`, or making it a `pytest` test that skips when
-      `Gdk.Display.get_default()` is `None`.
+      **Resolved by resolving per call**: `config_dir()` / `config_path()` go
+      through `PathManager` on every call, the four hand-patched tests are
+      simplified, and `TestConfigPathIsolation` pins it (re-introducing the
+      import-time binding fails 6 tests). Two unused duplicates of the same path
+      (`constants.fungus_launcher_dir`, `constants.config_file_path`) are gone.
+      Follow-up commit adds an autouse session fixture that redirects
+      `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_CACHE_HOME` for the whole run,
+      so no test can reach the real home: with it, a full run leaves both real
+      directories uncreated; without it, something still creates
+      `~/.config/fungus-launcher`.
+- [x] **5.11** CI has no display, so no widget is constructed anywhere in the
+      suite. A `ui-smoke` lint job now runs `xvfb-run -a python scripts/ui_smoke.py`
+      (same image and `apt-packages.txt` as the other lint jobs, plus `xvfb` and
+      `xauth`). A dedicated job was chosen over "a pytest test that skips when
+      there is no display" because a skip is not a check. `ui_smoke.py` now puts
+      the repository root on `sys.path` itself — running a file puts *its own*
+      directory on `sys.path`, so it had needed `PYTHONPATH=.` by hand.
+
+- [ ] **5.12** Found while fixing 5.10: `fungus/constants.py` binds every user
+      path at import time, so which value a test sees depends on import order.
+      `tests/test_steamrt_timestamp.py` created `~/.local/share/fungus-launcher`
+      for real, but only when it ran *after* another test file: run alone,
+      `fungus.constants` is first imported inside a test while `tmp_data_dir`
+      has patched `XDG_DATA_HOME`, so `UMU_INSTALL_DIR` lands in the temp tree;
+      run after a file that imports it at module level, it is frozen to the real
+      home. The session-wide XDG fixture contains the damage, and that fixture
+      now patches `UMU_INSTALL_DIR` as well as `STEAMRT_CHECK_FILE`. The real fix
+      would be to resolve these paths per call, as `config_path()` does — worth
+      doing before anything else grows an import-time dependency on them.
 
 ---
 
@@ -577,4 +617,5 @@ does not get re-litigated.
 | 2026-11-24 | 3E margin boilerplate | [MR 59](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/59) → `dev` | 3.8 `pad()` in `fungus/ui_helpers.py` replaces 134 of the 141 `set_margin_*` calls with 39 calls across six files. Proven equivalent: a widget-tree margin dump of `Main`, `SettingsDialog` and `AddGame` under Xvfb is byte-identical (167 nodes), and the 134 removed calls map 1:1 onto the new keyword arguments. 305 passed. |
 | 2026-11-24 | 3F entry-point bootstrap | [MR 60](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/60) → `dev` | 3.1 the three bootstrap blocks shrink from 11 lines to 4 (meson substitutes inline); the shared `fungus/cli.py` carries `add_verbose_flag()` / `apply_verbosity()`. The planned `fungus/bootstrap.py` turns out to be impossible — the block must run before `fungus` is importable. Verified with a real `meson setup`: substitution correct, no placeholders left. **This closes Phase 3.** 305 passed. |
 | 2026-11-25 | Phase 4 (all items) | [MR 62](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/62) → `master` | 4.1–4.9 plus the 5.2 prerequisite, one commit per item on a single branch. Launch path ownership made explicit: env dict instead of `os.environ`, entry point owns signal handlers, `_LaunchSession` owns a launch, child watch owns the exit path. Found and fixed a real bug in 4.6 (fallback `GtkDispatcher(lambda _: None)` silently dropped every `submit()`). 344 passed. |
+| 2026-11-25 | Phase 5 (5.3, 5.4, 5.10, 5.11) | [MR 63](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/63) → `master` | Test isolation first: `config_path()` resolves per call, and an autouse session fixture redirects the XDG tree so no test can touch the real home (demonstrated: the old code wrote `default-runner = Isolated-Runner` into it). 23 shortcuts tests + 11 legacy-config tests. Two real fixes: `create_shortcut(..., "both", ...)` wrote nothing, and a non-UTF-8 `config.ini` raised out of `ConfigManager()` and stopped the launcher starting. New `ui-smoke` CI job builds the real widgets under Xvfb. Found **5.12**. 382 passed, 1 skipped. |
 |      |            |             |       |

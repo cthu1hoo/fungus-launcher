@@ -234,8 +234,14 @@ class TestResolveCommandPath:
 
 
 class TestLoadGlobalEnv:
-    def test_loads_envars_from_config(self, fungus_run):
-        """load_global_env should return env vars stored in ConfigManager."""
+    def test_loads_envars_from_config(self, fungus_run, tmp_config_dir):
+        """load_global_env returns nothing for an empty config.
+
+        ``tmp_config_dir`` is not decorative: without it this reads the real
+        ``~/.config/fungus-launcher/config.ini`` of whoever runs the suite, and
+        passes only because that file usually has no ``environment`` key
+        (CLEANUP.md 5.10).
+        """
         result = fungus_run.load_global_env()
         assert result == {}  # No envars configured in fixture
 

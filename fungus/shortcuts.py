@@ -91,17 +91,18 @@ def create_shortcut(
         f'Path={game_directory}\n'
     )
 
-    if not os.path.exists(app_dir):
-        os.makedirs(app_dir)
-    if not os.path.exists(desktop_dir):
-        os.makedirs(desktop_dir)
+    os.makedirs(app_dir, exist_ok=True)
+    os.makedirs(desktop_dir, exist_ok=True)
 
-    if shortcut == "appmenu":
+    # "both" is listed in the docstring and accepted by remove_shortcut and
+    # shortcut_exists, but used to match neither branch here: create_shortcut
+    # wrote nothing at all and reported success.
+    if shortcut in ("appmenu", "both"):
         with open(applications_shortcut_path, "w") as fh:
             fh.write(desktop_file_content)
         os.chmod(applications_shortcut_path, 0o755)
 
-    if shortcut == "desktop":
+    if shortcut in ("desktop", "both"):
         with open(desktop_shortcut_path, "w") as fh:
             fh.write(desktop_file_content)
         os.chmod(desktop_shortcut_path, 0o755)

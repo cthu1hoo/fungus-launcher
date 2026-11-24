@@ -1,13 +1,15 @@
 """Tests for fungus.config_manager — ConfigManager INI wrapper."""
 
+import os
+from unittest.mock import patch
 
 import pytest
 
-from fungus.config_manager import ConfigManager
+from fungus.config_manager import ConfigManager, config_path
 
 
 @pytest.fixture()
-def config_path(tmp_config_dir):
+def config_file(tmp_config_dir):
     """Return a path for the config.ini file and ensure clean state."""
     config_dir = tmp_config_dir / "fungus-launcher"
     config_dir.mkdir(parents=True, exist_ok=True)
@@ -15,21 +17,14 @@ def config_path(tmp_config_dir):
 
 
 @pytest.fixture()
-def config_manager(config_path):
-    """Return a ConfigManager instance backed by a temporary file."""
-    from fungus import config_manager as cm
+def config_manager(config_file):
+    """Return a ConfigManager instance backed by a temporary file.
 
-    # Patch the module-level _config_path so it uses our temp file
-    original_path = cm._config_path
-    cm._config_path = config_path
-
-    # Reset the instance to pick up the new path
-    instance = ConfigManager()
-
-    yield instance
-
-    # Restore original
-    cm._config_path = original_path
+    The ``tmp_config_dir`` fixture behind ``config_file`` patches
+    ``XDG_CONFIG_HOME``, and ``config_path()`` resolves it per call, so no
+    monkey-patching of module state is needed here (CLEANUP.md 5.10).
+    """
+    return ConfigManager()
 
 
 class TestConfigManagerDefaults:
@@ -77,7 +72,7 @@ class TestConfigManagerBool:
 
 
 class TestConfigManagerSave:
-    def test_save_and_reload(self, config_manager, config_path):
+    def test_save_and_reload(self, config_manager, config_file):
         config_manager.set("discrete-gpu", "True")
         config_manager.set("game-directories", "/home/user/Games")
         config_manager.save()
@@ -87,20 +82,15 @@ class TestConfigManagerSave:
         assert fresh.get("discrete-gpu") == "True"
         assert fresh.get("game-directories") == "/home/user/Games"
 
-    def test_save_creates_directory(self, config_manager, tmp_config_dir):
-        config_dir = tmp_config_dir / "new-fungus"
-        from fungus import config_manager as cm
+    def test_save_creates_directory(self, config_manager, tmp_path):
+        """save() creates the config tree when it does not exist yet."""
+        missing = tmp_path / "absent"
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(missing)}):
+            config_manager.save()
+            assert (missing / "fungus-launcher").is_dir()
+            assert (missing / "fungus-launcher" / "config.ini").is_file()
 
-        original = cm._config_path
-        cm._config_path = config_dir / "config.ini"
-
-        config_manager.save()
-        assert config_dir.exists()
-        assert cm._config_path.exists()
-
-        cm._config_path = original
-
-    def test_save_overwrites_existing(self, config_manager, config_path):
+    def test_save_overwrites_existing(self, config_manager, config_file):
         config_manager.set("default-runner", "GE-Proton9-11")
         config_manager.save()
 
@@ -113,35 +103,145 @@ class TestConfigManagerSave:
 
 
 class TestConfigManagerLegacy:
-    def test_legacy_key_value_format(self, config_path):
+    def test_legacy_key_value_format(self, config_file):
         # Write a legacy-style config (no section header)
-        config_path.write_text(
+        config_file.write_text(
             'default-runner = GE-Proton-GE-Latest\ndiscrete-gpu = true\n'
             '; comment line\nshow-hidden = false\n'
         )
 
-        from fungus import config_manager as cm
-
-        original = cm._config_path
-        cm._config_path = config_path
         mgr = ConfigManager()
 
         assert mgr.get("default-runner") == "GE-Proton-GE-Latest"
         assert mgr.get_bool("discrete-gpu") is True
         assert mgr.get("show-hidden") == "false"
 
-        cm._config_path = original
+    def test_legacy_ignores_unknown_keys(self, config_file):
+        config_file.write_text("unknown-key = something\ndefault-runner = TestRunner\n")
 
-    def test_legacy_ignores_unknown_keys(self, config_path):
-        config_path.write_text("unknown-key = something\ndefault-runner = TestRunner\n")
-
-        from fungus import config_manager as cm
-
-        original = cm._config_path
-        cm._config_path = config_path
         mgr = ConfigManager()
 
         assert mgr.get("default-runner") == "TestRunner"
         assert mgr.get("unknown-key") == ""  # not in defaults
 
-        cm._config_path = original
+
+class TestConfigPathIsolation:
+    """5.10: the config path must follow XDG_CONFIG_HOME at call time.
+
+    ``_config_path`` used to be a module-level constant, so these three
+    assertions failed against the previous implementation: patching
+    ``XDG_CONFIG_HOME`` changed nothing and ``ConfigManager`` read the real
+    ``~/.config/fungus-launcher/config.ini``.
+    """
+
+    def test_config_path_follows_xdg_config_home(self, tmp_config_dir):
+        assert config_path() == tmp_config_dir / "fungus-launcher" / "config.ini"
+
+    def test_config_path_is_not_frozen_at_import(self, tmp_path):
+        before = config_path()
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(tmp_path / "other")}):
+            after = config_path()
+        assert before != after
+        assert after == tmp_path / "other" / "fungus-launcher" / "config.ini"
+
+    def test_save_and_reload_stay_inside_the_patched_tree(self, tmp_config_dir):
+        manager = ConfigManager()
+        manager.set("default-runner", "Isolated-Runner")
+        manager.save()
+
+        written = tmp_config_dir / "fungus-launcher" / "config.ini"
+        assert written.is_file()
+        assert "Isolated-Runner" in written.read_text(encoding="utf-8")
+        assert ConfigManager().get("default-runner") == "Isolated-Runner"
+
+
+class TestLegacyConfigReader:
+    """5.4: the pre-INI ``key=value`` format, and the "known keys only" rule.
+
+    ``_read_legacy`` only runs when ``configparser`` rejects the file, so the
+    first test pins that trigger; the rest exercise the reader itself.
+    """
+
+    def test_a_file_without_a_section_header_triggers_the_legacy_reader(
+        self, config_file
+    ):
+        config_file.write_text("default-runner = Legacy-Proton\n")
+
+        assert ConfigManager().get("default-runner") == "Legacy-Proton"
+
+    def test_a_valid_ini_file_is_not_read_as_legacy(self, config_file):
+        config_file.write_text("[settings]\ndefault-runner = Modern-Proton\n")
+
+        assert ConfigManager().get("default-runner") == "Modern-Proton"
+
+    def test_double_quoted_values_are_unquoted(self, config_file):
+        config_file.write_text('game-directories = "/home/user/Games"\n')
+
+        assert ConfigManager().get("game-directories") == "/home/user/Games"
+
+    def test_single_quoted_values_are_unquoted(self, config_file):
+        config_file.write_text("game-directories = '/home/user/Games'\n")
+
+        assert ConfigManager().get("game-directories") == "/home/user/Games"
+
+    def test_hash_comments_and_blank_lines_are_skipped(self, config_file):
+        config_file.write_text(
+            "# a comment\n\ndefault-runner = Runner\n\n; another comment\n"
+        )
+
+        assert ConfigManager().get("default-runner") == "Runner"
+
+    def test_value_containing_equals_keeps_everything_after_the_first(self, config_file):
+        config_file.write_text("game-directories = /a=1:/b=2\n")
+
+        assert ConfigManager().get("game-directories") == "/a=1:/b=2"
+
+    def test_whitespace_around_key_and_value_is_stripped(self, config_file):
+        config_file.write_text("   default-runner   =    GE-Proton   \n")
+
+        assert ConfigManager().get("default-runner") == "GE-Proton"
+
+    def test_deprecated_keys_are_dropped(self, config_file):
+        """start-maximized was removed by CLEANUP.md 2.14."""
+        config_file.write_text("start-maximized = true\ndefault-runner = Runner\n")
+
+        manager = ConfigManager()
+        assert manager.get("start-maximized") == ""
+        assert manager.get("default-runner") == "Runner"
+
+    def test_a_legacy_file_with_no_known_keys_yields_the_defaults(self, config_file):
+        config_file.write_text("nonsense = 1\nother = 2\n")
+
+        assert ConfigManager().get("default-runner") == "GE-Proton"
+
+    def test_legacy_values_survive_a_save_as_valid_ini(self, config_file):
+        """Reading the old format and writing produces the new one."""
+        config_file.write_text("default-runner = Legacy-Proton\n")
+
+        manager = ConfigManager()
+        manager.save()
+
+        rewritten = config_file.read_text(encoding="utf-8")
+        assert "[settings]" in rewritten
+        assert ConfigManager().get("default-runner") == "Legacy-Proton"
+
+    def test_a_non_utf8_config_falls_back_to_the_defaults(self, config_file):
+        """A stray non-UTF-8 byte used to raise and stop the launcher starting."""
+        config_file.write_bytes(b"[settings]\ndefault-runner = GE-\xff\xfeProton\n")
+
+        assert ConfigManager().get("default-runner") == "GE-Proton"
+
+    def test_read_legacy_swallows_an_unreadable_path(self, config_file, tmp_path):
+        manager = ConfigManager()
+        manager._read_legacy(tmp_path / "does-not-exist.ini")
+        assert manager.get("default-runner") == "GE-Proton"
+
+    def test_an_unreadable_file_is_ignored(self, config_file):
+        if os.geteuid() == 0:
+            pytest.skip("root ignores file permissions")
+        config_file.write_text("default-runner = Hidden\n")
+        config_file.chmod(0o000)
+        try:
+            assert ConfigManager().get("default-runner") == "GE-Proton"
+        finally:
+            config_file.chmod(0o600)

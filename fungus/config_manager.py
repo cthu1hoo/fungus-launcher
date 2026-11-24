@@ -3,14 +3,30 @@
 import configparser
 from pathlib import Path
 
+from fungus.logger import get_logger
 from fungus.path_manager import PathManager
 
-__all__ = ["ConfigManager", "fungus_launcher_dir"]
+log = get_logger(__name__)
+
+__all__ = ["ConfigManager", "config_dir", "config_path"]
 
 _CONFIG_SECTION = "settings"
 
-fungus_launcher_dir = PathManager.user_config('fungus-launcher')
-_config_path = Path(fungus_launcher_dir) / "config.ini"
+
+def config_dir() -> Path:
+    """Directory holding config.ini, resolved on every call.
+
+    This used to be a module-level constant, so the path was frozen at import
+    time: patching ``XDG_CONFIG_HOME`` afterwards (which is what the test
+    fixtures do) had no effect and ``ConfigManager`` read the real
+    ``~/.config/fungus-launcher/config.ini`` - CLEANUP.md 5.10.
+    """
+    return Path(PathManager.user_config("fungus-launcher"))
+
+
+def config_path() -> Path:
+    """Path of config.ini, resolved on every call."""
+    return config_dir() / "config.ini"
 
 _DEFAULTS = {
     "default-runner": "GE-Proton",
@@ -65,20 +81,24 @@ class ConfigManager:
 
     def save(self) -> None:
         """Persist the current state to disk."""
-        _config_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(_config_path, "w", encoding="utf-8") as fh:
+        path = config_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
             self._config.write(fh)
 
     # ── internal ────────────────────────────────────────────────────────
 
     def _load(self) -> None:
-        if _config_path.is_file():
-            self._read_file(_config_path)
+        path = config_path()
+        if path.is_file():
+            self._read_file(path)
 
     def _read_file(self, path: Path) -> None:
         """Read an INI file, handling legacy key=value format gracefully."""
         try:
             self._config.read(path, encoding="utf-8")
+        except UnicodeDecodeError:
+            log.error("%s is not valid UTF-8; keeping the default settings", path)
         except configparser.Error:
             # File exists but isn't valid INI — fall back to legacy parser
             self._read_legacy(path)
@@ -99,5 +119,8 @@ class ConfigManager:
                         if key in _DEFAULTS:
                             value = value.strip().strip('"').strip("'")
                             self._config.set(_CONFIG_SECTION, key, value)
-        except OSError:
-            pass
+        except (OSError, UnicodeDecodeError):
+            # Unreadable or non-UTF-8: keep the defaults rather than raising.
+            # An unhandled UnicodeDecodeError here used to stop the launcher
+            # from starting at all - CLEANUP.md 5.4.
+            log.error("Could not read %s; keeping the default settings", path)
