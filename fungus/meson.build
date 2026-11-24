@@ -14,6 +14,7 @@ py.install_sources(
   '__init__.py',
   'add_game_dialog.py',
   'app.py',
+  'cli.py',
   'config_manager.py',
   'dark_theme.py',
   'dialogs.py',

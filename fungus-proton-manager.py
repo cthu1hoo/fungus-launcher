@@ -6,16 +6,12 @@ import os
 import sys
 import threading
 
-IS_RPM_BUILD = "@IS_RPM_BUILD@"
-PYTHON_SITE_PACKAGES = "@PYTHON_SITE_PACKAGES@"
-
-# only for custom builds, use system paths for RPM packages
-if IS_RPM_BUILD == "true":
-    pass
-else:
+# Custom builds run from a source tree, so point sys.path at the build's
+# site-packages; RPM builds use the system paths.  This cannot move into the
+# fungus package: it has to run before fungus can be imported (CLEANUP.md 3.1).
+if "@IS_RPM_BUILD@" != "true":
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    dev_site_packages = os.path.join(base_dir, PYTHON_SITE_PACKAGES)
-    sys.path.insert(0, dev_site_packages)
+    sys.path.insert(0, os.path.join(base_dir, "@PYTHON_SITE_PACKAGES@"))
 
 import gi  # type: ignore
 
@@ -23,25 +19,20 @@ gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gtk, GLib  # type: ignore
 
+from fungus.cli import add_verbose_flag, apply_verbosity
 from fungus.dark_theme import apply_dark_theme
-from fungus.logger import get_logger, set_level
+from fungus.logger import get_logger
 from fungus.path_manager import PathManager
 from fungus.ui_helpers import pad
-import logging
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Fungus Proton Manager — download / remove Proton versions.",
     )
-    parser.add_argument("-v", "--verbose", action="store_true",
-                        help="Enable debug logging output")
+    add_verbose_flag(parser)
     args = parser.parse_args()
-
-    if args.verbose:
-        set_level(logging.DEBUG)
-    else:
-        set_level(logging.INFO)
+    apply_verbosity(args)
 
     apply_dark_theme()
     win = ProtonDownloader()
