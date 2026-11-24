@@ -59,6 +59,11 @@ class GameLauncher:
     """Game-launch business logic (no Gtk/Glib/D-Bus).
 
     The caller (GTK adapter) provides callbacks for UI interactions.
+
+    The sandbox built by :meth:`build_bwrap_command` is deliberately air-gapped
+    (``--unshare-net``) and only sees explicitly whitelisted bind mounts.  That
+    restriction is the reason this fork exists — see TESTING.md §5 before
+    widening it.
     """
 
     # Environment variables to pass through into the sandbox
