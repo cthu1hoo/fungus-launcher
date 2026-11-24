@@ -356,7 +356,12 @@ class ProtonDownloader(Gtk.Dialog):
                     child.set_sensitive(True)
 
     def _gtk_events_pending(self):
-        """Pump pending GTK events; always returns True to keep pumping."""
+        """Pump pending GTK events once.
+
+        Returns ``None`` on purpose.  ``proton_manager.download_and_extract``
+        calls this between chunks; a truthy return would make its pre-extraction
+        loop spin forever.
+        """
         while Gtk.events_pending():
             Gtk.main_iteration_do(False)
 

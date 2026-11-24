@@ -577,8 +577,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 os.makedirs(self.icon_directory)
 
             try:
-                command = f'icoextract "{path}" "{self.icon_extracted}"'
-                result = subprocess.run(command, shell=True, text=True, capture_output=True, check=False)
+                # argv form — the exe path is user-supplied and must not be
+                # interpolated into a shell string (CLEANUP.md 1.11).
+                result = subprocess.run(
+                    ["icoextract", path, self.icon_extracted],
+                    text=True, capture_output=True, check=False,
+                )
 
                 if result.returncode != 0:
                     if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:
@@ -824,8 +828,11 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 os.makedirs(self.icon_directory)
 
             try:
-                command = f'icoextract "{path}" "{self.icon_extracted}"'
-                result = subprocess.run(command, shell=True, text=True, capture_output=True, check=False)
+                # argv form — see CLEANUP.md 1.11.
+                result = subprocess.run(
+                    ["icoextract", path, self.icon_extracted],
+                    text=True, capture_output=True, check=False,
+                )
 
                 if result.returncode != 0:
                     if "NoIconsAvailableError" in result.stderr or "PEFormatError" in result.stderr:

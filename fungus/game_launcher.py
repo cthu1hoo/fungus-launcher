@@ -92,16 +92,25 @@ class GameLauncher:
     ]
 
     @staticmethod
-    def _home_shared_binds() -> list[tuple[str, ...]]:
+    def _existing_binds(entries: list[tuple[str, ...]]) -> list[tuple[str, ...]]:
+        """Drop bind entries whose source path does not exist.
+
+        bwrap aborts with ``Can't find source path`` instead of skipping a
+        missing source.  ``SYSTEM_RO_BINDS`` lists ``/usr/lib64``, which does not
+        exist on Debian/Ubuntu and their derivatives, so without this filter the
+        sandbox cannot start at all on those distros (CLEANUP.md 1.12).
+        """
+        return [entry for entry in entries if os.path.exists(entry[1])]
+
+    @classmethod
+    def _home_shared_binds(cls) -> list[tuple[str, ...]]:
         """Return the bwrap entries for the per-user directories a game needs.
 
         Paths are resolved through :class:`PathManager` so a custom
         ``XDG_DATA_HOME`` is honoured — hardcoding ``~/.local/share`` produced
-        bind mounts that did not exist, and bwrap aborts outright on a missing
-        source (``Can't find source path``).  Entries whose source is absent are
-        therefore skipped: ``~/.Xauthority`` does not exist on Wayland-only
-        sessions, and the UMU / Steam runtime directories do not exist before the
-        first download.
+        bind mounts that did not exist.  Absent sources are skipped: a missing
+        ``~/.Xauthority`` is normal on Wayland-only sessions, and the UMU / Steam
+        runtime directories do not exist before the first download.
         """
         candidates = [
             ("--bind", PathManager.user_data("umu")),
@@ -109,11 +118,7 @@ class GameLauncher:
             ("--bind", PathManager.user_data("fungus-launcher")),
             ("--ro-bind", str(Path.home() / ".Xauthority")),
         ]
-        return [
-            (flag, path, path)
-            for flag, path in candidates
-            if os.path.exists(path)
-        ]
+        return cls._existing_binds([(flag, path, path) for flag, path in candidates])
 
     def __init__(
         self,
@@ -307,7 +312,9 @@ class GameLauncher:
             bwrap_args.extend(["--setenv", key, val])
 
         # ── Read-only system binds ──────────────────────────────────
-        bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_RO_BINDS))
+        bwrap_args.extend(
+            self._flatten_bwrap_args(self._existing_binds(self.SYSTEM_RO_BINDS))
+        )
 
         # ── GAME_DIRS bind mounts ───────────────────────────────────
         for dir_path in game_dirs:

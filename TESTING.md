@@ -21,6 +21,11 @@ npx --registry=https://nexus.fakecake.org/repository/npm pyright --version
 `--system-site-packages` is required: `gi` comes from apt (`python3-gi`), the
 `Gtk 3.0` typelib from `gir1.2-gtk-3.0`.
 
+If the dev container is rebuilt or reset, **both** halves disappear — the apt
+packages and the venv. A `ModuleNotFoundError: No module named 'gi'` inside an
+otherwise working venv means the apt layer is gone; rerun the `apt-get install`
+line above.
+
 ## 2. Automated checks
 
 Run all five after every change:
@@ -50,9 +55,8 @@ inside a clean checkout, so that is fine there.
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
-**Current baseline after CLEANUP.md 1A: 291 passed** (`tests/test_imports.py`,
-`tests/test_sandbox_paths.py`, `tests/test_logger.py`, `tests/test_playtime.py`).
-After 0.4 it was 273. Everything else unchanged.
+**Current baseline after CLEANUP.md 1B: 302 passed.** Progress: 272 → 273 (0.4)
+→ 291 (1A) → 302 (1B). Everything else unchanged.
 
 ### Import smoke check
 

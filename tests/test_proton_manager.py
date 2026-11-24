@@ -766,3 +766,184 @@ class TestFetchWithCache:
             "https://example.com/releases", cache_dir, responses
         )
         assert result == fresh_data
+
+
+# ---------------------------------------------------------------------------
+# fetch_releases hardening — CLEANUP.md 1.10
+# ---------------------------------------------------------------------------
+
+
+class TestFetchReleasesHardening:
+    """Pagination cap and malformed-entry guards."""
+
+    GE_URL = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases"
+
+    def test_pagination_is_capped(self):
+        """A repository with endless pages is not walked forever."""
+        from fungus.proton_manager import MAX_RELEASE_PAGES
+
+        page = [_make_release("GE-Proton11-1", [_make_asset("GE-Proton11-1.tar.gz")])]
+        responses = [_mock_response(200, page) for _ in range(MAX_RELEASE_PAGES + 5)]
+
+        with patch("fungus.proton_manager.requests.get", side_effect=responses) as get:
+            from fungus.proton_manager import fetch_releases
+            fetch_releases(self.GE_URL)
+
+        assert get.call_count == MAX_RELEASE_PAGES
+
+    def test_release_without_tag_name_is_skipped(self):
+        """A malformed release must not raise KeyError."""
+        releases = [
+            {"assets": [_make_asset("whatever.tar.gz")]},
+            _make_release("GE-Proton11-1", [_make_asset("GE-Proton11-1.tar.gz")]),
+        ]
+        responses = [_mock_response(200, releases), _mock_response(200, [])]
+
+        with patch("fungus.proton_manager.requests.get", side_effect=responses):
+            from fungus.proton_manager import fetch_releases
+            result = fetch_releases(self.GE_URL)
+
+        assert [r["tag_name"] for r in result] == ["GE-Proton11-1"]
+
+    def test_asset_without_name_is_skipped(self):
+        """An asset dict without a name must not raise KeyError."""
+        releases = [_make_release("GE-Proton11-1", [{"size": 1234}])]
+        responses = [_mock_response(200, releases), _mock_response(200, [])]
+
+        with patch("fungus.proton_manager.requests.get", side_effect=responses):
+            from fungus.proton_manager import fetch_releases
+            result = fetch_releases(self.GE_URL)
+
+        assert result == []
+
+    def test_403_with_non_json_body_breaks_loop(self):
+        """A non-JSON 403 body must not raise ValueError."""
+        response = _mock_response(403, None)
+        response.json.side_effect = ValueError("not json")
+
+        with patch("fungus.proton_manager.requests.get", side_effect=[response]):
+            from fungus.proton_manager import fetch_releases
+            result = fetch_releases(self.GE_URL)
+
+        assert result == []
+
+
+# ---------------------------------------------------------------------------
+# download_and_extract — CLEANUP.md 1.9
+# ---------------------------------------------------------------------------
+
+
+def _make_archive(tmp_path, top_dir="GE-Proton11-1"):
+    """Build a real .tar.gz containing *top_dir*/proton and return its bytes."""
+    import tarfile
+
+    source = tmp_path / "src" / top_dir
+    source.mkdir(parents=True)
+    (source / "proton").write_text("#!/bin/sh\necho proton\n", encoding="utf-8")
+
+    archive = tmp_path / "payload.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(source, arcname=top_dir)
+    return archive.read_bytes()
+
+
+def _stream_response(payload: bytes):
+    """Mock a streaming requests response for *payload*."""
+    response = MagicMock()
+    response.headers = {"content-length": str(len(payload))}
+    response.iter_content = lambda chunk_size: iter([payload])
+    return response
+
+
+class TestDownloadAndExtract:
+    """The archive must be staged in a temp dir, never in the working directory."""
+
+    def test_installs_the_release(self, tmp_path, mock_compat_path, monkeypatch):
+        from fungus.proton_manager import download_and_extract
+
+        cwd = tmp_path / "cwd"
+        cwd.mkdir()
+        monkeypatch.chdir(cwd)
+
+        payload = _make_archive(tmp_path)
+        with patch("fungus.proton_manager.requests.get", return_value=_stream_response(payload)):
+            download_and_extract("https://example.com/x.tar.gz", "x.tar.gz", "GE-Proton11-1")
+
+        assert (mock_compat_path / "GE-Proton11-1" / "proton").is_file()
+
+    def test_archive_is_never_written_to_the_working_directory(self, tmp_path, mock_compat_path, monkeypatch):
+        """The tarball must be staged elsewhere, even mid-download.
+
+        The old code wrote it into ``os.getcwd()``, so an interrupted download
+        left a several-hundred-megabyte archive behind.
+        """
+        from fungus.proton_manager import download_and_extract
+
+        cwd = tmp_path / "cwd"
+        cwd.mkdir()
+        monkeypatch.chdir(cwd)
+
+        payload = _make_archive(tmp_path)
+        seen_during_download = []
+
+        def chunks(chunk_size):
+            yield payload
+            seen_during_download.append(sorted(path.name for path in cwd.iterdir()))
+
+        response = MagicMock()
+        response.headers = {"content-length": str(len(payload))}
+        response.iter_content = chunks
+
+        with patch("fungus.proton_manager.requests.get", return_value=response):
+            download_and_extract("https://example.com/x.tar.gz", "x.tar.gz", "GE-Proton11-1")
+
+        assert seen_during_download == [[]]
+        assert list(cwd.iterdir()) == []
+
+    def test_interrupted_download_is_caught_and_cleaned(self, tmp_path, mock_compat_path, monkeypatch):
+        """A connection error must not escape, nor leave an archive behind."""
+        from fungus.proton_manager import download_and_extract
+
+        cwd = tmp_path / "cwd"
+        cwd.mkdir()
+        monkeypatch.chdir(cwd)
+
+        payload = _make_archive(tmp_path)
+
+        def chunks(chunk_size):
+            yield payload[:16]
+            raise OSError("connection reset")
+
+        response = MagicMock()
+        response.headers = {"content-length": str(len(payload))}
+        response.iter_content = chunks
+
+        labels = []
+        with patch("fungus.proton_manager.requests.get", return_value=response):
+            download_and_extract(
+                "https://example.com/x.tar.gz", "x.tar.gz", "GE-Proton11-1",
+                button_update_callback=labels.append,
+            )
+
+        assert list(cwd.iterdir()) == []
+        assert labels[-1] == "Download"
+
+    def test_failed_extract_leaves_no_archive_behind(self, tmp_path, mock_compat_path, monkeypatch):
+        """A corrupt archive must not leave a tarball in the working directory."""
+        from fungus.proton_manager import download_and_extract
+
+        cwd = tmp_path / "cwd"
+        cwd.mkdir()
+        monkeypatch.chdir(cwd)
+
+        labels = []
+        payload = b"this is not a tar archive"
+        with patch("fungus.proton_manager.requests.get", return_value=_stream_response(payload)):
+            download_and_extract(
+                "https://example.com/x.tar.gz", "x.tar.gz", "GE-Proton11-1",
+                button_update_callback=labels.append,
+            )
+
+        assert list(cwd.iterdir()) == []
+        assert labels[-1] == "Download"
+        assert not list(mock_compat_path.glob("temp_*"))
