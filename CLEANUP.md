@@ -301,12 +301,23 @@ Manual smoke for Phase 2: add / edit / delete a game, open Settings, launch a ga
 
 ## Phase 3 — duplication collapse
 
-Biggest LOC win, mechanical, no behaviour change.
+**Complete** (3.1–3.12, MRs 55–60). Mechanical, no behaviour change. Production
+code: **+923 / −772, net −151 lines** across the whole phase — the additions are
+the new `fungus/ui_helpers.py` and `fungus/cli.py`, which is where the deleted
+duplicates went.
 
 Split into tranches: **3A** paths and small helpers (3.4, 3.9, 3.10, 3.11, 3.12),
 **3B** dialogs and icon extraction (3.3, 3.6), **3C** the blocking-subprocess
 helper and `validate_fields` (3.2, 3.7), **3D** the environment list widget (3.5),
 **3E** margins (3.8), **3F** entry-point bootstrap (3.1).
+
+Two things this phase established for the rest of the cleanup:
+
+- **Parity is measured, not asserted.** 3.7 tests pass against both the old and new
+  `validate_fields`; 3.8's margin change is proven by a byte-identical 167-node
+  widget-tree margin dump.
+- **`pytest` cannot construct a single widget** (no display). `scripts/ui_smoke.py`
+  covers that locally under Xvfb; making it run in CI is **5.11**.
 
 - [x] **3.1** Entry-point bootstrap. All three entry points carried an identical
       `IS_RPM_BUILD` / `PYTHON_SITE_PACKAGES` / `sys.path.insert` block.
