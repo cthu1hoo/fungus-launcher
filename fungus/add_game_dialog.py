@@ -32,14 +32,14 @@ from fungus.dispatcher import GtkDispatcher
 from fungus.shortcuts import (
     set_default_icon,
     find_largest_resolution,
+    make_scaled_image,
 )
 from fungus.utils import (
     EntryTooltipMixin,
-    format_title,
-    is_valid_prefix_path,
     pick_folder,
     _validate_text,
 )
+from fungus.utils_pure import format_title, is_valid_prefix_path
 
 
 
@@ -676,11 +676,7 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                 dialog_image.destroy()
             else:
                 shutil.copyfile(file_path, self.icon_temp)
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-                scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-                image = Gtk.Image.new_from_file(self.icon_temp)
-                image.set_from_pixbuf(scaled_pixbuf)
-                self.button_shortcut_icon.set_image(image)
+                self.button_shortcut_icon.set_image(make_scaled_image(self.icon_temp))
 
         filechooser.destroy()
 
@@ -816,12 +812,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
                     if largest_image is not None:
                         shutil.move(largest_image, os.path.expanduser(self.icon_temp))
 
-                    pixbuf = GdkPixbuf.Pixbuf.new_from_file(self.icon_temp)
-                    scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-                    image = Gtk.Image.new_from_file(self.icon_temp)
-                    image.set_from_pixbuf(scaled_pixbuf)
-
-                    self.button_shortcut_icon.set_image(image)
+                    self.button_shortcut_icon.set_image(
+                        make_scaled_image(self.icon_temp)
+                    )
 
             except Exception as e:
                 log.error("An error occurred: %s", e)

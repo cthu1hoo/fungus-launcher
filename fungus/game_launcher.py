@@ -22,12 +22,12 @@ from typing import ClassVar
 
 import psutil  # type: ignore
 
-from fungus.constants import share_dir, umu_run
+from fungus.constants import COMPAT_TOOLS_SUBPATH, share_dir, umu_run
 from fungus.game_model import Game, GameLibrary
 from fungus.path_manager import PathManager
 from fungus.config_manager import ConfigManager
 from fungus.umu_manager import proton_to_steamrt_variant
-from fungus.utils import has_proton_installed, is_executable_in_whitelist
+from fungus.utils_pure import has_proton_installed, is_executable_in_whitelist
 from fungus.logger import get_logger
 
 log = get_logger(__name__)
@@ -379,7 +379,7 @@ class GameLauncher:
         protonpath = self.game.runner
         if not protonpath:
             return True
-        protonpath_path = Path(share_dir) / "Steam/compatibilitytools.d" / protonpath
+        protonpath_path = Path(share_dir) / COMPAT_TOOLS_SUBPATH / protonpath
         return protonpath_path.is_dir()
 
     def _check_whitelist(self, exec_path: str, valid_dirs: list[str]) -> bool:

@@ -185,6 +185,20 @@ def find_largest_resolution(directory: str) -> str | None:
 # ── GTK-dependent icon helpers ────────────────────────────────────────────
 
 
+def make_scaled_image(path: str, size: int = 50) -> Gtk.Image:
+    """Return a ``Gtk.Image`` showing *path* scaled to *size* x *size*.
+
+    The widget is built from the file and then handed the scaled pixbuf:
+    ``new_from_file`` on its own would draw the icon at its native size.
+    """
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(path)
+    scaled_pixbuf = pixbuf.scale_simple(size, size, GdkPixbuf.InterpType.BILINEAR)
+
+    image = Gtk.Image.new_from_file(path)
+    image.set_from_pixbuf(scaled_pixbuf)
+    return image
+
+
 def set_image_shortcut_icon(
     title: str,
     icons_path: str,
@@ -218,13 +232,7 @@ def set_image_shortcut_icon(
     if not os.path.exists(icon_path):
         icon_temp = fungus_png
 
-    pixbuf = GdkPixbuf.Pixbuf.new_from_file(icon_temp)
-    scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-
-    image = Gtk.Image.new_from_file(icon_temp)
-    image.set_from_pixbuf(scaled_pixbuf)
-
-    return image
+    return make_scaled_image(icon_temp)
 
 
 def set_default_icon(icon_temp: str) -> Gtk.Image:
@@ -242,10 +250,4 @@ def set_default_icon(icon_temp: str) -> Gtk.Image:
     """
     shutil.copyfile(fungus_png, icon_temp)
 
-    pixbuf = GdkPixbuf.Pixbuf.new_from_file(icon_temp)
-    scaled_pixbuf = pixbuf.scale_simple(50, 50, GdkPixbuf.InterpType.BILINEAR)
-
-    image = Gtk.Image.new_from_file(icon_temp)
-    image.set_from_pixbuf(scaled_pixbuf)
-
-    return image
+    return make_scaled_image(icon_temp)

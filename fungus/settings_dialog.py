@@ -15,7 +15,6 @@ from fungus.constants import (
     fungus_proton_manager,
 )
 from fungus.config_manager import ConfigManager
-from fungus.dialogs import show_warning_dialog
 from fungus.dispatcher import GtkDispatcher
 from fungus.utils import EntryTooltipMixin, pick_folder
 from fungus.umu_manager import (
@@ -711,10 +710,6 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
             error_dialog.destroy()
 
         return False
-
-    def show_warning_dialog(self, parent, title):
-        """Delegate to the shared warning-dialog utility."""
-        return show_warning_dialog(parent, title)
 
     def load_config(self):
         """Load all settings from the config file and populate the UI controls."""
