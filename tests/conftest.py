@@ -6,6 +6,30 @@ from unittest.mock import patch
 import pytest
 
 
+@pytest.fixture(scope="session", autouse=True)
+def isolate_xdg(tmp_path_factory):
+    """Point every XDG base directory at a session-wide temporary tree.
+
+    ``fungus.constants`` and ``fungus.config_manager`` resolve paths at import
+    or per call, so a test that forgets to request ``tmp_config_dir`` used to
+    read - and in one case write - the developer's real
+    ``~/.config/fungus-launcher/config.ini`` (CLEANUP.md 5.10).  This fixture
+    makes that impossible: nothing in the suite can reach the real home.
+
+    Tests that need their own tree still patch the variables on top of this.
+    """
+    root = tmp_path_factory.mktemp("xdg")
+    with patch.dict(
+        os.environ,
+        {
+            "XDG_CONFIG_HOME": str(root / "config"),
+            "XDG_DATA_HOME": str(root / "data"),
+            "XDG_CACHE_HOME": str(root / "cache"),
+        },
+    ):
+        yield root
+
+
 @pytest.fixture()
 def tmp_data_dir(tmp_path):
     """Provide a temporary XDG_DATA_HOME directory."""

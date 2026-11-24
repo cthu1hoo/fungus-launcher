@@ -14,15 +14,24 @@ def tmp_steamrt_file(tmp_data_dir):
 
 @pytest.fixture()
 def patched_steamrt_file(tmp_steamrt_file):
-    """Patch STEAMRT_CHECK_FILE to point to a temporary file."""
+    """Point both the timestamp file and its parent directory at a temp tree.
+
+    ``save_steamrt_last_check()`` calls ``os.makedirs(UMU_INSTALL_DIR)`` before
+    it writes, so patching only ``STEAMRT_CHECK_FILE`` let the test create
+    ``~/.local/share/fungus-launcher`` for real.  It only looked clean when this
+    file ran on its own: ``UMU_INSTALL_DIR`` is an import-time constant, so its
+    value depends on whether some earlier test already imported
+    ``fungus.constants`` (CLEANUP.md 5.10).
+    """
     from fungus import umu_manager as um
 
-    original = um.STEAMRT_CHECK_FILE
+    originals = (um.STEAMRT_CHECK_FILE, um.UMU_INSTALL_DIR)
     um.STEAMRT_CHECK_FILE = str(tmp_steamrt_file)
+    um.UMU_INSTALL_DIR = str(tmp_steamrt_file.parent)
 
     yield tmp_steamrt_file
 
-    um.STEAMRT_CHECK_FILE = original
+    um.STEAMRT_CHECK_FILE, um.UMU_INSTALL_DIR = originals
 
 
 class TestGetSteamrtLastCheck:
@@ -66,7 +75,7 @@ class TestSaveSteamrtLastCheck:
         assert content[10] == " "
         assert content[13] == ":"
 
-    def test_returns_false_on_write_failure(self, monkeypatch):
+    def test_returns_false_on_write_failure(self, patched_steamrt_file, monkeypatch):
         from fungus.umu_manager import save_steamrt_last_check as _save
 
         # Mock open to raise OSError, ensuring the test works even as root
