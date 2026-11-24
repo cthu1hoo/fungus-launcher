@@ -46,46 +46,31 @@ inside a clean checkout, so that is fine there.
 | `pyright .` | 0 errors, 0 warnings | 0 errors, 0 warnings (job 149731) |
 | `check_handlers.py` | clean | clean (job 149729) |
 | `check_meson_py_files.py` | clean | clean (job 149730) |
-| `build-43/44/45` | n/a | **failing** — see CLEANUP.md task 0.6 |
+| `build-45` | n/a | green (branch pipeline 73076) |
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
 ### Import smoke check
 
-Every module under `fungus/` must import against real GTK 3:
+`tests/test_imports.py` discovers every `fungus/*.py` from disk and imports all
+of them in a clean subprocess against real GTK 3, with `XDG_CONFIG_HOME` /
+`XDG_DATA_HOME` / `XDG_CACHE_HOME` pointed at a tmp dir (because
+`fungus/constants.py` creates directories at import time). It runs as part of
+`pytest`; the baseline is 20 / 20.
 
-```sh
-.venv/bin/python - <<'EOF'
-import importlib
-mods = ['constants','logger','path_manager','config_manager','game_model',
-        'utils_pure','utils','dispatcher','dark_theme','shortcuts','dialogs',
-        'splash_window','game_launcher','run_manager','proton_manager',
-        'umu_manager','main_window','settings_dialog','add_game_dialog','app']
-bad = []
-for m in mods:
-    try:
-        importlib.import_module('fungus.' + m)
-    except Exception as exc:
-        bad.append((m, type(exc).__name__, str(exc)[:100]))
-print('OK:', len(mods) - len(bad), '/', len(mods))
-for b in bad:
-    print('FAIL', b)
-raise SystemExit(1 if bad else 0)
-EOF
-```
-
-Baseline: 20 / 20. This is currently a manual step; see CLEANUP.md task 0.4 for
-turning it into a test.
+It skips only when the `gi` package is absent. If `gi` is present but the GTK 3
+typelib is not, it fails and points at `apt-packages.txt` and §1 above.
 
 ## 3. What the automated checks do **not** cover
 
-- No test imports `main_window`, `settings_dialog`, `add_game_dialog`,
-  `dialogs`, `splash_window`, `shortcuts`, or `app`. `test_run_manager.py`
-  replaces `gi` with a `MagicMock`. pyright type-checks those files, but nothing
-  ever executes them.
-- CI installs `gir1.2-gtk-4.0` (see `apt-packages.txt`) while the app asks for
-  `gi.require_version("Gtk", "3.0")`. Nothing in CI proves the GTK 3 typelib is
-  present. Tracked as CLEANUP.md 7.2 / 0.4.
+- `main_window`, `settings_dialog`, `add_game_dialog`, `dialogs`,
+  `splash_window`, `shortcuts` and `app` are imported by `tests/test_imports.py`
+  and by nothing else — the smoke check proves they load, not that they work.
+  `test_run_manager.py` still replaces `gi` with a `MagicMock` for its own
+  assertions.
+- CI installs `gir1.2-gtk-3.0` (see `apt-packages.txt`) and the import smoke check
+  asserts `gi.require_version("Gtk", "3.0")` resolves. If that ever regresses the
+  suite fails.
 - Nothing launches the real `bwrap` command. The sandbox is only asserted
   against a constructed argument list.
 - No coverage of `GameLauncher.start()`, `cleanup()`, `_kill_children()`.
