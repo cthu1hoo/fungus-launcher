@@ -7,7 +7,12 @@ These can be imported and tested in isolation.
 
 import os
 import re
+import shlex
 from pathlib import Path
+
+from fungus.logger import get_logger
+
+log = get_logger(__name__)
 
 
 def format_title(title):
@@ -125,3 +130,51 @@ def is_executable_in_whitelist(exec_path: str, game_dirs: list[str]) -> bool:
             return True
 
     return False
+
+
+# ``NAME=value`` — the shape of a shell environment assignment.  Only tokens in
+# front of the command name have this meaning; that is what ``sh`` does, and it
+# is why the scan below stops at the first token that does not match.
+_ENV_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def split_launch_arguments(raw: str) -> tuple[dict[str, str], list[str]]:
+    """Split a *Launch Arguments* string into env assignments and a wrapper argv.
+
+    ``Game.launch_arguments`` describes how to run the launcher; it is not what
+    the game sees — ``Game.game_arguments`` is that, and it is already appended
+    after the executable.  Upstream wrote this field verbatim into a shell
+    command line in front of ``umu-run``, so it holds the two things a shell
+    prefix can hold (CLEANUP.md 6.2):
+
+    - ``NAME=value`` assignments, e.g. ``PROTON_USE_WINED3D=1``;
+    - a wrapper command and its own options, e.g. ``gamescope -W 2560 -H 1440``,
+      ``mangohud``, ``gamemoderun``.
+
+    This fork spawns through an argv list with no shell in between, so the two
+    halves have to be separated before the command is built.  Returns
+    ``(env, wrapper_argv)``.  Only leading assignments become *env* — the first
+    token that is not ``NAME=value`` starts the wrapper, and everything from
+    there on is argv, exactly as in a shell.
+
+    An empty string gives ``({}, [])``.  Unbalanced quotes are logged and give
+    ``({}, [])`` too: a malformed field must not abort a launch.
+    """
+    raw = (raw or "").strip()
+    if not raw:
+        return {}, []
+
+    try:
+        tokens = shlex.split(raw)
+    except ValueError as exc:
+        log.warning("Ignoring launch arguments %r: %s", raw, exc)
+        return {}, []
+
+    env: dict[str, str] = {}
+    index = 0
+    while index < len(tokens) and _ENV_ASSIGNMENT_RE.match(tokens[index]):
+        key, value = tokens[index].split("=", 1)
+        env[key] = value
+        index += 1
+
+    return env, tokens[index:]

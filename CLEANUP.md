@@ -552,15 +552,31 @@ argument for writing the tests.
 
 ## Phase 6 — open decisions
 
-Three of these were answered on 2026-11-24 and are recorded here so the reasoning
-does not get re-litigated.
+Four of these are answered — **6.1**, **6.3** and **6.4** on 2026-11-24, **6.2** on
+2026-11-25 — and are recorded here so the reasoning does not get re-litigated.
 
 - [x] **6.1** `start-maximized` — **decided: delete.** The checkbox was created but
       never packed into a container, so it was invisible, and `update_config_file()`
       never wrote the key. Removed with **2.14**.
-- [ ] **6.2** `launch_arguments`: it is stored, edited in the Tools tab, persisted to
-      INI, and never used at launch. Apply it (as `shlex.split` prefix of the inner
-      command), or remove the field + UI + INI key (~40 LOC, INI schema change)?
+- [x] **6.2** `launch_arguments` — **decided: apply it.** It is *not* the field that
+      reaches the game: `game_arguments` already does that (`game_launcher.py`, the
+      `shlex.split` fix in **1.5**). Upstream (`faugus/shortcut.py:731` on
+      `pre-fork`) pasted `launch_arguments` into the generated shell command **in
+      front of** `umu-run`, which is why its tooltip reads
+      `PROTON_USE_WINED3D=1 gamescope -W 2560 -H 1440` — a shell prefix holds
+      `NAME=value` assignments and a wrapper command (`gamescope`, `mangohud`,
+      `gamemoderun`). This fork replaced that shell line with an argv list and
+      never re-implemented the prefix, so the field went inert.
+      `split_launch_arguments()` in `utils_pure.py` now splits it the way a shell
+      would: leading `NAME=value` tokens join the sandbox environment, and the
+      first non-assignment token starts a wrapper argv placed **before** `umu_run`
+      (`/usr` is bound read-only, so a wrapper in `/usr/bin` resolves inside the
+      sandbox). Assignments sit above the global and per-game Environment layers
+      but below the launcher's own, so the field cannot hijack `GAMEID` /
+      `WINEPREFIX` / `PROTONPATH`. Unbalanced quotes are logged and ignored rather
+      than aborting the launch. The tooltip now says what the field does.
+      Covered by `tests/test_launch_arguments.py` (17 tests; 7 of them fail against
+      the previous code). Smoke item **S26**.
 - [x] **6.3** Settings "unsaved changes" prompt — **decided: delete the tracking
       machinery.** `check_modified()` was never called, so the prompt could not
       appear; wiring it would be new functionality. Removed with **2.4**.
@@ -618,4 +634,5 @@ does not get re-litigated.
 | 2026-11-24 | 3F entry-point bootstrap | [MR 60](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/60) → `dev` | 3.1 the three bootstrap blocks shrink from 11 lines to 4 (meson substitutes inline); the shared `fungus/cli.py` carries `add_verbose_flag()` / `apply_verbosity()`. The planned `fungus/bootstrap.py` turns out to be impossible — the block must run before `fungus` is importable. Verified with a real `meson setup`: substitution correct, no placeholders left. **This closes Phase 3.** 305 passed. |
 | 2026-11-25 | Phase 4 (all items) | [MR 62](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/62) → `master` | 4.1–4.9 plus the 5.2 prerequisite, one commit per item on a single branch. Launch path ownership made explicit: env dict instead of `os.environ`, entry point owns signal handlers, `_LaunchSession` owns a launch, child watch owns the exit path. Found and fixed a real bug in 4.6 (fallback `GtkDispatcher(lambda _: None)` silently dropped every `submit()`). 344 passed. |
 | 2026-11-25 | Phase 5 (5.3, 5.4, 5.10, 5.11) | [MR 63](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/63) → `master` | Test isolation first: `config_path()` resolves per call, and an autouse session fixture redirects the XDG tree so no test can touch the real home (demonstrated: the old code wrote `default-runner = Isolated-Runner` into it). 23 shortcuts tests + 11 legacy-config tests. Two real fixes: `create_shortcut(..., "both", ...)` wrote nothing, and a non-UTF-8 `config.ini` raised out of `ConfigManager()` and stopped the launcher starting. New `ui-smoke` CI job builds the real widgets under Xvfb. Found **5.12**. 382 passed, 1 skipped. |
+| 2026-11-25 | 6.2 decided and applied | [MR 64](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/64) → `master` | **Launch Arguments now work.** The field was stored, edited and persisted but read by nothing. Decided to apply it rather than delete it, and to apply it with its upstream meaning — a prefix in front of `umu-run`, not arguments for the game (that is `game_arguments`, already handled by **1.5**). `split_launch_arguments()` splits it shell-style: leading `NAME=value` → sandbox environment, remainder → wrapper argv before `umu_run`; the assignments outrank the Environment tab but never the launcher's own `GAMEID`/`WINEPREFIX`/`PROTONPATH`. 17 new tests, 7 fail against the old code. 399 passed, 1 skipped. **Needs S26 on a desktop.** |
 |      |            |             |       |
