@@ -552,8 +552,9 @@ argument for writing the tests.
 
 ## Phase 6 — open decisions
 
-Four of these are answered — **6.1**, **6.3** and **6.4** on 2026-11-24, **6.2** on
-2026-11-25 — and are recorded here so the reasoning does not get re-litigated.
+Five of these are answered — **6.1**, **6.3** and **6.4** on 2026-11-24, **6.2** and
+**6.5** on 2026-11-25 — and are recorded here so the reasoning does not get
+re-litigated.
 
 - [x] **6.1** `start-maximized` — **decided: delete.** The checkbox was created but
       never packed into a container, so it was invisible, and `update_config_file()`
@@ -582,9 +583,29 @@ Four of these are answered — **6.1**, **6.3** and **6.4** on 2026-11-24, **6.2
       appear; wiring it would be new functionality. Removed with **2.4**.
 - [x] **6.4** `GameLauncher.stop()` — **decided: delete.** Removed with **2.10**;
       termination goes through `cleanup()` / `_kill_children()`.
-- [ ] **6.5** `data/run.desktop.in` installs `Exec=fungus-run` with no arguments, which
-      always errors. `NoDisplay=true`, so it is dead install payload. Remove the
-      desktop file, or make it a template that shortcuts use?
+- [x] **6.5** `data/run.desktop.in` — **decided: delete.** The entry was
+      `Exec=fungus-run` with no `--game`, and `fungus-run.py` answers that with
+      `parser.error("no game provided. Use --game <gameid>.")` — usage text on
+      stderr, exit 2, no window. `NoDisplay=true` keeps it out of the application
+      menus and the "Open With" list, so nothing normally launches it, and the
+      entry is spec-valid, which is why `desktop-file-validate` during the RPM
+      build never complained. It also gives the runner no desktop identity:
+      startup notification matches a window to the `.desktop` file that was
+      launched (the per-game shortcut), and the app sets no `StartupWMClass` /
+      `GLib.set_prgname()`.
+      History: upstream shipped a second entry of this shape that **was**
+      functional — `io.github.Faugus.faugus-launcher.shortcut.desktop.in`, with
+      `MimeType=application/x-ms-dos-executable;application/x-msi;…` and
+      `Exec=python -m faugus.shortcut %f`, i.e. "click an .exe, add it as a game".
+      The fork deleted that one along with `faugus/shortcut.py` in `2d7e9e2`;
+      `run.desktop.in` never had a `MimeType` key and survived by accident.
+      Bringing the MIME handler back would be new functionality, so it stays out.
+      Deleted the file plus its `configure_file` and `install_data` entries in
+      `data/meson.build`. Proven with a real `meson setup` + `ninja install` into
+      a `DESTDIR`: `%{_datadir}/applications/` now receives exactly
+      `fungus-launcher.desktop` and `fungus-proton-manager.desktop`. Game
+      shortcuts are untouched — `fungus/shortcuts.py` still writes
+      `Exec=<fungus-run> --game <gameid>` at runtime. Closes **7.5**.
 - [ ] **6.6** `fungus_backup` (`constants.py:45`) is always `False`; the branch in
       `main_window.on_settings_dialog_response` runs `subprocess.Popen([sys.executable,
       __file__])`, which cannot work after install. Delete the flag and the branch?
@@ -605,9 +626,9 @@ Four of these are answered — **6.1**, **6.3** and **6.4** on 2026-11-24, **6.2
       `X | None` unions and `match`-free 3.10+ syntax; the RPM builds against Fedora
       43-45 Python. Confirm the floor and set it in one place (also
       `pyproject`/pyright `pythonVersion` if added).
-- [ ] **7.5** `fungus-launcher.spec` `%files` does not list
-      `%{_datadir}/applications/fungus-run.desktop` explicitly — it is covered by the
-      `*.desktop` glob, but see **6.5**.
+- [x] **7.5** — **closed by 6.5.** The `%files` glob
+      `%{_datadir}/applications/*.desktop` now covers exactly the two entries that
+      work, so there is no third file to name explicitly.
 - [ ] **7.6** `AGENTS.md` is 2 lines. Extend it with the commands from "How to use
       this file" once the plan is finished, or move them into `CONTRIBUTING.md`.
 - [ ] **7.7** When this file is finished, delete it or move it to `doc/` (note that
@@ -635,4 +656,5 @@ Four of these are answered — **6.1**, **6.3** and **6.4** on 2026-11-24, **6.2
 | 2026-11-25 | Phase 4 (all items) | [MR 62](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/62) → `master` | 4.1–4.9 plus the 5.2 prerequisite, one commit per item on a single branch. Launch path ownership made explicit: env dict instead of `os.environ`, entry point owns signal handlers, `_LaunchSession` owns a launch, child watch owns the exit path. Found and fixed a real bug in 4.6 (fallback `GtkDispatcher(lambda _: None)` silently dropped every `submit()`). 344 passed. |
 | 2026-11-25 | Phase 5 (5.3, 5.4, 5.10, 5.11) | [MR 63](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/63) → `master` | Test isolation first: `config_path()` resolves per call, and an autouse session fixture redirects the XDG tree so no test can touch the real home (demonstrated: the old code wrote `default-runner = Isolated-Runner` into it). 23 shortcuts tests + 11 legacy-config tests. Two real fixes: `create_shortcut(..., "both", ...)` wrote nothing, and a non-UTF-8 `config.ini` raised out of `ConfigManager()` and stopped the launcher starting. New `ui-smoke` CI job builds the real widgets under Xvfb. Found **5.12**. 382 passed, 1 skipped. |
 | 2026-11-25 | 6.2 decided and applied | [MR 64](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/64) → `master` | **Launch Arguments now work.** The field was stored, edited and persisted but read by nothing. Decided to apply it rather than delete it, and to apply it with its upstream meaning — a prefix in front of `umu-run`, not arguments for the game (that is `game_arguments`, already handled by **1.5**). `split_launch_arguments()` splits it shell-style: leading `NAME=value` → sandbox environment, remainder → wrapper argv before `umu_run`; the assignments outrank the Environment tab but never the launcher's own `GAMEID`/`WINEPREFIX`/`PROTONPATH`. 17 new tests, 7 fail against the old code. 399 passed, 1 skipped. **Needs S26 on a desktop.** |
+| 2026-11-25 | 6.5 done, closes 7.5 | [MR 65](https://gitlab.fakecake.org/git/fungus-launcher/-/merge_requests/65) → `master` | `data/run.desktop.in` deleted, with its `configure_file` and `install_data` entries. The entry was `Exec=fungus-run` with no `--game` (argparse usage error, exit 2) and `NoDisplay=true`, so nothing could reach it; upstream's functional sibling — the `.exe`/`.msi` MIME handler — was already removed in `2d7e9e2`. Proven with a real `meson setup` + `ninja install` into a `DESTDIR`: `share/applications/` now gets exactly two files. No test coverage possible (no code reads it); `build-45` is the check that the RPM payload is still valid. |
 |      |            |             |       |
