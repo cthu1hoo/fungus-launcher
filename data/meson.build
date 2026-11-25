@@ -17,17 +17,14 @@ fungus_proton_manager_desktop = configure_file(
   }
 )
 
-fungus_run_desktop = configure_file(
-  input: 'run.desktop.in',
-  output: 'fungus-run.desktop',
-  configuration: {
-    'ICON': icon_name,
-  }
-)
+# No entry for the fungus-run entry point (CLEANUP.md 6.5).  A desktop entry
+# needs a complete command line, and launching the runner with no --game exits
+# with an argparse usage error; the entry was NoDisplay=true, so nothing could
+# reach it anyway.  Game shortcuts are generated at runtime by
+# fungus/shortcuts.py with 'Exec=fungus-run --game <gameid>'.
 
 install_data(
   fungus_launcher_desktop,
   fungus_proton_manager_desktop,
-  fungus_run_desktop,
   install_dir: get_option('datadir') / 'applications'
 )
