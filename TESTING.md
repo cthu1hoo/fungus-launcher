@@ -57,7 +57,8 @@ inside a clean checkout, so that is fine there. **`scripts` must be in the list*
 
 Python in CI: 3.13.14, pytest 9.1.1. Locally: 3.13.5, pytest 9.x.
 
-**Current baseline after Phase 5: 382 passed, 1 skipped.** Progress: 272 → 273 (0.4)
+**Current baseline after Phase 5: 382 passed, 1 skipped; after 6.2: 399 passed,
+1 skipped.** Progress: 272 → 273 (0.4)
 → 291 (1A) → 302 (1B) → 292 (2A, which deletes 10 tests for removed code) →
 296 (2B, +4 pre-launch validation tests) → 294 (3A, −2 tests for the deleted
 `get_umu_run_path()`) → 299 (3B, +5 icon extraction) → 305 (3C, +6
@@ -65,7 +66,8 @@ validate_fields) → 305 (3D–3F, no new pytest cases: the new coverage there i
 `scripts/ui_smoke.py`) → 344 (Phase 4: +24 launch-lifecycle, +3 sandbox-builder
 purity, +3 signal-handler ownership, +4 watchdog ownership, +4 dispatcher, +1
 import-purity) → 382 (Phase 5: +23 shortcuts, +17 legacy config and corrupt
-config, +3 config-path isolation).
+config, +3 config-path isolation) → 399 (6.2: +17 launch-argument splitting and
+sandbox application).
 
 **The suite no longer touches your real `~/.config` or `~/.local/share`.** An
 autouse session fixture in `tests/conftest.py` redirects `XDG_CONFIG_HOME`,
@@ -203,6 +205,8 @@ Keep a terminal open running `./build/bin/fungus-launcher -v`.
 | S23 | `kill -TERM <fungus-run pid>` and separately `kill -USR1 <fungus-run pid>` while a game runs | Both tear the game down and exit cleanly. 4.2 moved handler registration out of the constructor into the `fungus-run` path, so this is the check that it still works |
 | S24 | Launch game A (with a protonfix), then game B (without one), in the same desktop session | B's log must not inherit A's `PROTONFIXES_DISABLE` / `GAMEID` / `DRI_PRIME`. 4.1 removed the `os.environ` mutation that made this possible |
 | S25 | Settings → UMU-Launcher "Check for updates" and "Update Steam Runtime"; Add Game → Environment tab | Progress bars and status labels update while the worker thread runs. 4.6 fixed the fallback dispatcher, which used to queue these updates and never run them |
+| S26 | Set a game's **Launch Arguments** to `MANGOHUD=1 gamescope -W 2560 -H 1440` and launch it | The game runs through gamescope at that resolution with the HUD on. `fungus-run -v` logs a sandbox environment containing `MANGOHUD=1` and an inner command starting `gamescope -W 2560 -H 1440 <umu-run> …`. The wrapper is **not** passed to the game — Game Arguments (S1, CLEANUP.md 1.5) are. Added by CLEANUP.md 6.2; before that this field was stored and never read |
+| S27 | Set **Launch Arguments** to `GAMEID=hijack WINEPREFIX=/` and launch | The game still starts normally: the launcher's own `GAMEID` and `WINEPREFIX` win over the field (CLEANUP.md 6.2 precedence). Then set a malformed value such as `gamescope -x "oops` — the game launches with no wrapper and the log carries one "Ignoring launch arguments" warning |
 
 ## 5. Behaviour that is intentional — do not "fix" it
 

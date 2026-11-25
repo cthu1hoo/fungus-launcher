@@ -233,7 +233,10 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.label_launch_arguments = Gtk.Label(label="Launch Arguments")
         self.label_launch_arguments.set_halign(Gtk.Align.START)
         self.entry_launch_arguments = Gtk.Entry()
-        self.entry_launch_arguments.set_tooltip_text("e.g.: PROTON_USE_WINED3D=1 gamescope -W 2560 -H 1440")
+        self.entry_launch_arguments.set_tooltip_text(
+            "Run before the game: NAME=value variables, then a wrapper command.\n"
+            "e.g.: PROTON_USE_WINED3D=1 gamescope -W 2560 -H 1440"
+        )
         self.entry_launch_arguments.set_has_tooltip(True)
         self.entry_launch_arguments.connect("query-tooltip", self.on_entry_query_tooltip)
 

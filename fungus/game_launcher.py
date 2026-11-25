@@ -27,7 +27,11 @@ from fungus.game_model import Game, GameLibrary
 from fungus.path_manager import PathManager
 from fungus.config_manager import ConfigManager
 from fungus.umu_manager import proton_to_steamrt_variant
-from fungus.utils_pure import has_proton_installed, is_executable_in_whitelist
+from fungus.utils_pure import (
+    has_proton_installed,
+    is_executable_in_whitelist,
+    split_launch_arguments,
+)
 from fungus.logger import get_logger
 
 log = get_logger(__name__)
@@ -283,6 +287,11 @@ class GameLauncher:
         so the builder can be exercised without mutating process state.
 
         Returns ``(bwrap_args, sandbox_env, inner_cmd)``.
+
+        ``game.launch_arguments`` is applied here (CLEANUP.md 6.2): its leading
+        ``NAME=value`` tokens join the environment between the per-game layer
+        and the launcher's own decisions, and the rest of the string becomes a
+        wrapper in front of ``umu-run``.
         """
         if game is None:
             game = self.game
@@ -317,6 +326,14 @@ class GameLauncher:
 
         # ── Per-game environment (override layer) ──────────────────
         sandbox_env.update(per_game_env)
+
+        # ── Assignments written in the Launch Arguments field ───────
+        # Ahead of the host pass-through on purpose: an explicit assignment
+        # must also stop that variable being inherited from the desktop.
+        # The launcher's own layer below still wins, so a field cannot break
+        # GAMEID / WINEPREFIX / PROTONPATH.
+        launch_env, wrapper_cmd = split_launch_arguments(game.launch_arguments)
+        sandbox_env.update(launch_env)
 
         # ── Pass-through variables inherited from the host ─────────
         for key in self.SANDBOX_ENV_KEYS:
@@ -365,7 +382,10 @@ class GameLauncher:
                 bwrap_args.extend(["--ro-bind", str(cfg_path), str(cfg_path)])
 
         # ── Inner command ───────────────────────────────────────────
-        inner_cmd: list[str] = [umu_run, game.path]
+        # bwrap execs this argv directly (no shell), so the wrapper from the
+        # Launch Arguments field has to be its own argv prefix.  /usr is bound
+        # read-only above, so a wrapper in /usr/bin resolves inside the sandbox.
+        inner_cmd: list[str] = [*wrapper_cmd, umu_run, game.path]
         if game.game_arguments:
             # Split into real argv entries — passing the whole string as one
             # argument makes the game see "-d3d11 -fullscreen" as a single
