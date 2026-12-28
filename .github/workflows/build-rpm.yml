@@ -53,7 +53,7 @@ jobs:
           echo "%dist ${DIST}" >> ~/.rpmmacros
           echo "%pkg_version ${VERSION}" >> ~/.rpmmacros
           echo "%ci_pipeline_iid ${{ github.run_number }}" >> ~/.rpmmacros
-          echo "%ci_commit_short_sha $(git rev-parse --short HEAD)" >> ~/.rpmmacros
+          echo "%ci_commit_short_sha $(git rev-parse --short=8 HEAD)" >> ~/.rpmmacros
 
           rpmbuild -bb fungus-launcher.spec
 
