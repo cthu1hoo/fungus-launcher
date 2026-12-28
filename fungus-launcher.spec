@@ -5,7 +5,11 @@ Summary:        A simple and lightweight app for running Windows games using UMU
 
 License:        MIT
 URL:            https://github.com/cthu1hoo/fungus-launcher
-Source0:        https://github.com/cthu1hoo/fungus-launcher/archive/refs/tags/v%{version}.tar.gz
+# commit-pinned archive of the exact tree this package was built from.
+# the basename must stay %{name}-%{version}.tar.gz: the local CI creates
+# the tarball with git archive under that name and rpmbuild matches by
+# basename (the URL is never actually fetched).
+Source0:        https://github.com/cthu1hoo/fungus-launcher/archive/%{ci_commit_short_sha}/%{name}-%{version}.tar.gz
 
 BuildArch:      noarch
 BuildRequires:  meson gtk-update-icon-cache python3-devel
