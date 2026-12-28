@@ -66,9 +66,7 @@ jobs:
           path: RPMS/**/*.rpm
           if-no-files-found: error
 
-      # only on tag pushes - workflow_dispatch runs are artifact-only
       - name: Attach RPMs to GitHub Release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
