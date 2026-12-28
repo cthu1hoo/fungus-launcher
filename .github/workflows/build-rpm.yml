@@ -28,6 +28,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
+          git config --global --add safe.directory '*'
           git init .
           git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
           git fetch --depth=1 origin "${{ github.sha }}"
