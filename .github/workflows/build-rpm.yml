@@ -1,11 +1,11 @@
-# Builds one RPM per merge to master, mirroring the local GitLab pipeline
-# (ci/ci-templates .ci-build-fedora-rpm.yml). Kept deliberately simple:
-# no deployment - artifacts are uploaded to the workflow run only.
+# Builds one RPM per v* tag, mirroring the local GitLab pipeline
+# (ci/ci-templates .ci-build-fedora-rpm.yml) and attaching it to a
+# GitHub Release. workflow_dispatch builds without releasing (artifact only).
 name: build-rpm
 
 on:
   push:
-    branches: [master]
+    tags: [v*]
   workflow_dispatch:
 
 env:
@@ -65,3 +65,16 @@ jobs:
           name: fungus-launcher-fedora-${{ env.FEDORA_VERSION }}-run-${{ github.run_number }}
           path: RPMS/**/*.rpm
           if-no-files-found: error
+
+      # only on tag pushes - workflow_dispatch runs are artifact-only
+      - name: Attach RPMs to GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: fungus-launcher ${{ github.ref_name }}
+          files: RPMS/**/*.rpm
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
