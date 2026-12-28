@@ -14,6 +14,9 @@ env:
   FEDORA_VERSION: 45
   DIST: .fc45
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -66,11 +69,19 @@ jobs:
           path: RPMS/**/*.rpm
           if-no-files-found: error
 
+      - name: Set release metadata
+        id: meta
+        run: |
+          SHORT_SHA=$(git rev-parse --short=8 HEAD)
+          echo "short_sha=$SHORT_SHA" >> $GITHUB_OUTPUT
+          echo "release_tag=${{ env.VERSION }}-${{ github.run_number }}.${SHORT_SHA}" >> $GITHUB_OUTPUT
+
       - name: Attach RPMs to GitHub Release
+        if: github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: fungus-launcher ${{ github.ref_name }}
+          tag_name: v${{ steps.meta.outputs.release_tag }}
+          name: fungus-launcher ${{ steps.meta.outputs.release_tag }}
           files: RPMS/**/*.rpm
           generate_release_notes: true
           fail_on_unmatched_files: true
