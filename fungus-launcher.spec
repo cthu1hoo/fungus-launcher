@@ -4,8 +4,8 @@ release:        %{ci_pipeline_iid}.%{ci_commit_short_sha}%{?dist}
 Summary:        A simple and lightweight app for running Windows games using UMU-Launcher
 
 License:        MIT
-URL:            https://gitlab.fakecake.org/git/fungus-launcher.git
-Source0:        https://gitlab.fakecake.org/git/fungus-launcher/-/archive/master/%{name}-%{version}.tar.gz
+URL:            https://github.com/cthu1hoo/fungus-launcher
+Source0:        https://github.com/cthu1hoo/fungus-launcher/archive/refs/tags/v%{version}.tar.gz
 
 BuildArch:      noarch
 BuildRequires:  meson gtk-update-icon-cache python3-devel

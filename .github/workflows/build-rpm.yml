@@ -1,0 +1,66 @@
+# Builds one RPM per merge to master, mirroring the local GitLab pipeline
+# (ci/ci-templates .ci-build-fedora-rpm.yml). Kept deliberately simple:
+# no deployment - artifacts are uploaded to the workflow run only.
+name: build-rpm
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+env:
+  # keep in sync with VERSION in .gitlab-ci.yml
+  VERSION: 1.15.13
+  FEDORA_VERSION: 45
+  DIST: .fc45
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: fedora:${{ env.FEDORA_VERSION }}
+    steps:
+      # actions/checkout won't work here: the bare fedora image has no git
+      # on PATH, so clone manually with the workflow token instead.
+      - name: Install git
+        run: dnf install -y git
+
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout FETCH_HEAD
+
+      - name: Install build dependencies
+        run: |
+          dnf install -y rpm-build rpmdevtools redhat-rpm-config
+          dnf builddep -y fungus-launcher.spec
+
+      - name: Build RPM
+        run: |
+          mkdir -p ~/rpmbuild/SOURCES
+          git archive --format=tar.gz --prefix=fungus-launcher-${VERSION}/ \
+            -o ~/rpmbuild/SOURCES/fungus-launcher-${VERSION}.tar.gz HEAD
+
+          # same macro names the spec already uses, so one spec serves
+          # both the GitLab and GitHub pipelines
+          echo "%dist ${DIST}" >> ~/.rpmmacros
+          echo "%pkg_version ${VERSION}" >> ~/.rpmmacros
+          echo "%ci_pipeline_iid ${{ github.run_number }}" >> ~/.rpmmacros
+          echo "%ci_commit_short_sha $(git rev-parse --short HEAD)" >> ~/.rpmmacros
+
+          rpmbuild -bb fungus-launcher.spec
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p RPMS
+          cp -rv ~/rpmbuild/RPMS RPMS
+
+      - name: Upload RPM
+        uses: actions/upload-artifact@v4
+        with:
+          name: fungus-launcher-fedora-${{ env.FEDORA_VERSION }}-run-${{ github.run_number }}
+          path: RPMS/**/*.rpm
+          if-no-files-found: error
