@@ -141,6 +141,15 @@ class GameLauncher:
         "konsole", "gnome-terminal", "xfce4-terminal", "xterm",
     )
 
+    # Konsole theme/profile files a sandboxed terminal needs to render with
+    # the user's theme; each is skipped when absent (see
+    # _terminal_config_binds).
+    TERMINAL_CONFIG_BINDS: ClassVar[tuple[str, ...]] = (
+        ".config/kdeglobals",
+        ".config/konsolerc",
+        ".local/share/konsole",
+    )
+
     @staticmethod
     def _existing_binds(entries: list[tuple[str, ...]]) -> list[tuple[str, ...]]:
         """Drop bind entries whose source path does not exist.
@@ -181,6 +190,28 @@ class GameLauncher:
             if path:
                 return path
         return None
+
+    @classmethod
+    def _terminal_config_binds(cls) -> list[tuple[str, ...]]:
+        """Read-only Konsole theme/profile binds for terminal mode.
+
+        Without these, Konsole inside the sandbox cannot see the user's
+        color scheme / profile and renders half-themed.  Resolved through
+        PathManager so a relocated XDG_CONFIG_HOME / XDG_DATA_HOME is
+        honoured; absent entries are dropped, so non-KDE hosts are
+        unaffected.
+        """
+        resolved = []
+        for rel in cls.TERMINAL_CONFIG_BINDS:
+            if rel.startswith(".config/"):
+                resolved.append(PathManager.user_config(rel[len(".config/"):]))
+            elif rel.startswith(".local/share/"):
+                resolved.append(PathManager.user_data(rel[len(".local/share/"):]))
+            else:  # pragma: no cover - defensive; keeps typos loud
+                raise ValueError(f"unsupported TERMINAL_CONFIG_BINDS entry: {rel}")
+        return cls._existing_binds(
+            [("--ro-bind", str(path), str(path)) for path in resolved]
+        )
 
     @classmethod
     def _home_shared_binds(cls) -> list[tuple[str, ...]]:
@@ -429,6 +460,12 @@ class GameLauncher:
 
         # ── Home shared directories ─────────────────────────────────
         bwrap_args.extend(self._flatten_bwrap_args(self._home_shared_binds()))
+
+        if self.terminal:
+            # Konsole theming/profile files (theme-mode-only, not for games).
+            bwrap_args.extend(
+                self._flatten_bwrap_args(self._terminal_config_binds())
+            )
 
         # ── Config files (read-only) ────────────────────────────────
         config_dir = Path(PathManager.user_config("fungus-launcher"))

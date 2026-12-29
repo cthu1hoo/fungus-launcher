@@ -587,6 +587,50 @@ class TestTerminalMode:
         assert "--unshare-net" in bwrap_args
         assert "--unshare-user" in bwrap_args
 
+    def test_terminal_binds_konsole_theme_files(self, fungus_run, monkeypatch,
+                                                tmp_path):
+        """Terminal mode ro-binds the Konsole theme/profile files."""
+        from fungus.game_launcher import GameLauncher
+
+        cfg = tmp_path / "config"
+        dat = tmp_path / "data"
+        cfg.mkdir()
+        dat.mkdir()
+        (cfg / "kdeglobals").write_text("[General]\n", encoding="utf-8")
+        (cfg / "konsolerc").write_text("[General]\n", encoding="utf-8")
+        (dat / "konsole").mkdir()
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg))
+        monkeypatch.setenv("XDG_DATA_HOME", str(dat))
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, terminal=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, _ = run.build_bwrap_command(run.game, [], None)
+        for path in (cfg / "kdeglobals", cfg / "konsolerc", dat / "konsole"):
+            expected = ["--ro-bind", str(path), str(path)]
+            assert any(
+                bwrap_args[i:i + 3] == expected
+                for i in range(len(bwrap_args) - 2)
+            ), f"missing ro-bind for {path}"
+
+    def test_game_mode_has_no_konsole_theme_binds(self, fungus_run, monkeypatch,
+                                                  tmp_path):
+        """The default game sandbox must not expose Konsole config."""
+        cfg = tmp_path / "config"
+        dat = tmp_path / "data"
+        cfg.mkdir()
+        dat.mkdir()
+        (cfg / "kdeglobals").write_text("[General]\n", encoding="utf-8")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg))
+        monkeypatch.setenv("XDG_DATA_HOME", str(dat))
+
+        bwrap_args, _, _ = fungus_run.build_bwrap_command(fungus_run.game, [], None)
+        assert not any(str(cfg / "kdeglobals") in arg for arg in bwrap_args)
+
 
 # ---------------------------------------------------------------------------
 # Test load_config
