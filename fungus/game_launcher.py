@@ -106,6 +106,10 @@ class GameLauncher:
     works.
     """
 
+    # Fallback in case a subclass (or a future code path) reads the flag
+    # before load_config() has run; the config value overrides it.
+    allow_x11: bool = False
+
     # Environment variables to pass through into the sandbox
     SANDBOX_ENV_KEYS: tuple[str, ...] = (
         "DRI_PRIME", "__NV_PRIME_RENDER_OFFLOAD",
@@ -473,6 +477,11 @@ class GameLauncher:
             ])
 
         # ── System writable / special mounts ───────────────────────
+        # The /tmp entry comes first on purpose: bwrap resolves bind sources
+        # against the host, so the specific binds layered after it (WINEPREFIX,
+        # game dirs, home shares) mount on top of the tmpfs and keep working.
+        # Mounting the tmpfs last would instead shadow any of those paths that
+        # live under /tmp.
         bwrap_args.extend(self._flatten_bwrap_args(
             [self._tmp_entry(), *self.SYSTEM_BINDS]
         ))

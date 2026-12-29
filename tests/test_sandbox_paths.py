@@ -251,8 +251,9 @@ class TestTmpMount:
         args, _env, _cmd = launcher.build_bwrap_command(game, [], {}, {})
 
         assert ("--bind", "/tmp", "/tmp") not in _binds(args)
-        assert "--tmpfs" in args
-        assert "/tmp" in args
+        # Pair check: --tmpfs must target /tmp itself, not merely appear.
+        assert any(args[i] == "--tmpfs" and args[i + 1] == "/tmp"
+                   for i in range(len(args) - 1))
 
     def test_tmp_is_shared_when_x11_allowed(self, launcher, game):
         launcher.allow_x11 = True
