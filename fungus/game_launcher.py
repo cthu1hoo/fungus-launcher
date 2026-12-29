@@ -99,7 +99,9 @@ class GameLauncher:
     The sandbox built by :meth:`build_bwrap_command` is deliberately air-gapped
     (``--unshare-net``) and only sees explicitly whitelisted bind mounts.  That
     restriction is the reason this fork exists — see TESTING.md §5 before
-    widening it.
+    widening it.  The ``network`` flag lifts only the network namespace and is
+    meant for explicit, per-invocation opt-ins ("Play with Network"), never as
+    a default.
     """
 
     # Environment variables to pass through into the sandbox
@@ -159,10 +161,12 @@ class GameLauncher:
         self,
         game: Game,
         igpu: bool = False,
+        network: bool = False,
         callbacks: LauncherCallbacks | None = None,
     ):
         self.game = game
         self.igpu = igpu
+        self.network = network
         self.process: subprocess.Popen | None = None
         self._cleanup_event = Event()
         self._cb = callbacks or LauncherCallbacks()
@@ -316,9 +320,15 @@ class GameLauncher:
             "--unshare-cgroup",
             "--unshare-pid",
             "--unshare-uts",
-            "--unshare-net",
             "--new-session",
         ])
+        if self.network:
+            log.warning(
+                "network namespace NOT isolated for %s — this run has "
+                "unrestricted network access", self.game.gameid,
+            )
+        else:
+            bwrap_args.append("--unshare-net")
 
         # ── Environment variables from config (base layer) ─────────
         if global_env:
