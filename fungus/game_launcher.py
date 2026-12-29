@@ -124,8 +124,10 @@ class GameLauncher:
         ("--ro-bind", "/sys", "/sys"),
     ]
 
+    # /tmp is deliberately NOT in this list: it is mounted by
+    # :meth:`_tmp_entry`, which picks a private tmpfs or a shared bind
+    # depending on the ``x11-windowing`` setting (see there).
     SYSTEM_BINDS: ClassVar[list[tuple[str, ...]]] = [
-        ("--bind", "/tmp", "/tmp"),
         ("--proc", "/proc"),
         ("--dev-bind", "/dev", "/dev"),
     ]
@@ -213,23 +215,41 @@ class GameLauncher:
             [("--ro-bind", str(path), str(path)) for path in resolved]
         )
 
-    @classmethod
-    def _home_shared_binds(cls) -> list[tuple[str, ...]]:
+    def _tmp_entry(self) -> tuple[str, ...]:
+        """Return the bwrap entry for the sandbox's ``/tmp``.
+
+        Binding the host ``/tmp`` exposes ``/tmp/.X11-unix`` — the X server's
+        Unix socket — and with a valid cookie any sandboxed game could then
+        read the whole desktop session (keylogging, screen capture, input
+        injection).  The default is therefore a private tmpfs: X11 is
+        unreachable unless the user opts in via the ``x11-windowing``
+        setting ("Allow X11 windowing"), which restores the shared bind.
+        """
+        if self.allow_x11:
+            return ("--bind", "/tmp", "/tmp")
+        return ("--tmpfs", "/tmp")
+
+    def _home_shared_binds(self) -> list[tuple[str, ...]]:
         """Return the bwrap entries for the per-user directories a game needs.
 
         Paths are resolved through :class:`PathManager` so a custom
         ``XDG_DATA_HOME`` is honoured — hardcoding ``~/.local/share`` produced
-        bind mounts that did not exist.  Absent sources are skipped: a missing
-        ``~/.Xauthority`` is normal on Wayland-only sessions, and the UMU / Steam
-        runtime directories do not exist before the first download.
+        bind mounts that did not exist.  Absent sources are skipped: the UMU /
+        Steam runtime directories do not exist before the first download.
+
+        ``~/.Xauthority`` is a session credential, not a config file: with it,
+        an X client can read and inject input across the whole desktop.  It is
+        only bound when ``x11-windowing`` is enabled; without X11 access there
+        is nothing to authenticate against.
         """
         candidates = [
             ("--bind", PathManager.user_data("umu")),
             ("--bind", PathManager.user_data("Steam")),
             ("--bind", PathManager.user_data("fungus-launcher")),
-            ("--ro-bind", str(Path.home() / ".Xauthority")),
         ]
-        return cls._existing_binds([(flag, path, path) for flag, path in candidates])
+        if self.allow_x11:
+            candidates.append(("--ro-bind", str(Path.home() / ".Xauthority")))
+        return self._existing_binds([(flag, path, path) for flag, path in candidates])
 
     def __init__(
         self,
@@ -298,6 +318,7 @@ class GameLauncher:
         cfg = ConfigManager()
 
         self.discrete_gpu = cfg.get_bool("discrete-gpu", False)
+        self.allow_x11 = cfg.get_bool("x11-windowing", False)
         self.game_directories = cfg.get("game-directories", "").strip()
 
     def _resolve_command_path(self) -> None:
@@ -452,7 +473,9 @@ class GameLauncher:
             ])
 
         # ── System writable / special mounts ───────────────────────
-        bwrap_args.extend(self._flatten_bwrap_args(self.SYSTEM_BINDS))
+        bwrap_args.extend(self._flatten_bwrap_args(
+            [self._tmp_entry(), *self.SYSTEM_BINDS]
+        ))
 
         wineprefix = sandbox_env.get("WINEPREFIX", "")
         if wineprefix:

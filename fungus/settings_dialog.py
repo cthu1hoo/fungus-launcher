@@ -177,6 +177,17 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.checkbox_show_hidden.set_active(False)
         self.checkbox_show_hidden.set_tooltip_text("Press Ctrl+H to show/hide games.")
 
+        # X11 is blocked by default: the sandbox gets a private /tmp (masking
+        # the X socket) and no ~/.Xauthority session cookie.  Enabling this
+        # restores the old behaviour for games that still need X11.
+        self.checkbox_x11_windowing = Gtk.CheckButton(label="Allow X11 windowing")
+        self.checkbox_x11_windowing.set_active(False)
+        self.checkbox_x11_windowing.set_tooltip_text(
+            "Games run without X11 access by default (Wayland works). "
+            "Enable only if a game fails to start without it: this shares "
+            "the host /tmp and ~/.Xauthority with the sandbox."
+        )
+
         # Checkboxes for optional features
         # Button Cancel
         self.button_cancel = Gtk.Button(label="Cancel")
@@ -277,6 +288,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
 
         grid_miscellaneous.attach(self.checkbox_discrete_gpu, 0, 2, 1, 1)
         grid_miscellaneous.attach(self.checkbox_show_hidden, 0, 3, 1, 1)
+        grid_miscellaneous.attach(self.checkbox_x11_windowing, 0, 4, 1, 1)
 
         grid_envar.attach(self.env_list, 0, 1, 1, 1)
         self.env_list.set_hexpand(True)
@@ -394,11 +406,13 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         combobox_default_runner = self.get_default_runner()
         checkbox_discrete_gpu_state = self.checkbox_discrete_gpu.get_active()
         checkbox_show_hidden = self.checkbox_show_hidden.get_active()
+        checkbox_x11_windowing = self.checkbox_x11_windowing.get_active()
 
         config = ConfigManager()
         config.set("default-runner", combobox_default_runner)
         config.set("discrete-gpu", str(checkbox_discrete_gpu_state))
         config.set("show-hidden", str(checkbox_show_hidden))
+        config.set("x11-windowing", str(checkbox_x11_windowing))
 
         # Save game directories liststore to config
         gamedirs = [row[0].strip() for row in self.liststore_game_dirs if row[0].strip() != ""]
@@ -591,6 +605,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.default_runner = cfg.get('default-runner', '')
         discrete_gpu = cfg.get_bool('discrete-gpu', False)
         show_hidden = cfg.get_bool('show-hidden', False)
+        x11_windowing = cfg.get_bool('x11-windowing', False)
         game_dirs_str = cfg.get('game-directories', '').strip()
 
         model_runner = self.combobox_runner.get_model()
@@ -603,6 +618,7 @@ class SettingsDialog(EntryTooltipMixin, Gtk.Dialog):
         self.combobox_runner.set_active(index_runner)
         self.checkbox_discrete_gpu.set_active(discrete_gpu)
         self.checkbox_show_hidden.set_active(show_hidden)
+        self.checkbox_x11_windowing.set_active(x11_windowing)
 
         # Populate game directories liststore
         if game_dirs_str:
