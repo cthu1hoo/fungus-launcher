@@ -531,6 +531,108 @@ class TestBuildBwrapCommand:
 
 
 # ---------------------------------------------------------------------------
+# Test terminal mode
+# ---------------------------------------------------------------------------
+
+
+class TestTerminalMode:
+    def test_find_terminal_order(self, monkeypatch):
+        """Candidates are tried in order; the first hit wins."""
+        from fungus.game_launcher import GameLauncher
+
+        tried: list[str] = []
+        available = {"gnome-terminal": "/usr/bin/gnome-terminal"}
+
+        def fake_which(name):
+            tried.append(name)
+            return available.get(name)
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which", fake_which)
+        assert GameLauncher.find_terminal() == "/usr/bin/gnome-terminal"
+        # konsole first, then stop at the first available candidate.
+        assert tried == ["konsole", "gnome-terminal"]
+
+    def test_find_terminal_xterm_fallback(self, monkeypatch):
+        """xterm is the last-resort fallback; None when nothing exists."""
+        from fungus.game_launcher import GameLauncher
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which",
+                            lambda name: "/usr/bin/xterm" if name == "xterm" else None)
+        assert GameLauncher.find_terminal() == "/usr/bin/xterm"
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which",
+                            lambda name: None)
+        assert GameLauncher.find_terminal() is None
+
+    def test_terminal_mode_swaps_inner_cmd(self, fungus_run, monkeypatch):
+        """terminal=True replaces umu-run + game with the terminal binary."""
+        from fungus.game_launcher import GameLauncher
+
+        monkeypatch.setattr(
+            "fungus.game_launcher.shutil.which",
+            lambda name: "/usr/bin/konsole" if name == "konsole" else None,
+        )
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, terminal=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, inner_cmd = run.build_bwrap_command(run.game, [], None)
+        assert inner_cmd == ["/usr/bin/konsole"]
+        # The sandbox itself is unchanged — terminal mode only swaps the
+        # inner command.
+        assert "--unshare-net" in bwrap_args
+        assert "--unshare-user" in bwrap_args
+
+    def test_terminal_binds_konsole_theme_files(self, fungus_run, monkeypatch,
+                                                tmp_path):
+        """Terminal mode ro-binds the Konsole theme/profile files."""
+        from fungus.game_launcher import GameLauncher
+
+        cfg = tmp_path / "config"
+        dat = tmp_path / "data"
+        cfg.mkdir()
+        dat.mkdir()
+        (cfg / "kdeglobals").write_text("[General]\n", encoding="utf-8")
+        (cfg / "konsolerc").write_text("[General]\n", encoding="utf-8")
+        (dat / "konsole").mkdir()
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg))
+        monkeypatch.setenv("XDG_DATA_HOME", str(dat))
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, terminal=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, _ = run.build_bwrap_command(run.game, [], None)
+        for path in (cfg / "kdeglobals", cfg / "konsolerc", dat / "konsole"):
+            expected = ["--ro-bind", str(path), str(path)]
+            assert any(
+                bwrap_args[i:i + 3] == expected
+                for i in range(len(bwrap_args) - 2)
+            ), f"missing ro-bind for {path}"
+
+    def test_game_mode_has_no_konsole_theme_binds(self, fungus_run, monkeypatch,
+                                                  tmp_path):
+        """The default game sandbox must not expose Konsole config."""
+        cfg = tmp_path / "config"
+        dat = tmp_path / "data"
+        cfg.mkdir()
+        dat.mkdir()
+        (cfg / "kdeglobals").write_text("[General]\n", encoding="utf-8")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg))
+        monkeypatch.setenv("XDG_DATA_HOME", str(dat))
+
+        bwrap_args, _, _ = fungus_run.build_bwrap_command(fungus_run.game, [], None)
+        assert not any(str(cfg / "kdeglobals") in arg for arg in bwrap_args)
+
+
+# ---------------------------------------------------------------------------
 # Test load_config
 # ---------------------------------------------------------------------------
 

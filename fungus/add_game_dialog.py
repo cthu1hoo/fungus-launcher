@@ -84,7 +84,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.content_area.set_vexpand(True)
         self.content_area.set_hexpand(True)
 
-        box_buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box_buttons = Gtk.Grid()
+        box_buttons.set_row_spacing(10)
+        box_buttons.set_column_spacing(10)
 
         self.grid_page1 = Gtk.Grid()
         self.grid_page1.set_column_homogeneous(True)
@@ -258,6 +260,14 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.button_winetricks.set_size_request(120, -1)
         self.button_winetricks.connect("clicked", self.on_button_winetricks_clicked)
 
+        # Button for Terminal
+        self.button_terminal = Gtk.Button(label="Terminal")
+        self.button_terminal.set_size_request(120, -1)
+        self.button_terminal.connect("clicked", self.on_button_terminal_clicked)
+        self.button_terminal.set_tooltip_text(
+            "Open a terminal inside the game sandbox"
+        )
+
         # Button for Run
         self.button_run = Gtk.Button(label="Run")
         self.button_run.set_size_request(120, -1)
@@ -386,9 +396,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_game_arguments.attach(self.entry_game_arguments, 0, 1, 4, 1)
         self.entry_game_arguments.set_hexpand(True)
 
-        box_buttons.pack_start(self.button_winetricks, True, True, 0)
-        box_buttons.pack_start(self.button_winecfg, True, True, 0)
-        box_buttons.pack_start(self.button_run, True, True, 0)
+        # Two columns: left column holds the prefix tools, the Terminal
+        # debug button sits to the right of Winetricks.
+        box_buttons.attach(self.button_winetricks, 0, 0, 1, 1)
+        box_buttons.attach(self.button_winecfg, 0, 1, 1, 1)
+        box_buttons.attach(self.button_run, 0, 2, 1, 1)
+        box_buttons.attach(self.button_terminal, 1, 0, 1, 1)
 
         self.grid_tools.attach(box_buttons, 2, 0, 1, 4)
 
@@ -623,6 +636,24 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
             self.parent_window,
             (self, self.parent_window),
             [sys.executable, fungus_run, "--game", title_formatted, "--cmd", "winetricks"],
+        )
+
+    def on_button_terminal_clicked(self, widget):
+        """Open a terminal inside the game sandbox via fungus_run."""
+        self.set_sensitive(False)
+        validation_result = self.validate_fields(entry="prefix")
+        if not validation_result:
+            self.set_sensitive(True)
+            return
+
+        title = self.entry_title.get_text()
+        title_formatted = format_title(title)
+
+        self.blocking_window = run_blocking(
+            self.dispatcher,
+            self.parent_window,
+            (self, self.parent_window),
+            [sys.executable, fungus_run, "--game", title_formatted, "--terminal"],
         )
 
     def on_button_pick_exe_clicked(self, widget):

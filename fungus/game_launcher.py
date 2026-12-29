@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -134,6 +135,21 @@ class GameLauncher:
     # explicitly (see _network_binds).
     RESOLVER_DIR: ClassVar[str] = "/run/systemd/resolve"
 
+    # Terminal emulators tried in order by the sandbox "Terminal" button;
+    # xterm is the last-resort fallback.
+    TERMINAL_CANDIDATES: ClassVar[tuple[str, ...]] = (
+        "konsole", "gnome-terminal", "xfce4-terminal", "xterm",
+    )
+
+    # Konsole theme/profile files a sandboxed terminal needs to render with
+    # the user's theme; each is skipped when absent (see
+    # _terminal_config_binds).
+    TERMINAL_CONFIG_BINDS: ClassVar[tuple[str, ...]] = (
+        ".config/kdeglobals",
+        ".config/konsolerc",
+        ".local/share/konsole",
+    )
+
     @staticmethod
     def _existing_binds(entries: list[tuple[str, ...]]) -> list[tuple[str, ...]]:
         """Drop bind entries whose source path does not exist.
@@ -159,6 +175,44 @@ class GameLauncher:
             [("--ro-bind", cls.RESOLVER_DIR, cls.RESOLVER_DIR)]
         )
 
+    @staticmethod
+    def find_terminal() -> str | None:
+        """Return the absolute path of the first available terminal.
+
+        Tries :attr:`TERMINAL_CANDIDATES` in order.  Note: client-server
+        emulators (gnome-terminal, xfce4-terminal) may hand the shell to a
+        host-side server process over D-Bus when the bus socket is reachable
+        (it is, via the bound ``XDG_RUNTIME_DIR``), which would run the shell
+        OUTSIDE the sandbox.
+        """
+        for name in GameLauncher.TERMINAL_CANDIDATES:
+            path = shutil.which(name)
+            if path:
+                return path
+        return None
+
+    @classmethod
+    def _terminal_config_binds(cls) -> list[tuple[str, ...]]:
+        """Read-only Konsole theme/profile binds for terminal mode.
+
+        Without these, Konsole inside the sandbox cannot see the user's
+        color scheme / profile and renders half-themed.  Resolved through
+        PathManager so a relocated XDG_CONFIG_HOME / XDG_DATA_HOME is
+        honoured; absent entries are dropped, so non-KDE hosts are
+        unaffected.
+        """
+        resolved = []
+        for rel in cls.TERMINAL_CONFIG_BINDS:
+            if rel.startswith(".config/"):
+                resolved.append(PathManager.user_config(rel[len(".config/"):]))
+            elif rel.startswith(".local/share/"):
+                resolved.append(PathManager.user_data(rel[len(".local/share/"):]))
+            else:  # pragma: no cover - defensive; keeps typos loud
+                raise ValueError(f"unsupported TERMINAL_CONFIG_BINDS entry: {rel}")
+        return cls._existing_binds(
+            [("--ro-bind", str(path), str(path)) for path in resolved]
+        )
+
     @classmethod
     def _home_shared_binds(cls) -> list[tuple[str, ...]]:
         """Return the bwrap entries for the per-user directories a game needs.
@@ -182,11 +236,13 @@ class GameLauncher:
         game: Game,
         igpu: bool = False,
         network: bool = False,
+        terminal: bool = False,
         callbacks: LauncherCallbacks | None = None,
     ):
         self.game = game
         self.igpu = igpu
         self.network = network
+        self.terminal = terminal
         self.process: subprocess.Popen | None = None
         self._cleanup_event = Event()
         self._cb = callbacks or LauncherCallbacks()
@@ -405,6 +461,12 @@ class GameLauncher:
         # ── Home shared directories ─────────────────────────────────
         bwrap_args.extend(self._flatten_bwrap_args(self._home_shared_binds()))
 
+        if self.terminal:
+            # Konsole theming/profile files (theme-mode-only, not for games).
+            bwrap_args.extend(
+                self._flatten_bwrap_args(self._terminal_config_binds())
+            )
+
         # ── Config files (read-only) ────────────────────────────────
         config_dir = Path(PathManager.user_config("fungus-launcher"))
         for cfg_file in ("games.json", "games.json.migrated", "config.ini"):
@@ -416,12 +478,17 @@ class GameLauncher:
         # bwrap execs this argv directly (no shell), so the wrapper from the
         # Launch Arguments field has to be its own argv prefix.  /usr is bound
         # read-only above, so a wrapper in /usr/bin resolves inside the sandbox.
-        inner_cmd: list[str] = [*wrapper_cmd, umu_run, game.path]
-        if game.game_arguments:
-            # Split into real argv entries — passing the whole string as one
-            # argument makes the game see "-d3d11 -fullscreen" as a single
-            # (nonsensical) parameter.
-            inner_cmd.extend(shlex.split(game.game_arguments))
+        if self.terminal:
+            # Debug mode: a shell inside the same sandbox instead of the game.
+            # start() has already validated that a terminal exists.
+            inner_cmd: list[str] = [self.find_terminal() or "xterm"]
+        else:
+            inner_cmd = [*wrapper_cmd, umu_run, game.path]
+            if game.game_arguments:
+                # Split into real argv entries — passing the whole string as one
+                # argument makes the game see "-d3d11 -fullscreen" as a single
+                # (nonsensical) parameter.
+                inner_cmd.extend(shlex.split(game.game_arguments))
 
         return bwrap_args, sandbox_env, inner_cmd
 
@@ -505,27 +572,40 @@ class GameLauncher:
         self.start_time = time.time()
 
         # ── Validation ──────────────────────────────────────────────
-        if not self._check_steam_runtime():
-            if self._cb.on_splash_close:
-                self._cb.on_splash_close()
-            if self._cb.on_steam_runtime_missing:
-                self._cb.on_steam_runtime_missing()
-            return LaunchHandle(None, 0)
-
-        proton_dir = self.game.runner or ""
-        if proton_dir and not self._check_proton_path():
-            if not has_proton_installed():
+        if self.terminal:
+            # A debug shell needs no Proton / Steam Runtime — only a
+            # terminal emulator to host it inside the sandbox.
+            if self.find_terminal() is None:
                 if self._cb.on_splash_close:
                     self._cb.on_splash_close()
-                if self._cb.on_proton_missing:
-                    self._cb.on_proton_missing()
+                if self._cb.on_spawn_error:
+                    self._cb.on_spawn_error(
+                        "No terminal emulator found. Tried: "
+                        + ", ".join(self.TERMINAL_CANDIDATES)
+                    )
+                return LaunchHandle(None, 0)
+        else:
+            if not self._check_steam_runtime():
+                if self._cb.on_splash_close:
+                    self._cb.on_splash_close()
+                if self._cb.on_steam_runtime_missing:
+                    self._cb.on_steam_runtime_missing()
                 return LaunchHandle(None, 0)
 
-            if self._cb.on_splash_close:
-                self._cb.on_splash_close()
-            if self._cb.on_proton_path_missing:
-                self._cb.on_proton_path_missing(proton_dir)
-            return LaunchHandle(None, 0)
+            proton_dir = self.game.runner or ""
+            if proton_dir and not self._check_proton_path():
+                if not has_proton_installed():
+                    if self._cb.on_splash_close:
+                        self._cb.on_splash_close()
+                    if self._cb.on_proton_missing:
+                        self._cb.on_proton_missing()
+                    return LaunchHandle(None, 0)
+
+                if self._cb.on_splash_close:
+                    self._cb.on_splash_close()
+                if self._cb.on_proton_path_missing:
+                    self._cb.on_proton_path_missing(proton_dir)
+                return LaunchHandle(None, 0)
 
         # ── Load global env ─────────────────────────────────────────
         global_env = self.load_global_env()
