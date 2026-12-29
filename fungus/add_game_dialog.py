@@ -84,7 +84,9 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.content_area.set_vexpand(True)
         self.content_area.set_hexpand(True)
 
-        box_buttons = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box_buttons = Gtk.Grid()
+        box_buttons.set_row_spacing(10)
+        box_buttons.set_column_spacing(10)
 
         self.grid_page1 = Gtk.Grid()
         self.grid_page1.set_column_homogeneous(True)
@@ -394,10 +396,12 @@ class AddGame(EntryTooltipMixin, Gtk.Dialog):
         self.grid_game_arguments.attach(self.entry_game_arguments, 0, 1, 4, 1)
         self.entry_game_arguments.set_hexpand(True)
 
-        box_buttons.pack_start(self.button_winetricks, True, True, 0)
-        box_buttons.pack_start(self.button_terminal, True, True, 0)
-        box_buttons.pack_start(self.button_winecfg, True, True, 0)
-        box_buttons.pack_start(self.button_run, True, True, 0)
+        # Two columns: left column holds the prefix tools, the Terminal
+        # debug button sits to the right of Winetricks.
+        box_buttons.attach(self.button_winetricks, 0, 0, 1, 1)
+        box_buttons.attach(self.button_winecfg, 0, 1, 1, 1)
+        box_buttons.attach(self.button_run, 0, 2, 1, 1)
+        box_buttons.attach(self.button_terminal, 1, 0, 1, 1)
 
         self.grid_tools.attach(box_buttons, 2, 0, 1, 4)
 
