@@ -348,6 +348,61 @@ class TestBuildBwrapCommand:
         assert "--unshare-net" in bwrap_args
         assert "--new-session" in bwrap_args
 
+    def test_network_opt_out_removes_unshare_net(self, fungus_run):
+        """With network=True, --unshare-net must be omitted (Play with Network)."""
+        from fungus.game_launcher import GameLauncher
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, network=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, _ = run.build_bwrap_command(run.game, [], None)
+        assert "--unshare-net" not in bwrap_args
+        # Everything else in the sandbox must stay untouched.
+        assert "--unshare-user" in bwrap_args
+        assert "--unshare-pid" in bwrap_args
+        assert "--die-with-parent" in bwrap_args
+
+    def test_network_default_is_isolated(self, fungus_run):
+        """Default launch (network=False) keeps the air-gapped sandbox."""
+        assert fungus_run.network is False
+        bwrap_args, _, _ = fungus_run.build_bwrap_command(
+            fungus_run.game, [], None,
+        )
+        assert "--unshare-net" in bwrap_args
+        # The resolver directory is network-only; it must not leak into
+        # the default sandbox.
+        assert not any(
+            arg.startswith("/run/systemd/resolve") for arg in bwrap_args
+        )
+
+    def test_network_binds_resolver_dir(self, fungus_run, tmp_path, monkeypatch):
+        """With network=True the resolver dir is ro-bound so DNS can work."""
+        from fungus.game_launcher import GameLauncher
+
+        resolver = tmp_path / "resolve"
+        resolver.mkdir()
+        monkeypatch.setattr(GameLauncher, "RESOLVER_DIR", str(resolver))
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, network=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, _ = run.build_bwrap_command(run.game, [], None)
+        expected = ["--ro-bind", str(resolver), str(resolver)]
+        # The three entries must appear consecutively as a single bind.
+        idx = next(
+            (i for i in range(len(bwrap_args) - 2)
+             if bwrap_args[i:i + 3] == expected), None,
+        )
+        assert idx is not None
+
     def test_umu_env_vars_set(self, fungus_run):
         """GAMEID, WINEPREFIX, PROTONPATH should be in sandbox_env.
 

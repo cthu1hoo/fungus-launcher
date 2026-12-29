@@ -103,6 +103,10 @@ class Main(Gtk.ApplicationWindow):
         self.menu_item_play_igpu.set_visible(False)
         self.context_menu.append(self.menu_item_play_igpu)
 
+        self.menu_item_play_network = Gtk.MenuItem(label="Play with Network")
+        self.menu_item_play_network.connect("activate", self.on_context_menu_play_network)
+        self.context_menu.append(self.menu_item_play_network)
+
         self.menu_item_edit = Gtk.MenuItem(label="Edit")
         self.menu_item_edit.connect("activate", self.on_context_menu_edit)
         self.context_menu.append(self.menu_item_edit)
@@ -551,6 +555,11 @@ class Main(Gtk.ApplicationWindow):
         selected_item = self.flowbox.get_selected_children()[0]
         self._launch_game(selected_item.game, igpu=True)
 
+    def on_context_menu_play_network(self, menu_item):
+        """Launch the currently selected game with network access enabled."""
+        selected_item = self.flowbox.get_selected_children()[0]
+        self._launch_game(selected_item.game, network=True)
+
     def on_context_menu_edit(self, menu_item):
         """Open the edit dialog for the currently selected game."""
         selected_item = self.flowbox.get_selected_children()[0]
@@ -759,7 +768,7 @@ class Main(Gtk.ApplicationWindow):
 
                 self.select_first_child()
 
-    def _launch_game(self, game, igpu: bool = False):
+    def _launch_game(self, game, igpu: bool = False, network: bool = False):
         """Launch the given game via fungus_run.
 
         Parameters
@@ -769,6 +778,9 @@ class Main(Gtk.ApplicationWindow):
         igpu : bool
             If True, pass ``--igpu`` to override discrete GPU and use the
             integrated GPU for this invocation only.
+        network : bool
+            If True, pass ``--network`` to lift the sandbox network isolation
+            (``--unshare-net``) for this invocation only.
         """
         # ── Pre-launch validation ────────────────────────────────────
         # These two checks used to live in on_button_play_clicked, which was
@@ -787,6 +799,8 @@ class Main(Gtk.ApplicationWindow):
             cmd.insert(2, "--verbose")
         if igpu:
             cmd.append("--igpu")
+        if network:
+            cmd.append("--network")
 
         self.process = subprocess.Popen(cmd, cwd=cwd)
 

@@ -99,7 +99,10 @@ class GameLauncher:
     The sandbox built by :meth:`build_bwrap_command` is deliberately air-gapped
     (``--unshare-net``) and only sees explicitly whitelisted bind mounts.  That
     restriction is the reason this fork exists — see TESTING.md §5 before
-    widening it.
+    widening it.  The ``network`` flag lifts only the network namespace and is
+    meant for explicit, per-invocation opt-ins ("Play with Network"), never as
+    a default; it also shares the DNS resolver directory so name resolution
+    works.
     """
 
     # Environment variables to pass through into the sandbox
@@ -126,6 +129,11 @@ class GameLauncher:
         ("--dev-bind", "/dev", "/dev"),
     ]
 
+    # systemd-resolved hosts symlink /etc/resolv.conf into this directory;
+    # /run is not bound by default, so a network-enabled run must share it
+    # explicitly (see _network_binds).
+    RESOLVER_DIR: ClassVar[str] = "/run/systemd/resolve"
+
     @staticmethod
     def _existing_binds(entries: list[tuple[str, ...]]) -> list[tuple[str, ...]]:
         """Drop bind entries whose source path does not exist.
@@ -136,6 +144,20 @@ class GameLauncher:
         sandbox cannot start at all on those distros (CLEANUP.md 1.12).
         """
         return [entry for entry in entries if os.path.exists(entry[1])]
+
+    @classmethod
+    def _network_binds(cls) -> list[tuple[str, ...]]:
+        """Extra read-only binds a network-enabled run needs for DNS.
+
+        Without this, /etc/resolv.conf (bound via /etc) is a dangling symlink
+        on systemd-resolved hosts and name resolution fails even though the
+        network namespace is shared with the host.  A missing directory is
+        dropped by :meth:`_existing_binds`, so non-resolved hosts are
+        unaffected.
+        """
+        return cls._existing_binds(
+            [("--ro-bind", cls.RESOLVER_DIR, cls.RESOLVER_DIR)]
+        )
 
     @classmethod
     def _home_shared_binds(cls) -> list[tuple[str, ...]]:
@@ -159,10 +181,12 @@ class GameLauncher:
         self,
         game: Game,
         igpu: bool = False,
+        network: bool = False,
         callbacks: LauncherCallbacks | None = None,
     ):
         self.game = game
         self.igpu = igpu
+        self.network = network
         self.process: subprocess.Popen | None = None
         self._cleanup_event = Event()
         self._cb = callbacks or LauncherCallbacks()
@@ -316,9 +340,16 @@ class GameLauncher:
             "--unshare-cgroup",
             "--unshare-pid",
             "--unshare-uts",
-            "--unshare-net",
             "--new-session",
         ])
+        if self.network:
+            log.warning(
+                "network namespace NOT isolated for %s — this run has "
+                "unrestricted network access", self.game.gameid,
+            )
+            bwrap_args.extend(self._flatten_bwrap_args(self._network_binds()))
+        else:
+            bwrap_args.append("--unshare-net")
 
         # ── Environment variables from config (base layer) ─────────
         if global_env:
