@@ -531,6 +531,64 @@ class TestBuildBwrapCommand:
 
 
 # ---------------------------------------------------------------------------
+# Test terminal mode
+# ---------------------------------------------------------------------------
+
+
+class TestTerminalMode:
+    def test_find_terminal_order(self, monkeypatch):
+        """Candidates are tried in order; the first hit wins."""
+        from fungus.game_launcher import GameLauncher
+
+        tried: list[str] = []
+        available = {"gnome-terminal": "/usr/bin/gnome-terminal"}
+
+        def fake_which(name):
+            tried.append(name)
+            return available.get(name)
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which", fake_which)
+        assert GameLauncher.find_terminal() == "/usr/bin/gnome-terminal"
+        # konsole first, then stop at the first available candidate.
+        assert tried == ["konsole", "gnome-terminal"]
+
+    def test_find_terminal_xterm_fallback(self, monkeypatch):
+        """xterm is the last-resort fallback; None when nothing exists."""
+        from fungus.game_launcher import GameLauncher
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which",
+                            lambda name: "/usr/bin/xterm" if name == "xterm" else None)
+        assert GameLauncher.find_terminal() == "/usr/bin/xterm"
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which",
+                            lambda name: None)
+        assert GameLauncher.find_terminal() is None
+
+    def test_terminal_mode_swaps_inner_cmd(self, fungus_run, monkeypatch):
+        """terminal=True replaces umu-run + game with the terminal binary."""
+        from fungus.game_launcher import GameLauncher
+
+        monkeypatch.setattr(
+            "fungus.game_launcher.shutil.which",
+            lambda name: "/usr/bin/konsole" if name == "konsole" else None,
+        )
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, terminal=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, inner_cmd = run.build_bwrap_command(run.game, [], None)
+        assert inner_cmd == ["/usr/bin/konsole"]
+        # The sandbox itself is unchanged — terminal mode only swaps the
+        # inner command.
+        assert "--unshare-net" in bwrap_args
+        assert "--unshare-user" in bwrap_args
+
+
+# ---------------------------------------------------------------------------
 # Test load_config
 # ---------------------------------------------------------------------------
 

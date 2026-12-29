@@ -23,6 +23,9 @@ def main() -> None:
                         help="Force integrated GPU")
     parser.add_argument("--network", action="store_true",
                         help="Allow network access (skip --unshare-net)")
+    parser.add_argument("--terminal", action="store_true",
+                        help="Open a terminal inside the game sandbox "
+                             "instead of launching the game")
     args = parser.parse_args()
     apply_verbosity(args)
 
@@ -37,7 +40,7 @@ def main() -> None:
         parser.error(f'game "{args.game}" not found in games.json.')
 
     handle_command(game, cmd_override=args.cmd, igpu=args.igpu,
-                   network=args.network)
+                   network=args.network, terminal=args.terminal)
 
 
 if __name__ == "__main__":
