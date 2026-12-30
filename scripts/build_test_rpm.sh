@@ -2,7 +2,8 @@
 
 set -euo
 
-export VERSION=1.15.13
+# YY.MM versioning, same as CI: calendar month is the RPM Version
+export VERSION=$(date +%y.%m)
 export DIST=.fc43 # note dot before 43
 
 sudo dnf install rpm-build rpmdevtools redhat-rpm-config git

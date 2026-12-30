@@ -339,6 +339,96 @@ class TestGetInstalledPath:
         result = get_installed_path("NonExistent")
         assert str(result).endswith("NonExistent")
 
+    def test_arch_suffix_ignored_x86_64(self, mock_compat_path):
+        """A folder with an -x86_64 suffix matches the plain release tag."""
+        from fungus.proton_manager import get_installed_path
+
+        (mock_compat_path / "GE-Proton11-20-x86_64").mkdir()
+        result = get_installed_path("GE-Proton11-20")
+        assert str(result).endswith("GE-Proton11-20-x86_64")
+
+    def test_arch_suffix_ignored_aarch64(self, mock_compat_path):
+        """A folder with an -aarch64 suffix matches the plain release tag."""
+        from fungus.proton_manager import get_installed_path
+
+        (mock_compat_path / "GE-Proton11-20-aarch64").mkdir()
+        result = get_installed_path("GE-Proton11-20")
+        assert str(result).endswith("GE-Proton11-20-aarch64")
+
+    def test_arch_suffix_does_not_cross_match_versions(self, mock_compat_path):
+        """Tag GE-Proton11-2 must not match folder GE-Proton11-20-x86_64."""
+        from fungus.proton_manager import get_installed_path
+
+        (mock_compat_path / "GE-Proton11-20-x86_64").mkdir()
+        result = get_installed_path("GE-Proton11-2")
+        assert str(result).endswith("GE-Proton11-2")
+        assert not result.exists()
+
+    def test_version_file_match_with_arch_suffix_dir(self, mock_compat_path):
+        """The version file identifies the release regardless of dir name."""
+        from fungus.proton_manager import get_installed_path
+
+        folder = mock_compat_path / "GE-Proton11-20-x86_64"
+        folder.mkdir()
+        (folder / "version").write_text("1798252491 GE-Proton11-20", encoding="utf-8")
+        result = get_installed_path("GE-Proton11-20")
+        assert result == folder
+
+    def test_version_file_takes_precedence_over_name_match(self, mock_compat_path):
+        """A version-file match wins even if another folder matches by name."""
+        from fungus.proton_manager import get_installed_path
+
+        decoy = mock_compat_path / "my-GE-Proton11-20"
+        decoy.mkdir()
+        real = mock_compat_path / "weird-name-42"
+        real.mkdir()
+        (real / "version").write_text("1798252491 GE-Proton11-20", encoding="utf-8")
+        result = get_installed_path("GE-Proton11-20")
+        assert result == real
+
+    def test_version_file_mismatch_not_matched(self, mock_compat_path):
+        """A different release in the version file must not match."""
+        from fungus.proton_manager import get_installed_path
+
+        folder = mock_compat_path / "GE-Proton11-20-x86_64"
+        folder.mkdir()
+        (folder / "version").write_text("1798252491 GE-Proton10-32", encoding="utf-8")
+        result = get_installed_path("GE-Proton11-20")
+        assert str(result).endswith("GE-Proton11-20")
+        assert not result.exists()
+
+    def test_missing_version_file_falls_back_to_name(self, mock_compat_path):
+        """No version file at all → directory-name match (arch suffix ignored)."""
+        from fungus.proton_manager import get_installed_path
+
+        folder = mock_compat_path / "GE-Proton11-20-x86_64"
+        folder.mkdir()  # no version file
+        result = get_installed_path("GE-Proton11-20")
+        assert result == folder
+
+    def test_unreadable_version_file_falls_back_to_name(self, mock_compat_path):
+        """An unreadable version file is treated as 'no version info'."""
+        from fungus.proton_manager import get_installed_path
+
+        folder = mock_compat_path / "GE-Proton11-20-x86_64"
+        folder.mkdir()
+        # A directory named 'version' makes read_text() fail with OSError.
+        (folder / "version").mkdir()
+        result = get_installed_path("GE-Proton11-20")
+        assert result == folder
+
+    def test_version_file_release_name_not_necessarily_last_token(self, mock_compat_path):
+        """The release name is found among the tokens, whatever the order."""
+        from fungus.proton_manager import get_installed_path
+
+        folder = mock_compat_path / "whatever"
+        folder.mkdir()
+        (folder / "version").write_text(
+            "GE-Proton11-20 1798252491", encoding="utf-8"
+        )
+        result = get_installed_path("GE-Proton11-20")
+        assert result == folder
+
     def test_case_insensitive(self, mock_compat_path):
         """Matching is case-insensitive."""
         from fungus.proton_manager import get_installed_path
@@ -947,3 +1037,84 @@ class TestDownloadAndExtract:
         assert list(cwd.iterdir()) == []
         assert labels[-1] == "Download"
         assert not list(mock_compat_path.glob("temp_*"))
+
+
+# ---------------------------------------------------------------------------
+# get_installed_versions / find_unused_installed_versions / collect_used_runners
+# ---------------------------------------------------------------------------
+
+
+class TestCleanupHelpers:
+    """Tests for the unused-version cleanup helpers."""
+
+    def test_get_installed_versions_skips_legacy_runtime(self, mock_compat_path):
+        from fungus.proton_manager import get_installed_versions
+
+        (mock_compat_path / "GE-Proton11-1").mkdir()
+        (mock_compat_path / "proton-EM-11-2").mkdir()
+        (mock_compat_path / "LegacyRuntime").mkdir()
+        (mock_compat_path / "some_file.txt").touch()
+
+        assert sorted(get_installed_versions()) == ["GE-Proton11-1", "proton-EM-11-2"]
+
+    def test_get_installed_versions_skips_symlinks_and_hidden(self, mock_compat_path):
+        from fungus.proton_manager import get_installed_versions
+
+        real = mock_compat_path / "GE-Proton11-1"
+        real.mkdir()
+        (mock_compat_path / "link-to-proton").symlink_to(real, target_is_directory=True)
+        (mock_compat_path / ".Trash-1000").mkdir()
+
+        assert get_installed_versions() == ["GE-Proton11-1"]
+
+    def test_get_installed_versions_missing_dir(self, tmp_path, monkeypatch):
+        from fungus import proton_manager as pm
+
+        monkeypatch.setattr(pm, "STEAM_COMPATIBILITY_PATH", tmp_path / "nope")
+        assert pm.get_installed_versions() == []
+
+    def test_find_unused_filters_used_runners(self, mock_compat_path):
+        from fungus.proton_manager import find_unused_installed_versions
+
+        (mock_compat_path / "GE-Proton11-1").mkdir()
+        (mock_compat_path / "GE-Proton10-25").mkdir()
+        (mock_compat_path / "proton-EM-11-2").mkdir()
+
+        unused = find_unused_installed_versions({"GE-Proton10-25"})
+        assert {name for name, _ in unused} == {"GE-Proton11-1", "proton-EM-11-2"}
+        assert unused[0][1].parent == mock_compat_path
+
+    def test_find_unused_all_unused(self, mock_compat_path):
+        from fungus.proton_manager import find_unused_installed_versions
+
+        (mock_compat_path / "GE-Proton11-1").mkdir()
+        assert [name for name, _ in find_unused_installed_versions(set())] == [
+            "GE-Proton11-1"
+        ]
+
+    def test_find_unused_none_unused(self, mock_compat_path):
+        from fungus.proton_manager import find_unused_installed_versions
+
+        (mock_compat_path / "GE-Proton11-1").mkdir()
+        assert find_unused_installed_versions({"GE-Proton11-1"}) == []
+
+    def test_collect_used_runners_from_games(self, mock_user_config, mock_compat_path):
+        from fungus.proton_manager import collect_used_runners
+
+        games_dir = mock_user_config / "fungus-launcher" / "games"
+        games_dir.mkdir(parents=True)
+        (games_dir / "game1.ini").write_text(
+            "[game]\ngameid = game1\ntitle = One\nrunner = GE-Proton11-1\n",
+            encoding="utf-8",
+        )
+        (games_dir / "game2.ini").write_text(
+            "[game]\ngameid = game2\ntitle = Two\nrunner =\n",
+            encoding="utf-8",
+        )
+
+        assert collect_used_runners() == {"GE-Proton11-1"}
+
+    def test_collect_used_runners_no_games(self, mock_user_config, mock_compat_path):
+        from fungus.proton_manager import collect_used_runners
+
+        assert collect_used_runners() == set()
