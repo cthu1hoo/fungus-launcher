@@ -43,8 +43,10 @@ from fungus.proton_manager import (
     RATE_LIMITED_MSG,
     RateLimitError,
     clear_cache,
+    collect_used_runners,
     download_and_extract,
     fetch_all_releases,
+    find_unused_installed_versions,
     get_arch_asset,
     get_installed_path,
     remove_path,
@@ -63,6 +65,9 @@ class ProtonDownloader(Gtk.Dialog):
         self.set_resizable(False)
         self.set_modal(True)
         self.set_icon_from_file(fungus_png)
+        # (display_tag_name, button) pairs for grid buttons, used to
+        # update labels after a bulk cleanup.
+        self._version_buttons = []
 
         # ── Layout ──────────────────────────────────────────────────────
         frame = Gtk.Frame()
@@ -141,8 +146,17 @@ class ProtonDownloader(Gtk.Dialog):
         self.progress_bar.set_visible(False)
         self.progress_label.set_visible(False)
 
-        # ── Refresh button ──────────────────────────────────────────────
+        # ── Cleanup / Refresh buttons ─────────────────────────────────
         action_area = self.get_action_area()
+        self._cleanup_button = Gtk.Button.new_with_label("Cleanup")
+        self._cleanup_button.set_tooltip_text(
+            "Remove downloaded Proton versions not used by any game"
+        )
+        self._cleanup_button.connect("clicked", self._on_cleanup_clicked)
+        pad(self._cleanup_button, start=10, bottom=10)
+        action_area.pack_start(self._cleanup_button, False, False, 0)
+        self._cleanup_button.show()
+
         self._refresh_button = Gtk.Button.new_from_icon_name(
             "view-refresh-symbolic", Gtk.IconSize.BUTTON
         )
@@ -309,6 +323,95 @@ class ProtonDownloader(Gtk.Dialog):
         button.set_size_request(120, -1)
         grid.attach(button, 1, row_index, 1, 1)
         button.show()
+        self._version_buttons.append((display_tag_name, button))
+
+    # ── Cleanup ──────────────────────────────────────────────────────────
+
+    def _on_cleanup_clicked(self, widget):
+        """Offer to remove installed Proton variants no game uses."""
+        try:
+            used = collect_used_runners()
+        except Exception as e:
+            # Never offer deletion if the game library could not be read:
+            # an empty/failed lookup would mark every version as unused.
+            log.error("Cleanup aborted: could not read game configs: %s", e)
+            self._show_message_dialog(
+                "Cleanup aborted",
+                f"Could not read the game configurations: {e}",
+            )
+            return
+
+        unused = find_unused_installed_versions(used)
+        if not unused:
+            self._show_message_dialog(
+                "No unused Proton versions found.",
+                "Every downloaded variant is referenced by a game.",
+            )
+            return
+
+        names = "\n".join(name for name, _ in unused)
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text="Remove unused Proton versions?",
+        )
+        dialog.format_secondary_text(
+            "The following versions are not used by any game "
+            "and will be deleted:\n\n" + names
+        )
+        dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Remove", Gtk.ResponseType.OK)
+        response = dialog.run()
+        dialog.destroy()
+        if response != Gtk.ResponseType.OK:
+            return
+
+        removed = set()
+        failed = []
+        self._cleanup_button.set_sensitive(False)
+        self._refresh_button.set_sensitive(False)
+        for name, path in unused:
+            log.info("Removing unused Proton version: %s", name)
+            try:
+                remove_path(path)
+            except OSError as e:
+                log.error("Failed to remove %s: %s", name, e)
+                failed.append(name)
+            else:
+                removed.add(name)
+        self._cleanup_button.set_sensitive(True)
+        self._refresh_button.set_sensitive(True)
+
+        for tag, button in self._version_buttons:
+            if tag in removed:
+                button.set_label("Download")
+                button.set_sensitive(True)
+
+        if failed:
+            self._show_message_dialog(
+                f"Removed {len(removed)} of {len(unused)} unused Proton version(s).",
+                "Failed to remove:\n" + "\n".join(failed),
+            )
+        else:
+            self._show_message_dialog(
+                f"Removed {len(removed)} unused Proton version(s).",
+                names,
+            )
+
+    def _show_message_dialog(self, text, secondary_text):
+        """Show a simple informational dialog."""
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.INFO,
+            buttons=Gtk.ButtonsType.OK,
+            text=text,
+        )
+        dialog.format_secondary_text(secondary_text)
+        dialog.run()
+        dialog.destroy()
 
     # ── Button handlers ───────────────────────────────────────────────
 
