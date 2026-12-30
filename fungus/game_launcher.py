@@ -181,17 +181,17 @@ class GameLauncher:
             [("--ro-bind", cls.RESOLVER_DIR, cls.RESOLVER_DIR)]
         )
 
-    @staticmethod
-    def find_terminal() -> str | None:
+    @classmethod
+    def find_terminal(cls) -> str | None:
         """Return the absolute path of the first available terminal.
 
-        Tries :attr:`TERMINAL_CANDIDATES` in order.  Note: client-server
-        emulators (gnome-terminal, xfce4-terminal) may hand the shell to a
-        host-side server process over D-Bus when the bus socket is reachable
-        (it is, via the bound ``XDG_RUNTIME_DIR``), which would run the shell
-        OUTSIDE the sandbox.
+        Tries :attr:`TERMINAL_CANDIDATES` (via ``cls``, so subclasses may
+        reorder or extend it) in order.  Client-server emulators
+        (gnome-terminal, xfce4-terminal) would hand the shell to a host-side
+        server process over D-Bus; :meth:`build_bwrap_command` masks the bus
+        socket in terminal mode so that cannot happen inside the sandbox.
         """
-        for name in GameLauncher.TERMINAL_CANDIDATES:
+        for name in cls.TERMINAL_CANDIDATES:
             path = shutil.which(name)
             if path:
                 return path
@@ -475,6 +475,15 @@ class GameLauncher:
                 "--bind", "/dev/null",
                 os.path.join(xdg_runtime, "ssh-agent.socket"),
             ])
+            if self.terminal:
+                # Client-server terminals (gnome-terminal, xfce4-terminal)
+                # hand the shell to a host-side server over the session bus,
+                # which would run it OUTSIDE the sandbox.  Mask the bus so
+                # the terminal must run its shell in-sandbox or fail loudly.
+                bwrap_args.extend([
+                    "--bind", "/dev/null",
+                    os.path.join(xdg_runtime, "bus"),
+                ])
 
         # ── System writable / special mounts ───────────────────────
         # The /tmp entry comes first on purpose: bwrap resolves bind sources

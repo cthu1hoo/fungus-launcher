@@ -587,6 +587,38 @@ class TestTerminalMode:
         assert "--unshare-net" in bwrap_args
         assert "--unshare-user" in bwrap_args
 
+    def test_terminal_mode_masks_dbus_bus(self, fungus_run, monkeypatch,
+                                          tmp_path):
+        """Terminal mode masks the session bus so client-server terminals
+        cannot hand the shell to a host-side server (sandbox escape)."""
+        from fungus.game_launcher import GameLauncher
+
+        runtime = tmp_path / "runtime"
+        runtime.mkdir()
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            term_run = GameLauncher(fungus_run.game, terminal=True)
+            game_run = GameLauncher(fungus_run.game)
+        term_run.game.path = fungus_run.game.path
+        game_run.game.path = fungus_run.game.path
+
+        bus = str(runtime / "bus")
+        term_args, _, _ = term_run.build_bwrap_command(term_run.game, [], None)
+        assert any(
+            term_args[i:i + 3] == ["--bind", "/dev/null", bus]
+            for i in range(len(term_args) - 2)
+        ), "terminal mode must mask the D-Bus session bus"
+
+        game_args, _, _ = game_run.build_bwrap_command(game_run.game, [], None)
+        assert not any(
+            game_args[i:i + 3] == ["--bind", "/dev/null", bus]
+            for i in range(len(game_args) - 2)
+        ), "game mode must keep the session bus (games may need it)"
+
     def test_terminal_binds_konsole_theme_files(self, fungus_run, monkeypatch,
                                                 tmp_path):
         """Terminal mode ro-binds the Konsole theme/profile files."""
