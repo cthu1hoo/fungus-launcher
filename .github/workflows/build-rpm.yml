@@ -1,6 +1,6 @@
-# Builds one RPM per merge to master, mirroring the local GitLab pipeline
-# (ci/ci-templates .ci-build-fedora-rpm.yml). Kept deliberately simple:
-# no deployment - artifacts are uploaded to the workflow run only.
+# Builds one RPM per v* tag, mirroring the local GitLab pipeline
+# (ci/ci-templates .ci-build-fedora-rpm.yml) and attaching it to a
+# GitHub Release. workflow_dispatch builds without releasing (artifact only).
 name: build-rpm
 
 on:
@@ -14,10 +14,13 @@ env:
   FEDORA_VERSION: 45
   DIST: .fc45
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: fedora:${{ env.FEDORA_VERSION }}
+    container: fedora:45
     steps:
       # actions/checkout won't work here: the bare fedora image has no git
       # on PATH, so clone manually with the workflow token instead.
@@ -28,6 +31,7 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
+          git config --global --add safe.directory '*'
           git init .
           git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}"
           git fetch --depth=1 origin "${{ github.sha }}"
@@ -49,7 +53,7 @@ jobs:
           echo "%dist ${DIST}" >> ~/.rpmmacros
           echo "%pkg_version ${VERSION}" >> ~/.rpmmacros
           echo "%ci_pipeline_iid ${{ github.run_number }}" >> ~/.rpmmacros
-          echo "%ci_commit_short_sha $(git rev-parse --short HEAD)" >> ~/.rpmmacros
+          echo "%ci_commit_short_sha $(git rev-parse --short=8 HEAD)" >> ~/.rpmmacros
 
           rpmbuild -bb fungus-launcher.spec
 
@@ -64,3 +68,22 @@ jobs:
           name: fungus-launcher-fedora-${{ env.FEDORA_VERSION }}-run-${{ github.run_number }}
           path: RPMS/**/*.rpm
           if-no-files-found: error
+
+      - name: Set release metadata
+        id: meta
+        run: |
+          SHORT_SHA=$(git rev-parse --short=8 HEAD)
+          echo "short_sha=$SHORT_SHA" >> $GITHUB_OUTPUT
+          echo "release_tag=${{ env.VERSION }}-${{ github.run_number }}.${SHORT_SHA}" >> $GITHUB_OUTPUT
+
+      - name: Attach RPMs to GitHub Release
+        if: github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.release_tag }}
+          name: fungus-launcher ${{ steps.meta.outputs.release_tag }}
+          files: RPMS/**/*.rpm
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
