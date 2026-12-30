@@ -330,21 +330,73 @@ def get_arch_asset(assets):
 # Install / removal
 # ---------------------------------------------------------------------------
 
+# Some GE-Proton releases ship per-arch assets whose extracted directory
+# carries an arch suffix (e.g. ``GE-Proton11-20-x86_64``), while the release
+# tag does not (``GE-Proton11-20``).  Matching has to ignore the suffix.
+ARCH_SUFFIXES = ("-x86_64", "-aarch64")
+
+
+def _strip_arch_suffix(name):
+    """Return *name* without a trailing architecture suffix, if present."""
+    lowered = name.lower()
+    for suffix in ARCH_SUFFIXES:
+        if lowered.endswith(suffix):
+            return name[: -len(suffix)]
+    return name
+
+
+def _read_version_tokens(folder):
+    """Return the tokens of an installation's ``version`` file.
+
+    The file contains a build timestamp followed by the release name,
+    e.g. ``1798252491 GE-Proton11-20``.  Returns ``None`` when the file
+    is missing or unreadable, meaning "no version info available".
+    """
+    try:
+        content = (folder / "version").read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    return content.split()
+
 
 def get_installed_path(tag_name):
-    """Return the path where a Proton version is installed, or the expected path."""
+    """Return the path where a Proton version is installed, or the expected path.
+
+    Matching (single directory scan; version-file matches win):
+    1. The installation's ``version`` file names the release.  Folders
+       with readable version info are identified by it alone.
+    2. Otherwise (no / unreadable version file) the directory name ends
+       with the tag (arch suffix ignored).
+    """
     tag_lower = tag_name.lower()
+    candidates = {tag_lower}
+    if tag_lower.startswith("proton-"):
+        candidates.add(tag_lower[len("proton-"):])
 
-    if STEAM_COMPATIBILITY_PATH.exists():
-        for folder in STEAM_COMPATIBILITY_PATH.iterdir():
-            folder_name_lower = folder.name.lower()
-            if folder_name_lower.endswith(tag_lower):
+    if not STEAM_COMPATIBILITY_PATH.exists():
+        return STEAM_COMPATIBILITY_PATH / tag_name
+
+    name_fallback = None
+    for folder in STEAM_COMPATIBILITY_PATH.iterdir():
+        if not folder.is_dir():
+            continue
+        tokens = _read_version_tokens(folder)
+        if tokens is not None:
+            # Version file is authoritative; it did not match.
+            if any(
+                token.lower() in candidates
+                or _strip_arch_suffix(token).lower() in candidates
+                for token in tokens
+            ):
                 return folder
-            if tag_lower.startswith("proton-"):
-                if folder_name_lower.endswith(tag_lower[len("proton-"):]):
-                    return folder
+            continue
+        # No version info: fall back to the directory name.
+        folder_name_lower = _strip_arch_suffix(folder.name).lower()
+        if folder_name_lower.endswith(tuple(candidates)):
+            if name_fallback is None:
+                name_fallback = folder
 
-    return STEAM_COMPATIBILITY_PATH / tag_name
+    return name_fallback or STEAM_COMPATIBILITY_PATH / tag_name
 
 
 def remove_path(path):
