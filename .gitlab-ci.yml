@@ -65,7 +65,7 @@ deploy-45:
 
 deploy-github:
   image: ${INFRA_IMAGE}
-  stage: deploy
+  stage: build
   script:
     - git config --global safe.directory "*"
     - git config --global http.proxy "${INFRA_HTTPS_PROXY}"
