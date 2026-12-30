@@ -9,8 +9,6 @@ on:
   workflow_dispatch:
 
 env:
-  # keep in sync with VERSION in .gitlab-ci.yml
-  VERSION: 1.15.13
   FEDORA_VERSION: 45
   DIST: .fc45
 
@@ -41,6 +39,11 @@ jobs:
         run: |
           dnf install -y rpm-build rpmdevtools redhat-rpm-config
           dnf builddep -y fungus-launcher.spec
+
+      - name: Compute version
+        # YY.MM versioning, mirroring .gitlab-ci.yml: calendar month is the
+        # RPM Version; run number + commit sha stay in Release.
+        run: echo "VERSION=$(date +%y.%m)" >> "$GITHUB_ENV"
 
       - name: Build RPM
         run: |
