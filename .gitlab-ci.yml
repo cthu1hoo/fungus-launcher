@@ -4,7 +4,6 @@ stages:
   - deploy
 
 variables:
-  VERSION: 1.15.13
   NEXUS_REPO: fungus-launcher
   DIST: .fc${FEDORA_VERSION}
 
@@ -55,6 +54,12 @@ build-45:
   extends: .build
   variables:
     FEDORA_VERSION: 45
+  # YY.MM versioning: the calendar month is the RPM Version, the pipeline
+  # iid + commit sha stay in Release, so NVR keeps increasing month over month
+  # and build over build within a month.
+  before_script:
+    - !reference [.build, before_script]
+    - export VERSION="$(date +%y.%m)"
 
 deploy-45:
   extends: .deploy
