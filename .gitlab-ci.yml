@@ -2,7 +2,6 @@ stages:
   - lint
   - build
   - deploy
-  - publish
 
 variables:
   VERSION: 1.15.13
@@ -66,7 +65,7 @@ deploy-45:
 
 deploy-github:
   image: ${INFRA_IMAGE}
-  stage: publish
+  stage: deploy
   script:
     - git config --global safe.directory "*"
     - git config --global http.proxy "${INFRA_HTTPS_PROXY}"
