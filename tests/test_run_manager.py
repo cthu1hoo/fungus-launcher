@@ -348,6 +348,61 @@ class TestBuildBwrapCommand:
         assert "--unshare-net" in bwrap_args
         assert "--new-session" in bwrap_args
 
+    def test_network_opt_out_removes_unshare_net(self, fungus_run):
+        """With network=True, --unshare-net must be omitted (Play with Network)."""
+        from fungus.game_launcher import GameLauncher
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, network=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, _ = run.build_bwrap_command(run.game, [], None)
+        assert "--unshare-net" not in bwrap_args
+        # Everything else in the sandbox must stay untouched.
+        assert "--unshare-user" in bwrap_args
+        assert "--unshare-pid" in bwrap_args
+        assert "--die-with-parent" in bwrap_args
+
+    def test_network_default_is_isolated(self, fungus_run):
+        """Default launch (network=False) keeps the air-gapped sandbox."""
+        assert fungus_run.network is False
+        bwrap_args, _, _ = fungus_run.build_bwrap_command(
+            fungus_run.game, [], None,
+        )
+        assert "--unshare-net" in bwrap_args
+        # The resolver directory is network-only; it must not leak into
+        # the default sandbox.
+        assert not any(
+            arg.startswith("/run/systemd/resolve") for arg in bwrap_args
+        )
+
+    def test_network_binds_resolver_dir(self, fungus_run, tmp_path, monkeypatch):
+        """With network=True the resolver dir is ro-bound so DNS can work."""
+        from fungus.game_launcher import GameLauncher
+
+        resolver = tmp_path / "resolve"
+        resolver.mkdir()
+        monkeypatch.setattr(GameLauncher, "RESOLVER_DIR", str(resolver))
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, network=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, _ = run.build_bwrap_command(run.game, [], None)
+        expected = ["--ro-bind", str(resolver), str(resolver)]
+        # The three entries must appear consecutively as a single bind.
+        idx = next(
+            (i for i in range(len(bwrap_args) - 2)
+             if bwrap_args[i:i + 3] == expected), None,
+        )
+        assert idx is not None
+
     def test_umu_env_vars_set(self, fungus_run):
         """GAMEID, WINEPREFIX, PROTONPATH should be in sandbox_env.
 
@@ -473,6 +528,140 @@ class TestBuildBwrapCommand:
                     found = True
                     break
         assert found, f"games.json not ro-bind mounted. bwrap_args: {bwrap_args}"
+
+
+# ---------------------------------------------------------------------------
+# Test terminal mode
+# ---------------------------------------------------------------------------
+
+
+class TestTerminalMode:
+    def test_find_terminal_order(self, monkeypatch):
+        """Candidates are tried in order; the first hit wins."""
+        from fungus.game_launcher import GameLauncher
+
+        tried: list[str] = []
+        available = {"gnome-terminal": "/usr/bin/gnome-terminal"}
+
+        def fake_which(name):
+            tried.append(name)
+            return available.get(name)
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which", fake_which)
+        assert GameLauncher.find_terminal() == "/usr/bin/gnome-terminal"
+        # konsole first, then stop at the first available candidate.
+        assert tried == ["konsole", "gnome-terminal"]
+
+    def test_find_terminal_xterm_fallback(self, monkeypatch):
+        """xterm is the last-resort fallback; None when nothing exists."""
+        from fungus.game_launcher import GameLauncher
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which",
+                            lambda name: "/usr/bin/xterm" if name == "xterm" else None)
+        assert GameLauncher.find_terminal() == "/usr/bin/xterm"
+
+        monkeypatch.setattr("fungus.game_launcher.shutil.which",
+                            lambda name: None)
+        assert GameLauncher.find_terminal() is None
+
+    def test_terminal_mode_swaps_inner_cmd(self, fungus_run, monkeypatch):
+        """terminal=True replaces umu-run + game with the terminal binary."""
+        from fungus.game_launcher import GameLauncher
+
+        monkeypatch.setattr(
+            "fungus.game_launcher.shutil.which",
+            lambda name: "/usr/bin/konsole" if name == "konsole" else None,
+        )
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, terminal=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, inner_cmd = run.build_bwrap_command(run.game, [], None)
+        assert inner_cmd == ["/usr/bin/konsole"]
+        # The sandbox itself is unchanged — terminal mode only swaps the
+        # inner command.
+        assert "--unshare-net" in bwrap_args
+        assert "--unshare-user" in bwrap_args
+
+    def test_terminal_mode_masks_dbus_bus(self, fungus_run, monkeypatch,
+                                          tmp_path):
+        """Terminal mode masks the session bus so client-server terminals
+        cannot hand the shell to a host-side server (sandbox escape)."""
+        from fungus.game_launcher import GameLauncher
+
+        runtime = tmp_path / "runtime"
+        runtime.mkdir()
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            term_run = GameLauncher(fungus_run.game, terminal=True)
+            game_run = GameLauncher(fungus_run.game)
+        term_run.game.path = fungus_run.game.path
+        game_run.game.path = fungus_run.game.path
+
+        bus = str(runtime / "bus")
+        term_args, _, _ = term_run.build_bwrap_command(term_run.game, [], None)
+        assert any(
+            term_args[i:i + 3] == ["--bind", "/dev/null", bus]
+            for i in range(len(term_args) - 2)
+        ), "terminal mode must mask the D-Bus session bus"
+
+        game_args, _, _ = game_run.build_bwrap_command(game_run.game, [], None)
+        assert not any(
+            game_args[i:i + 3] == ["--bind", "/dev/null", bus]
+            for i in range(len(game_args) - 2)
+        ), "game mode must keep the session bus (games may need it)"
+
+    def test_terminal_binds_konsole_theme_files(self, fungus_run, monkeypatch,
+                                                tmp_path):
+        """Terminal mode ro-binds the Konsole theme/profile files."""
+        from fungus.game_launcher import GameLauncher
+
+        cfg = tmp_path / "config"
+        dat = tmp_path / "data"
+        cfg.mkdir()
+        dat.mkdir()
+        (cfg / "kdeglobals").write_text("[General]\n", encoding="utf-8")
+        (cfg / "konsolerc").write_text("[General]\n", encoding="utf-8")
+        (dat / "konsole").mkdir()
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg))
+        monkeypatch.setenv("XDG_DATA_HOME", str(dat))
+
+        mock_cfg = MagicMock()
+        mock_cfg.get_bool.return_value = False
+        mock_cfg.get.return_value = ""
+        with patch("fungus.game_launcher.ConfigManager", return_value=mock_cfg):
+            run = GameLauncher(fungus_run.game, terminal=True)
+        run.game.path = fungus_run.game.path
+
+        bwrap_args, _, _ = run.build_bwrap_command(run.game, [], None)
+        for path in (cfg / "kdeglobals", cfg / "konsolerc", dat / "konsole"):
+            expected = ["--ro-bind", str(path), str(path)]
+            assert any(
+                bwrap_args[i:i + 3] == expected
+                for i in range(len(bwrap_args) - 2)
+            ), f"missing ro-bind for {path}"
+
+    def test_game_mode_has_no_konsole_theme_binds(self, fungus_run, monkeypatch,
+                                                  tmp_path):
+        """The default game sandbox must not expose Konsole config."""
+        cfg = tmp_path / "config"
+        dat = tmp_path / "data"
+        cfg.mkdir()
+        dat.mkdir()
+        (cfg / "kdeglobals").write_text("[General]\n", encoding="utf-8")
+        monkeypatch.setenv("XDG_CONFIG_HOME", str(cfg))
+        monkeypatch.setenv("XDG_DATA_HOME", str(dat))
+
+        bwrap_args, _, _ = fungus_run.build_bwrap_command(fungus_run.game, [], None)
+        assert not any(str(cfg / "kdeglobals") in arg for arg in bwrap_args)
 
 
 # ---------------------------------------------------------------------------

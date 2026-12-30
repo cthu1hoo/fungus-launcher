@@ -94,9 +94,12 @@ class _LaunchSession:
     callback could fire before ``launcher.start()`` (CLEANUP.md 4.3).
     """
 
-    def __init__(self, game, igpu: bool = False) -> None:
+    def __init__(self, game, igpu: bool = False, network: bool = False,
+                 terminal: bool = False) -> None:
         self.game = game
         self.igpu = igpu
+        self.network = network
+        self.terminal = terminal
         self.splash = SplashWindow(game.title or game.gameid or "", self.close_splash)
         self.launcher: GameLauncher | None = None
 
@@ -209,7 +212,8 @@ class _LaunchSession:
         self.splash.show()
 
         launcher = GameLauncher(
-            self.game, igpu=self.igpu, callbacks=self.callbacks(),
+            self.game, igpu=self.igpu, network=self.network,
+            terminal=self.terminal, callbacks=self.callbacks(),
         )
         self.launcher = launcher
 
@@ -236,6 +240,8 @@ def handle_command(
     game,
     cmd_override: str | None = None,
     igpu: bool = False,
+    network: bool = False,
+    terminal: bool = False,
 ) -> None:
     """Entry point: launch winetricks or the game."""
     # ── Unsandboxed winetricks path ───────────────────────────────
@@ -247,4 +253,4 @@ def handle_command(
         game.path = cmd_override
         game.game_arguments = ""
 
-    _LaunchSession(game, igpu=igpu).run()
+    _LaunchSession(game, igpu=igpu, network=network, terminal=terminal).run()

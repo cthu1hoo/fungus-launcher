@@ -32,6 +32,7 @@ _DEFAULTS = {
     "default-runner": "GE-Proton",
     "discrete-gpu": "False",
     "show-hidden": "False",
+    "x11-windowing": "False",
     "game-directories": "",
 }
 
