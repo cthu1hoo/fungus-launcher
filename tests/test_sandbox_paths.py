@@ -101,7 +101,7 @@ class TestHomeSharedBinds:
             (xdg_tree["data"] / name).mkdir()
 
         sources = _bound_sources(
-            GameLauncher._flatten_bwrap_args(GameLauncher._home_shared_binds())
+            GameLauncher._flatten_bwrap_args(launcher._home_shared_binds())
         )
 
         assert str(xdg_tree["data"] / "umu") in sources
@@ -113,23 +113,32 @@ class TestHomeSharedBinds:
         hardcoded.mkdir(parents=True)
 
         sources = _bound_sources(
-            GameLauncher._flatten_bwrap_args(GameLauncher._home_shared_binds())
+            GameLauncher._flatten_bwrap_args(launcher._home_shared_binds())
         )
 
         assert str(hardcoded) not in sources
 
     def test_missing_sources_are_skipped(self, launcher, xdg_tree):
         """bwrap aborts on a missing bind source, so absent paths must be dropped."""
-        entries = GameLauncher._home_shared_binds()
+        entries = launcher._home_shared_binds()
 
         assert all(os.path.exists(src) for _flag, src, _dst in entries)
         # Nothing was created in this fixture, so even the runtime dirs are gone.
         assert entries == []
 
-    def test_xauthority_bound_read_only_when_present(self, launcher, xdg_tree):
+    def test_xauthority_not_bound_by_default(self, launcher, xdg_tree):
+        """The session cookie must not reach the sandbox unless X11 is allowed."""
         (xdg_tree["home"] / ".Xauthority").write_bytes(b"x")
 
-        entries = GameLauncher._home_shared_binds()
+        entries = launcher._home_shared_binds()
+
+        assert not any(".Xauthority" in src for _flag, src, _dst in entries)
+
+    def test_xauthority_bound_read_only_when_x11_allowed(self, launcher, xdg_tree):
+        launcher.allow_x11 = True
+        (xdg_tree["home"] / ".Xauthority").write_bytes(b"x")
+
+        entries = launcher._home_shared_binds()
 
         assert ("--ro-bind", str(xdg_tree["home"] / ".Xauthority"),
                 str(xdg_tree["home"] / ".Xauthority")) in entries
@@ -233,4 +242,30 @@ class TestSystemBindExistence:
 
         assert "/usr" in sources
         assert "/etc" in sources
-        assert "/tmp" in sources
+
+
+class TestTmpMount:
+    """The sandbox /tmp masks the host X socket unless X11 is explicitly allowed."""
+
+    def test_tmp_is_private_tmpfs_by_default(self, launcher, game):
+        args, _env, _cmd = launcher.build_bwrap_command(game, [], {}, {})
+
+        assert ("--bind", "/tmp", "/tmp") not in _binds(args)
+        # Pair check: --tmpfs must target /tmp itself, not merely appear.
+        assert any(args[i] == "--tmpfs" and args[i + 1] == "/tmp"
+                   for i in range(len(args) - 1))
+
+    def test_tmp_is_shared_when_x11_allowed(self, launcher, game):
+        launcher.allow_x11 = True
+
+        args, _env, _cmd = launcher.build_bwrap_command(game, [], {}, {})
+
+        assert ("--bind", "/tmp", "/tmp") in _binds(args)
+        assert "--tmpfs" not in args
+
+    def test_xauthority_not_in_sandbox_by_default(self, launcher, game, xdg_tree):
+        (xdg_tree["home"] / ".Xauthority").write_bytes(b"x")
+
+        args, _env, _cmd = launcher.build_bwrap_command(game, [], {}, {})
+
+        assert not any(".Xauthority" in src for _flag, src, _dst in _binds(args))
