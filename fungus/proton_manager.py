@@ -11,12 +11,15 @@ __all__ = [
     "_cache_key",
     "_fetch_with_cache",
     "clear_cache",
+    "collect_used_runners",
     "download_and_extract",
     "fetch_all_releases",
     "fetch_releases",
+    "find_unused_installed_versions",
     "get_arch_asset",
     "get_cache_dir",
     "get_installed_path",
+    "get_installed_versions",
     "remove_path",
 ]
 
@@ -348,6 +351,39 @@ def remove_path(path):
     """Remove a directory tree (used for uninstalling Proton versions)."""
     if path and os.path.exists(path):
         shutil.rmtree(path)
+
+
+def get_installed_versions():
+    """Return the names of all Proton variants installed under the
+    compatibility-tools directory (``LegacyRuntime`` is not a Proton
+    variant and is ignored).
+    """
+    if not STEAM_COMPATIBILITY_PATH.exists():
+        return []
+    return [
+        folder.name
+        for folder in STEAM_COMPATIBILITY_PATH.iterdir()
+        if folder.is_dir() and folder.name != "LegacyRuntime"
+    ]
+
+
+def collect_used_runners():
+    """Return the set of runner names referenced by configured games."""
+    from fungus.game_model import GameLibrary
+
+    return {game.runner for game in GameLibrary().load_all() if game.runner}
+
+
+def find_unused_installed_versions(used_runners):
+    """Return ``(name, path)`` pairs for installed Proton variants whose
+    directory name is not contained in *used_runners*.
+    """
+    used = set(used_runners)
+    return [
+        (name, STEAM_COMPATIBILITY_PATH / name)
+        for name in get_installed_versions()
+        if name not in used
+    ]
 
 
 # ---------------------------------------------------------------------------

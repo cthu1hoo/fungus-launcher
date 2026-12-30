@@ -947,3 +947,74 @@ class TestDownloadAndExtract:
         assert list(cwd.iterdir()) == []
         assert labels[-1] == "Download"
         assert not list(mock_compat_path.glob("temp_*"))
+
+
+# ---------------------------------------------------------------------------
+# get_installed_versions / find_unused_installed_versions / collect_used_runners
+# ---------------------------------------------------------------------------
+
+
+class TestCleanupHelpers:
+    """Tests for the unused-version cleanup helpers."""
+
+    def test_get_installed_versions_skips_legacy_runtime(self, mock_compat_path):
+        from fungus.proton_manager import get_installed_versions
+
+        (mock_compat_path / "GE-Proton11-1").mkdir()
+        (mock_compat_path / "proton-EM-11-2").mkdir()
+        (mock_compat_path / "LegacyRuntime").mkdir()
+        (mock_compat_path / "some_file.txt").touch()
+
+        assert sorted(get_installed_versions()) == ["GE-Proton11-1", "proton-EM-11-2"]
+
+    def test_get_installed_versions_missing_dir(self, tmp_path, monkeypatch):
+        from fungus import proton_manager as pm
+
+        monkeypatch.setattr(pm, "STEAM_COMPATIBILITY_PATH", tmp_path / "nope")
+        assert pm.get_installed_versions() == []
+
+    def test_find_unused_filters_used_runners(self, mock_compat_path):
+        from fungus.proton_manager import find_unused_installed_versions
+
+        (mock_compat_path / "GE-Proton11-1").mkdir()
+        (mock_compat_path / "GE-Proton10-25").mkdir()
+        (mock_compat_path / "proton-EM-11-2").mkdir()
+
+        unused = find_unused_installed_versions({"GE-Proton10-25"})
+        assert {name for name, _ in unused} == {"GE-Proton11-1", "proton-EM-11-2"}
+        assert unused[0][1].parent == mock_compat_path
+
+    def test_find_unused_all_unused(self, mock_compat_path):
+        from fungus.proton_manager import find_unused_installed_versions
+
+        (mock_compat_path / "GE-Proton11-1").mkdir()
+        assert [name for name, _ in find_unused_installed_versions(set())] == [
+            "GE-Proton11-1"
+        ]
+
+    def test_find_unused_none_unused(self, mock_compat_path):
+        from fungus.proton_manager import find_unused_installed_versions
+
+        (mock_compat_path / "GE-Proton11-1").mkdir()
+        assert find_unused_installed_versions({"GE-Proton11-1"}) == []
+
+    def test_collect_used_runners_from_games(self, mock_user_config, mock_compat_path):
+        from fungus.proton_manager import collect_used_runners
+
+        games_dir = mock_user_config / "fungus-launcher" / "games"
+        games_dir.mkdir(parents=True)
+        (games_dir / "game1.ini").write_text(
+            "[game]\ngameid = game1\ntitle = One\nrunner = GE-Proton11-1\n",
+            encoding="utf-8",
+        )
+        (games_dir / "game2.ini").write_text(
+            "[game]\ngameid = game2\ntitle = Two\nrunner =\n",
+            encoding="utf-8",
+        )
+
+        assert collect_used_runners() == {"GE-Proton11-1"}
+
+    def test_collect_used_runners_no_games(self, mock_user_config, mock_compat_path):
+        from fungus.proton_manager import collect_used_runners
+
+        assert collect_used_runners() == set()
