@@ -363,7 +363,10 @@ def get_installed_versions():
     return [
         folder.name
         for folder in STEAM_COMPATIBILITY_PATH.iterdir()
-        if folder.is_dir() and folder.name != "LegacyRuntime"
+        if folder.is_dir()
+        and not folder.is_symlink()  # rmtree refuses symlinks
+        and not folder.name.startswith(".")  # e.g. .Trash-1000
+        and folder.name != "LegacyRuntime"
     ]
 
 

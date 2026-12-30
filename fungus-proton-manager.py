@@ -329,7 +329,19 @@ class ProtonDownloader(Gtk.Dialog):
 
     def _on_cleanup_clicked(self, widget):
         """Offer to remove installed Proton variants no game uses."""
-        unused = find_unused_installed_versions(collect_used_runners())
+        try:
+            used = collect_used_runners()
+        except Exception as e:
+            # Never offer deletion if the game library could not be read:
+            # an empty/failed lookup would mark every version as unused.
+            log.error("Cleanup aborted: could not read game configs: %s", e)
+            self._show_message_dialog(
+                "Cleanup aborted",
+                f"Could not read the game configurations: {e}",
+            )
+            return
+
+        unused = find_unused_installed_versions(used)
         if not unused:
             self._show_message_dialog(
                 "No unused Proton versions found.",
@@ -357,20 +369,36 @@ class ProtonDownloader(Gtk.Dialog):
             return
 
         removed = set()
+        failed = []
+        self._cleanup_button.set_sensitive(False)
+        self._refresh_button.set_sensitive(False)
         for name, path in unused:
             log.info("Removing unused Proton version: %s", name)
-            remove_path(path)
-            removed.add(name)
+            try:
+                remove_path(path)
+            except OSError as e:
+                log.error("Failed to remove %s: %s", name, e)
+                failed.append(name)
+            else:
+                removed.add(name)
+        self._cleanup_button.set_sensitive(True)
+        self._refresh_button.set_sensitive(True)
 
         for tag, button in self._version_buttons:
             if tag in removed:
                 button.set_label("Download")
                 button.set_sensitive(True)
 
-        self._show_message_dialog(
-            f"Removed {len(removed)} unused Proton version(s).",
-            names,
-        )
+        if failed:
+            self._show_message_dialog(
+                f"Removed {len(removed)} of {len(unused)} unused Proton version(s).",
+                "Failed to remove:\n" + "\n".join(failed),
+            )
+        else:
+            self._show_message_dialog(
+                f"Removed {len(removed)} unused Proton version(s).",
+                names,
+            )
 
     def _show_message_dialog(self, text, secondary_text):
         """Show a simple informational dialog."""

@@ -967,6 +967,16 @@ class TestCleanupHelpers:
 
         assert sorted(get_installed_versions()) == ["GE-Proton11-1", "proton-EM-11-2"]
 
+    def test_get_installed_versions_skips_symlinks_and_hidden(self, mock_compat_path):
+        from fungus.proton_manager import get_installed_versions
+
+        real = mock_compat_path / "GE-Proton11-1"
+        real.mkdir()
+        (mock_compat_path / "link-to-proton").symlink_to(real, target_is_directory=True)
+        (mock_compat_path / ".Trash-1000").mkdir()
+
+        assert get_installed_versions() == ["GE-Proton11-1"]
+
     def test_get_installed_versions_missing_dir(self, tmp_path, monkeypatch):
         from fungus import proton_manager as pm
 
