@@ -397,12 +397,35 @@ class TestGetInstalledPath:
         assert str(result).endswith("GE-Proton11-20")
         assert not result.exists()
 
-    def test_unreadable_version_file_falls_back_to_name(self, mock_compat_path):
-        """Missing/unreadable version file falls back to directory-name match."""
+    def test_missing_version_file_falls_back_to_name(self, mock_compat_path):
+        """No version file at all → directory-name match (arch suffix ignored)."""
         from fungus.proton_manager import get_installed_path
 
         folder = mock_compat_path / "GE-Proton11-20-x86_64"
-        folder.mkdir()  # no version file at all
+        folder.mkdir()  # no version file
+        result = get_installed_path("GE-Proton11-20")
+        assert result == folder
+
+    def test_unreadable_version_file_falls_back_to_name(self, mock_compat_path):
+        """An unreadable version file is treated as 'no version info'."""
+        from fungus.proton_manager import get_installed_path
+
+        folder = mock_compat_path / "GE-Proton11-20-x86_64"
+        folder.mkdir()
+        # A directory named 'version' makes read_text() fail with OSError.
+        (folder / "version").mkdir()
+        result = get_installed_path("GE-Proton11-20")
+        assert result == folder
+
+    def test_version_file_release_name_not_necessarily_last_token(self, mock_compat_path):
+        """The release name is found among the tokens, whatever the order."""
+        from fungus.proton_manager import get_installed_path
+
+        folder = mock_compat_path / "whatever"
+        folder.mkdir()
+        (folder / "version").write_text(
+            "GE-Proton11-20 1798252491", encoding="utf-8"
+        )
         result = get_installed_path("GE-Proton11-20")
         assert result == folder
 
